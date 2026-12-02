@@ -2,6 +2,16 @@ from .statistical_tests import StatisticalTestsDriftDetector, StatisticalTestTyp
 from .descriptive_statistics import DescriptiveStatisticsDriftDetector, StatisticsType
 
 try:
-    from .visualization import PlotOptions, plot_boxplot, plot_histogram, plot_kde, plot_ecdf, plot_violin, plot_qq
+    from .visualization import (
+        PlotOptions,
+        plot_boxplot,
+        plot_ecdf,
+        plot_histogram,
+        plot_kde,
+        plot_qq,
+        plot_statistic_shift_heatmap,
+        plot_test_heatmap,
+        plot_violin,
+    )
 except ImportError:
     pass

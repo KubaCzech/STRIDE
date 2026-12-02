@@ -5,9 +5,11 @@ Public API:
     - :func:`plot_class_distribution`
     - :func:`plot_feature_space`
     - :func:`visualize_data_stream`
+    - :func:`plot_class_share_over_time`
+    - :func:`plot_feature_over_time`
 """
 
-from typing import Any
+from typing import Any, Mapping, Sequence
 import numpy as np
 import pandas as pd
 from sklearn.decomposition import PCA
@@ -16,11 +18,13 @@ from stride.exceptions import OptionalDependencyError
 
 try:
     import matplotlib.pyplot as plt
+    from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
     _HAS_MATPLOTLIB = True
 except ImportError:
     plt = None
+    Axes = Any  # type: ignore
     Figure = Any  # type: ignore
     _HAS_MATPLOTLIB = False
 
@@ -34,6 +38,30 @@ def _ensure_matplotlib() -> None:
             feature_name="Stream plotting",
             extra_name="vis",
         )
+
+
+def _default_class_colors(classes: Sequence) -> dict:
+    """Default colour per class: the two-class dashboard colours, otherwise the `tab10` cycle."""
+    cmap = plt.get_cmap("tab10")
+    if len(classes) <= 2:
+        base = {0: "#FF6B6B", 1: "#4ECDC4"}
+        return {cls: base.get(i, cmap(i % 10)) for i, cls in enumerate(sorted(classes))}
+    return {cls: cmap(i % 10) for i, cls in enumerate(sorted(classes))}
+
+
+def _mark_change_points(
+    ax: Axes, n_samples: int, change_points: Sequence[int] | None, segment_labels: Sequence[str] | None = None
+) -> None:
+    """Draw a vertical rule at every change point and, optionally, segment names above the axes."""
+    bounds = [0, *(change_points or []), n_samples]
+    for cp in bounds[1:-1]:
+        ax.axvline(cp, color="black", linewidth=0.9)
+    if segment_labels is not None:
+        if len(segment_labels) != len(bounds) - 1:
+            raise ValueError(f"Expected {len(bounds) - 1} segment labels, got {len(segment_labels)}.")
+        for label, lo, hi in zip(segment_labels, bounds[:-1], bounds[1:]):
+            ax.text((lo + hi) / 2, 1.02, label, transform=ax.get_xaxis_transform(), ha="center", fontsize=8, color="dimgray")
+    ax.set_xlim(0, n_samples)
 
 
 def plot_feature_target_relationship(
@@ -306,12 +334,7 @@ def visualize_data_stream(
     class_dist_before = {cls: np.mean(y_before == cls) for cls in unique_classes}
     class_dist_after = {cls: np.mean(y_after == cls) for cls in unique_classes}
 
-    cmap = plt.get_cmap("tab10")
-    if len(unique_classes) <= 2:
-        _base = {0: "#FF6B6B", 1: "#4ECDC4"}
-        class_colors = {cls: _base.get(i, cmap(i % 10)) for i, cls in enumerate(sorted(unique_classes))}
-    else:
-        class_colors = {cls: cmap(i % 10) for i, cls in enumerate(sorted(unique_classes))}
+    class_colors = _default_class_colors(unique_classes)
 
     return [
         plot_feature_target_relationship(
@@ -331,3 +354,135 @@ def visualize_data_stream(
             n_features, feature_names, X_before, X_after, y_before, y_after, class_colors, title=title_feat_space
         ),
     ]
+
+
+def plot_class_share_over_time(
+    y: Sequence | np.ndarray | pd.Series,
+    change_points: Sequence[int] | None = None,
+    n_bins: int = 100,
+    class_colors: Mapping | None = None,
+    segment_labels: Sequence[str] | None = None,
+    title: str | None = "Class share along the stream",
+    legend: bool = True,
+    ax: Axes | None = None,
+) -> Figure:
+    """Plot the class proportions along a stream as a stacked area chart.
+
+    The stream is cut into `n_bins` consecutive bins of equal length and the share of
+    every class is computed per bin. It shows prior drift $P(Y)$, classes that arrive
+    in bursts and periods in which a class is absent.
+
+    Args:
+        y: Class labels in stream order.
+        change_points: Positions (row indices) of known changes, drawn as vertical rules.
+        n_bins: Number of consecutive bins the stream is cut into.
+        class_colors: Mapping `{class: color}`; a default palette is used when omitted.
+        segment_labels: Names of the segments between the change points, written above
+            the axes. Requires one name more than there are change points.
+        title: Axes title.
+        legend: Whether to draw the class legend below the axes.
+        ax: Axes to draw on; a new figure is created when omitted.
+
+    Returns:
+        The Matplotlib Figure holding the chart.
+
+    Raises:
+        ValueError: If the number of `segment_labels` does not match the number of segments.
+    """
+    _ensure_matplotlib()
+    labels = pd.Series(np.asarray(y))
+    classes = sorted(labels.unique())
+    colors = class_colors or _default_class_colors(classes)
+
+    edges = np.linspace(0, len(labels), n_bins + 1)
+    bins = pd.cut(np.arange(len(labels)), edges, right=False, labels=False)
+    share = pd.crosstab(bins, labels.values, normalize="index").reindex(index=range(n_bins), columns=classes, fill_value=0.0)
+
+    if ax is None:
+        _, ax = plt.subplots(figsize=(12, 3))
+    ax.stackplot(
+        (edges[:-1] + edges[1:]) / 2,
+        share.T.values,
+        colors=[colors[c] for c in classes],
+        labels=[str(c) for c in classes],
+        edgecolor="white",
+        linewidth=0.3,
+    )
+    _mark_change_points(ax, len(labels), change_points, segment_labels)
+    ax.set_ylim(0, 1)
+    ax.set_xlabel("Position in the stream")
+    ax.set_ylabel("Class share")
+    if title:
+        ax.set_title(title, pad=16 if segment_labels is not None else None)
+    if legend:
+        ax.legend(ncol=min(len(classes), 6), loc="upper center", bbox_to_anchor=(0.5, -0.25), fontsize=8, frameon=False)
+    return ax.figure
+
+
+def plot_feature_over_time(
+    values: Sequence | np.ndarray | pd.Series,
+    y: Sequence | np.ndarray | pd.Series,
+    change_points: Sequence[int] | None = None,
+    n_bins: int = 100,
+    min_count: int = 15,
+    class_colors: Mapping | None = None,
+    segment_labels: Sequence[str] | None = None,
+    title: str | None = None,
+    figsize: tuple[float, float] | None = None,
+) -> Figure:
+    """Plot the class-wise mean of one feature along a stream, one panel per class.
+
+    The stream is cut into `n_bins` consecutive bins; the coloured line is the mean of
+    the feature per bin and class, and the black segments are the class-wise mean of
+    every segment between two change points. A level shift at a change point is drift
+    of $P(X \\mid Y)$; movement inside a segment is drift that was not annotated.
+
+    Args:
+        values: Values of one feature in stream order. The name of a Series is used as the feature name.
+        y: Class labels in stream order.
+        change_points: Positions (row indices) of known changes, drawn as vertical rules.
+        n_bins: Number of consecutive bins the stream is cut into.
+        min_count: Bins with fewer samples of a class are left out of the line of that class.
+        class_colors: Mapping `{class: color}`; a default palette is used when omitted.
+        segment_labels: Names of the segments between the change points, written above the first panel.
+        title: Figure title; by default it names the feature.
+        figsize: Figure size; by default 12 inches wide and 1.4 inches per class.
+
+    Returns:
+        The Matplotlib Figure with one panel per class.
+
+    Raises:
+        ValueError: If `values` and `y` differ in length, or the number of `segment_labels`
+            does not match the number of segments.
+    """
+    _ensure_matplotlib()
+    feature = str(getattr(values, "name", None) or "feature")
+    if len(values) != len(y):
+        raise ValueError("`values` and `y` must have the same length.")
+    frame = pd.DataFrame({"value": np.asarray(values, dtype=float), "label": np.asarray(y)})
+    n = len(frame)
+    classes = sorted(frame["label"].unique())
+    colors = class_colors or _default_class_colors(classes)
+
+    edges = np.linspace(0, n, n_bins + 1)
+    mid = (edges[:-1] + edges[1:]) / 2
+    frame["bin"] = pd.cut(np.arange(n), edges, right=False, labels=False)
+    bounds = [0, *(change_points or []), n]
+    frame["segment"] = np.searchsorted(bounds[1:-1], np.arange(n), side="right")
+    binned = frame.groupby(["bin", "label"])["value"].agg(["mean", "count"])
+    segment_mean = frame.groupby(["segment", "label"])["value"].mean()
+
+    fig, axes = plt.subplots(len(classes), 1, figsize=figsize or (12, 1.4 * len(classes) + 0.8), sharex=True, squeeze=False)
+    for i, (ax, cl) in enumerate(zip(axes[:, 0], classes)):
+        stats = binned.xs(cl, level="label").reindex(range(n_bins))
+        ax.plot(mid, stats["mean"].where(stats["count"] >= min_count), color=colors[cl], linewidth=1.1)
+        for s, (lo, hi) in enumerate(zip(bounds[:-1], bounds[1:])):
+            if (s, cl) in segment_mean.index:
+                ax.hlines(segment_mean[s, cl], lo, hi, color="black", linewidth=1.5)
+        _mark_change_points(ax, n, change_points, segment_labels if i == 0 else None)
+        ax.set_ylabel(str(cl), fontsize=8)
+        ax.grid(axis="y", alpha=0.3)
+    axes[-1, 0].set_xlabel("Position in the stream")
+    fig.suptitle(title or f"Class-wise mean of {feature} along the stream (line: bins, black: segment mean)", fontsize=11)
+    fig.tight_layout()
+    return fig

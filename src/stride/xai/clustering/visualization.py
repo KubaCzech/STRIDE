@@ -4,11 +4,15 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 
 from functools import wraps
+from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.figure import Figure
-from typing import Sequence, Union, Callable
+from typing import TYPE_CHECKING, Mapping, Sequence, Union, Callable
 from matplotlib.colors import ListedColormap, BoundaryNorm
 from stride.common import DataDimensionsReducer, ReducerType
+
+if TYPE_CHECKING:
+    from .clustering import ClusterBasedDriftDetector
 
 colors = [
     "#1f77b4",  # blue
@@ -34,6 +38,9 @@ colors = [
 ]
 
 color_map = {i: colors[i] for i in range(len(colors))}
+
+# Colours of the cluster states in :func:`plot_cluster_fate`.
+FATE_COLORS = {"tracked": "#c7c7c7", "disappeared": "#1f77b4", "appeared": "#ff7f0e"}
 
 # Cell colours of :func:`plot_clustering_heatmap`.
 WITHIN_COLOR = "#dfe6e9"
@@ -213,8 +220,14 @@ def plot_clusters_by_class(
     cluster_labels_after: Sequence[Union[int, float]],
     show: bool = False,
     save=None,
+    classes: Sequence[Union[int, float, str]] | None = None,
 ) -> Figure:
     """Plot clusters separated by class labels to visualize drift per class for 2D data.
+
+    One row per class: the samples of the class before (left) and after (right) the change,
+    coloured by cluster. Both panels of a row share their axes, so a displacement of the
+    class between the two blocks can be read directly. Data with more than two features
+    are projected onto two principal components fitted on the first block.
 
     Args:
         X_before: Feature values from first data block.
@@ -225,18 +238,23 @@ def plot_clusters_by_class(
         cluster_labels_after: Cluster labels for second data block.
         show: If True, display the plot immediately.
         save: Optional file path to save the generated plot.
+        classes: Classes to plot, one row each in the given order; all classes by default.
 
     Returns:
         The generated Matplotlib Figure.
+
+    Raises:
+        ValueError: If one of `classes` occurs in neither data block.
     """
-    classes = sorted(set(y_before).union(set(y_after)))
+    present = set(y_before).union(set(y_after))
+    if classes is None:
+        classes = sorted(present)
+    elif missing := [cl for cl in classes if cl not in present]:
+        raise ValueError(f"Classes {missing} occur in neither data block.")
     n_classes = len(classes)
+    cluster_labels_before, cluster_labels_after = np.asarray(cluster_labels_before), np.asarray(cluster_labels_after)
 
-    fig, axes = plt.subplots(n_classes, 2, figsize=(12, 5 * n_classes))
-
-    # If there is only 1 class, axes is not 2D; this line fixes that
-    if n_classes == 1:
-        axes = np.array([axes])
+    fig, axes = plt.subplots(n_classes, 2, figsize=(12, 5 * n_classes), sharex="row", sharey="row", squeeze=False)
 
     for row, cl in enumerate(classes):
         # first data block
@@ -254,6 +272,8 @@ def plot_clusters_by_class(
 
         mask_after = np.array(y_after) == cl
         _plot_clusters(X_after[mask_after], cluster_labels_after[mask_after], title=f"After Drift – Class {_class_name(cl)}")
+        # Shared axes hide the tick labels of the right panel by default.
+        ax_after.tick_params(labelleft=True)
 
     plt.tight_layout()
     if save is not None and isinstance(save, str):
@@ -464,5 +484,238 @@ def plot_feature_shift_heatmap(
     ax.tick_params(axis="y", rotation=0)
     fig.tight_layout()
     if save is not None and isinstance(save, str):
+        fig.savefig(save)
+    return fig
+
+
+def _cluster_fate_counts(detector: "ClusterBasedDriftDetector") -> dict[str, int]:
+    """Number of tracked, disappeared and appeared clusters of a detector after `detect`."""
+    if detector.cluster_shifts is None:
+        raise ValueError("The detector has no results yet; call `detect()` first.")
+    states = [state if isinstance(state, str) else "tracked" for state in detector.cluster_shifts.values()]
+    return {state: states.count(state) for state in FATE_COLORS}
+
+
+def plot_permutation_tests(
+    detectors: Mapping[str, "ClusterBasedDriftDetector"],
+    ax: plt.Axes | None = None,
+    save: str | None = None,
+) -> Figure:
+    """Compare the observed drift strength of several detections with their permutation distributions.
+
+    One row per detection: the grey bar spans the drift strengths obtained on the permuted
+    blocks (no drift), the tick is their 95th percentile and the dot is the observed strength,
+    filled when drift was detected. The plot shows how far a detection is from the no-drift
+    range, which a single threshold on the strength cannot.
+
+    Args:
+        detectors: `{name: detector}` of detectors after `detect`, run with `n_permutations > 0`.
+        ax: Axes to draw on; a new figure is created when omitted.
+        save: Optional file path to save the generated plot.
+
+    Returns:
+        The generated Matplotlib Figure.
+
+    Raises:
+        ValueError: If a detector has no permutation results (`null_strengths` is `None`).
+    """
+    for name, detector in detectors.items():
+        if detector.null_strengths is None:
+            raise ValueError(f"Detector {name!r} has no permutation results; run `detect()` with `n_permutations > 0`.")
+
+    if ax is None:
+        _, ax = plt.subplots(figsize=(7, 0.35 * len(detectors) + 1.6))
+    observed = colors[0]
+    for row, detector in enumerate(detectors.values()):
+        null = np.asarray(detector.null_strengths)
+        ax.hlines(row, null.min(), null.max(), color="#c7c7c7", linewidth=5)
+        ax.plot(np.percentile(null, 95), row, marker="|", color="black", markersize=9, markeredgewidth=1.4)
+        face = observed if detector.drift_flag else "white"
+        ax.plot(
+            detector.strength_of_drift,
+            row,
+            marker="o",
+            markersize=7,
+            color=observed,
+            markerfacecolor=face,
+            markeredgewidth=1.4,
+        )
+    ax.set_yticks(range(len(detectors)), list(detectors))
+    ax.set_ylim(len(detectors) - 0.5, -0.5)
+    ax.set_xlim(0, 1)
+    ax.set_xlabel("Drift strength")
+    ax.set_title("Permutation test of the drift strength")
+    ax.grid(axis="x", alpha=0.3)
+    ax.set_axisbelow(True)
+    handles = [
+        Line2D([], [], marker="o", linestyle="", markersize=7, color=observed, label="Observed, drift detected"),
+        Line2D(
+            [], [], marker="o", linestyle="", markersize=7, color=observed, markerfacecolor="white", label="Observed, no drift"
+        ),
+        Line2D([], [], color="#c7c7c7", linewidth=5, label="Range under permutation"),
+        Line2D([], [], marker="|", linestyle="", markersize=9, markeredgewidth=1.4, color="black", label="95th percentile"),
+    ]
+    ax.legend(handles=handles, fontsize=8, ncol=2, loc="lower left", bbox_to_anchor=(0, 1.08), frameon=False)
+    fig = ax.figure
+    if save is not None:
+        fig.savefig(save, bbox_inches="tight")
+    return fig
+
+
+def plot_cluster_fate(
+    detectors: Mapping[str, "ClusterBasedDriftDetector"],
+    ax: plt.Axes | None = None,
+    save: str | None = None,
+) -> Figure:
+    """Plot how many clusters were tracked, disappeared and appeared in several detections.
+
+    One stacked bar per detection, summed over all classes. Without drift nearly all
+    clusters are tracked; a structural change shows as clusters of the reference block
+    that disappeared and clusters of the new block that appeared.
+
+    Args:
+        detectors: `{name: detector}` of detectors after `detect`.
+        ax: Axes to draw on; a new figure is created when omitted.
+        save: Optional file path to save the generated plot.
+
+    Returns:
+        The generated Matplotlib Figure.
+
+    Raises:
+        ValueError: If a detector has no results yet.
+    """
+    counts = pd.DataFrame({name: _cluster_fate_counts(detector) for name, detector in detectors.items()}).T
+    if ax is None:
+        _, ax = plt.subplots(figsize=(7, 0.35 * len(detectors) + 1.6))
+    left = np.zeros(len(counts))
+    for state, color in FATE_COLORS.items():
+        ax.barh(
+            range(len(counts)), counts[state], left=left, color=color, height=0.62, edgecolor="white", label=state.capitalize()
+        )
+        left += counts[state].to_numpy()
+    ax.set_yticks(range(len(counts)), list(counts.index))
+    ax.set_ylim(len(counts) - 0.5, -0.5)
+    ax.set_xlabel("Number of clusters (all classes)")
+    ax.set_title("Fate of the clusters")
+    ax.grid(axis="x", alpha=0.3)
+    ax.set_axisbelow(True)
+    ax.legend(fontsize=8, ncol=3, loc="lower right", bbox_to_anchor=(1, 1.08), frameon=False)
+    fig = ax.figure
+    if save is not None:
+        fig.savefig(save, bbox_inches="tight")
+    return fig
+
+
+@reduce_dimensions()
+def plot_cluster_changes_by_class(
+    X_before: pd.DataFrame,
+    X_after: pd.DataFrame,
+    y_before: Sequence[Union[int, float, str]],
+    y_after: Sequence[Union[int, float, str]],
+    cluster_labels_before: Sequence[Union[int, float]],
+    cluster_labels_after: Sequence[Union[int, float]],
+    n_cols: int = 3,
+    save: str | None = None,
+) -> Figure:
+    """Plot both data blocks of every class in one panel, with the fate of its clusters.
+
+    Each panel overlays the samples of one class before and after the change. Centroids
+    of tracked clusters are joined by a line from their position before to their position
+    after; clusters that disappeared and clusters that appeared are marked separately.
+    Unlike `plot_clusters_by_class` the clusters are not coloured individually, so the
+    plot stays readable with many clusters and many classes. Data with more than two
+    features are projected onto two principal components.
+
+    Args:
+        X_before: Feature values from first data block.
+        X_after: Feature values from second data block.
+        y_before: Class labels for first data block.
+        y_after: Class labels for second data block.
+        cluster_labels_before: Cluster labels for first data block.
+        cluster_labels_after: Cluster labels for second data block.
+        n_cols: Number of panels per row.
+        save: Optional file path to save the generated plot.
+
+    Returns:
+        The generated Matplotlib Figure with one panel per class.
+    """
+    y_before, y_after = np.asarray(y_before), np.asarray(y_after)
+    labels_before, labels_after = np.asarray(cluster_labels_before), np.asarray(cluster_labels_after)
+    points_before, points_after = np.asarray(X_before)[:, :2], np.asarray(X_after)[:, :2]
+    classes = sorted(set(y_before).union(set(y_after)))
+    before_color, after_color = colors[0], colors[1]
+
+    n_cols = min(n_cols, len(classes))
+    n_rows = int(np.ceil(len(classes) / n_cols))
+    fig, axes = plt.subplots(
+        n_rows, n_cols, figsize=(4.2 * n_cols, 3.7 * n_rows + 0.6), sharex=True, sharey=True, squeeze=False
+    )
+    for ax, cl in zip(axes.ravel(), classes):
+        in_before, in_after = y_before == cl, y_after == cl
+        ax.scatter(*points_before[in_before].T, s=5, color=before_color, alpha=0.3, linewidths=0)
+        ax.scatter(*points_after[in_after].T, s=5, color=after_color, alpha=0.3, linewidths=0)
+
+        counts = dict.fromkeys(FATE_COLORS, 0)
+        for k in sorted(set(labels_before[in_before]) | set(labels_after[in_after])):
+            old, new = points_before[in_before & (labels_before == k)], points_after[in_after & (labels_after == k)]
+            if len(old) and len(new):
+                counts["tracked"] += 1
+                (x0, y0), (x1, y1) = old.mean(axis=0), new.mean(axis=0)
+                ax.plot([x0, x1], [y0, y1], color="black", linewidth=1)
+                ax.plot(x0, y0, marker="o", markersize=6, color="black", markeredgecolor="white", markeredgewidth=0.8)
+            elif len(old):
+                counts["disappeared"] += 1
+                ax.plot(*old.mean(axis=0), marker="x", markersize=8, color="black", markeredgewidth=1.8)
+            else:
+                counts["appeared"] += 1
+                ax.plot(
+                    *new.mean(axis=0),
+                    marker="^",
+                    markersize=8,
+                    markerfacecolor="white",
+                    markeredgecolor="black",
+                    markeredgewidth=1.3,
+                )
+        ax.set_title(f"Class {_class_name(cl)}")
+        summary = "\n".join(f"{n} {state}" for state, n in counts.items())
+        box = {"facecolor": "white", "alpha": 0.75, "edgecolor": "none", "pad": 2}
+        ax.text(
+            0.98, 0.97, summary, transform=ax.transAxes, ha="right", va="top", fontsize=8, color="dimgray", bbox=box, zorder=5
+        )
+        ax.grid(True, alpha=0.3)
+        ax.set_axisbelow(True)
+    for ax in axes.ravel()[len(classes) :]:
+        ax.set_visible(False)
+
+    # Outliers would otherwise stretch the shared axes.
+    low, high = np.percentile(np.vstack([points_before, points_after]), [0.5, 99.5], axis=0)
+    axes[0, 0].set(xlim=(low[0], high[0]), ylim=(low[1], high[1]))
+    xlabel, ylabel = _axis_labels(X_before)
+    for ax in axes[-1]:
+        ax.set_xlabel(xlabel)
+    for ax in axes[:, 0]:
+        ax.set_ylabel(ylabel)
+
+    handles = [
+        Line2D([], [], marker="o", linestyle="", markersize=5, color=before_color, label="Samples before"),
+        Line2D([], [], marker="o", linestyle="", markersize=5, color=after_color, label="Samples after"),
+        Line2D([], [], marker="o", linestyle="-", markersize=6, color="black", label="Tracked cluster (line: centroid shift)"),
+        Line2D(
+            [], [], marker="x", linestyle="", markersize=8, markeredgewidth=1.8, color="black", label="Disappeared cluster"
+        ),
+        Line2D(
+            [],
+            [],
+            marker="^",
+            linestyle="",
+            markersize=8,
+            markerfacecolor="white",
+            markeredgecolor="black",
+            label="Appeared cluster",
+        ),
+    ]
+    fig.legend(handles=handles, ncol=5, loc="upper center", fontsize=8, frameon=False)
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    if save is not None:
         fig.savefig(save)
     return fig

@@ -14,6 +14,8 @@ from stride.plotting import (
     plot_class_distribution,
     plot_feature_space,
     plot_feature_target_relationship,
+    plot_class_share_over_time,
+    plot_feature_over_time,
 )
 ```
 
@@ -25,6 +27,8 @@ from stride.plotting import (
 | `plot_class_distribution` | `Figure` | Class balance evolution chart displaying categorical target proportions across sliding windows. |
 | `plot_feature_space` | `Figure` | 2D scatter visualization of feature coordinates color-coded by class labels. |
 | `plot_feature_target_relationship` | `Figure` | Density and violin plots visualizing feature-target relationships pre- and post-drift. |
+| `plot_class_share_over_time` | `Figure` | Stacked area chart of the class shares along the whole stream, with known change points marked. |
+| `plot_feature_over_time` | `Figure` | Class-wise mean of one feature along the whole stream (one panel per class) with the mean of every segment between change points. |
 
 ---
 
