@@ -3,6 +3,7 @@ import matplotlib
 from matplotlib.figure import Figure
 import numpy as np
 
+from stride.plotting import plot_class_share_over_time, plot_feature_over_time
 from stride.plotting.stream import visualize_data_stream
 
 
@@ -45,6 +46,46 @@ class TestStreamPlotting(unittest.TestCase):
         for fig in figs:
             self.assertIsInstance(fig, Figure)
             matplotlib.pyplot.close(fig)
+
+
+class TestStreamOverTime(unittest.TestCase):
+    def setUp(self):
+        # Two segments of 100 samples; class "b" is absent from the second one and the feature jumps by 5.
+        self.y = np.array(["a", "b"] * 50 + ["a"] * 100)
+        self.values = np.concatenate([np.zeros(100), np.full(100, 5.0)])
+
+    def tearDown(self):
+        matplotlib.pyplot.close("all")
+
+    def test_class_share_stacks_one_area_per_class_and_marks_change_points(self):
+        fig, ax = matplotlib.pyplot.subplots()
+
+        returned = plot_class_share_over_time(self.y, change_points=[100], n_bins=10, segment_labels=["S0", "S1"], ax=ax)
+
+        self.assertIs(returned, fig)
+        self.assertEqual(len(ax.collections), 2)
+        self.assertEqual([line.get_xdata()[0] for line in ax.lines], [100])
+        self.assertEqual([t.get_text() for t in ax.texts], ["S0", "S1"])
+        # Class "a" holds half of the first bins and all of the last ones.
+        top_of_a = ax.collections[0].get_paths()[0].vertices[:, 1].max()
+        self.assertEqual(top_of_a, 1.0)
+
+    def test_class_share_rejects_wrong_number_of_segment_labels(self):
+        with self.assertRaises(ValueError):
+            plot_class_share_over_time(self.y, change_points=[100], segment_labels=["S0"])
+
+    def test_feature_over_time_draws_one_panel_per_class_with_segment_means(self):
+        fig = plot_feature_over_time(self.values, self.y, change_points=[100], n_bins=10, min_count=1)
+
+        self.assertEqual([ax.get_ylabel() for ax in fig.axes], ["a", "b"])
+        segment_means = [seg[0][1] for coll in fig.axes[0].collections for seg in coll.get_segments()]
+        self.assertEqual(segment_means, [0.0, 5.0])
+        # Class "b" exists only in the first segment.
+        self.assertEqual(len([seg for coll in fig.axes[1].collections for seg in coll.get_segments()]), 1)
+
+    def test_feature_over_time_rejects_inputs_of_different_length(self):
+        with self.assertRaises(ValueError):
+            plot_feature_over_time(self.values[:-1], self.y)
 
 
 if __name__ == "__main__":

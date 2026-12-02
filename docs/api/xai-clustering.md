@@ -29,6 +29,29 @@ from stride.xai.clustering import (
 | `compute_desc_stats_for_clusters` | Computes mean, median and standard deviation per cluster and feature in both windows. |
 | `calculate_shift_significance` | Two-sample test statistics for centroid, statistic and dispersion changes, scaled by cluster size. |
 
+### Visualization
+
+All plots return a `matplotlib.figure.Figure` and never call `plt.show()`.
+
+| Function | Description |
+| :--- | :--- |
+| `plot_drift_clustered` | Both windows side by side, samples coloured by cluster. |
+| `plot_clusters_by_class` | One row per class: clusters of the class before and after the change on shared axes; `classes` selects the classes to plot. |
+| `plot_centers_shift` | Cluster centroids before and after the change, joined by arrows. |
+| `plot_cluster_changes_by_class` | One panel per class with both windows overlaid and the fate of each cluster (tracked with its centroid shift, disappeared, appeared); readable with many clusters. |
+| `plot_clustering_heatmap` | Cluster × feature statistics that exceed the threshold. |
+| `plot_feature_shift_heatmap` | Signed change of a per-cluster statistic for every feature and cluster. |
+| `plot_permutation_tests` | Observed drift strength of several detections against their permutation distributions. |
+| `plot_cluster_fate` | Number of tracked, disappeared and appeared clusters of several detections. |
+
+```python
+from stride.xai.clustering import plot_cluster_fate, plot_permutation_tests
+
+detectors = {"T1": detector_t1, "control": detector_control}  # after detect()
+fig = plot_permutation_tests(detectors)
+fig = plot_cluster_fate(detectors)
+```
+
 ---
 
 ## API Specification

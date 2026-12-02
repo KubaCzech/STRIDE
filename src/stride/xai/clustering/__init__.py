@@ -8,10 +8,13 @@ from .xmeans import bic_score, reshape_clusters, run_xmeans
 try:
     from .visualization import (
         plot_centers_shift,
+        plot_cluster_changes_by_class,
+        plot_cluster_fate,
         plot_clustering_heatmap,
         plot_clusters_by_class,
         plot_drift_clustered,
         plot_feature_shift_heatmap,
+        plot_permutation_tests,
     )
 except ImportError:
     pass
