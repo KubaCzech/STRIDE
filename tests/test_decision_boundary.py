@@ -64,6 +64,17 @@ class TestDecisionBoundaryProjection(unittest.TestCase):
         np.testing.assert_allclose(res["pre"]["X_2d"], scaler.transform(self.X_before)[:, :2])
         np.testing.assert_allclose(res["post"]["X_2d"], scaler.transform(self.X_after)[:, :2])
 
+    def test_disagreement_rules_learn_from_both_windows(self):
+        with mock.patch("stride.xai.boundary.analysis.compute_disagreement_analysis", return_value={}) as compute:
+            self._analyze()
+
+        kwargs = compute.call_args.kwargs
+        scaler = MinMaxScaler().fit(self.X_before)
+        np.testing.assert_allclose(kwargs["X_eval_raw"], np.vstack([self.X_before, self.X_after]))
+        np.testing.assert_allclose(
+            kwargs["X_eval_scaled"], np.vstack([scaler.transform(self.X_before), scaler.transform(self.X_after)])
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -55,8 +55,8 @@ class DecisionBoundaryDriftAnalyzer:
     manifold $\mathbb{R}^2$ using Self-Supervised Neighbor Projection (SSNP) or passthrough
     scaling. A single SSNP projection is trained on both windows together and shared by both
     decision maps. Evaluates classifiers trained before ($f_{\text{pre}}$) and after ($f_{\text{post}}$)
-    drift, reconstructs dense decision grids, and trains Disagreement Decision Trees
-    to extract geometric boundary shift explanations.
+    drift, reconstructs dense decision grids, and extracts interval rules describing where the two
+    classifiers disagree on the real points of both windows (DeltaXplainer, Rida et al., 2023).
 
     Attributes:
         random_state: Pseudo-random generator seed.
@@ -252,11 +252,13 @@ class DecisionBoundaryDriftAnalyzer:
         disagreement_results = compute_disagreement_analysis(
             clf_pre=result_pre["clf"],
             clf_post=result_post["clf"],
-            X_eval_raw=self.X_after,
-            X_eval_scaled=X_after_scaled,
+            # Rules are learned on the real points of both windows, as in DeltaXplainer
+            X_eval_raw=np.vstack([self.X_before, self.X_after]),
+            X_eval_scaled=np.vstack([X_before_scaled, X_after_scaled]),
             X_grid_high_scaled=X_grid_high_scaled,
             feature_names=feature_names,
             scaler=scaler,
+            random_state=self.random_state,
         )
 
         return {

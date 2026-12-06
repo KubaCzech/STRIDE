@@ -112,7 +112,21 @@ def _display_results():
             # Display Disagreement Analysis
             if "disagreement" in res and res["disagreement"]["drift_rate"] > 0:
                 st.markdown("### Categorical Drift Map (Disagreement)")
-                st.info(f"Drift Rate (Disagreement): {res['disagreement']['drift_rate']:.1%}")
+                st.info(f"Drift Rate (Disagreement, both windows): {res['disagreement']['drift_rate']:.1%}")
+
+                fidelity = res["disagreement"].get("fidelity")
+                if not res["disagreement"]["drift_leaf_ids"]:
+                    st.warning(
+                        "No region holds a majority of disagreeing points: the disagreement is too scattered "
+                        "to describe with rules."
+                    )
+                    return
+                if fidelity:
+                    st.caption(
+                        f"Rule fidelity on held-out points: precision {fidelity['precision']:.1%}, "
+                        f"recall {fidelity['recall']:.1%} · {fidelity['n_rules']} rules, "
+                        f"mean length {fidelity['mean_rule_length']:.1f}, mean coverage {fidelity['mean_coverage']:.1%}"
+                    )
 
                 col_map, col_table = st.columns([1, 1])
 
