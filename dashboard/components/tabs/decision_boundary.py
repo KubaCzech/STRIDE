@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from stride.xai.boundary.analysis import DecisionBoundaryDriftAnalyzer
-from stride.xai.boundary.visualization import visualize_decision_boundary, plot_categorical_drift_map
+from stride.xai.boundary.visualization import visualize_decision_boundary
 
 
 def data_fingerprint(*windows) -> str:
@@ -102,7 +102,6 @@ def _display_results():
             st.markdown("### Decision Boundaries (Pre vs Post)")
 
             res = st.session_state.decision_boundary_results
-            is_2d = res.get("is_2d", False)
 
             # Create and display plot
             fig = visualize_decision_boundary(res)
@@ -111,11 +110,11 @@ def _display_results():
 
             # Display Disagreement Analysis
             if "disagreement" in res and res["disagreement"]["drift_rate"] > 0:
-                st.markdown("### Categorical Drift Map (Disagreement)")
-                st.info(f"Drift Rate (Disagreement, both windows): {res['disagreement']['drift_rate']:.1%}")
+                st.markdown("### Disagreement Rules")
+                st.info(f"Drift Rate (Disagreement): {res['disagreement']['drift_rate']:.1%}")
 
                 fidelity = res["disagreement"].get("fidelity")
-                if not res["disagreement"]["drift_leaf_ids"]:
+                if not res["disagreement"]["rule_node_ids"]:
                     st.warning(
                         "No region holds a majority of disagreeing points: the disagreement is too scattered "
                         "to describe with rules."
@@ -127,27 +126,13 @@ def _display_results():
                         f"recall {fidelity['recall']:.1%} · {fidelity['n_rules']} rules, "
                         f"mean length {fidelity['mean_rule_length']:.1f}, mean coverage {fidelity['mean_coverage']:.1%}"
                     )
-
-                col_map, col_table = st.columns([1, 1])
-
-                with col_map:
-                    grid_bounds = res["post"]["grid_bounds"]
-                    fig_map = plot_categorical_drift_map(
-                        ssnp_model=res["ssnp_model"],
-                        viz_tree=res["disagreement"]["viz_tree"],
-                        drift_leaf_ids=res["disagreement"]["drift_leaf_ids"],
-                        grid_bounds=grid_bounds,
-                        grid_size=res["grid_size"],
-                        is_2d=is_2d,  # Pass flag down
-                    )
-                    st.pyplot(fig_map)
-                    plt.close(fig_map)
-
-                with col_table:
-                    st.markdown("#### Disagreement Rules")
-                    rules_df = res["disagreement"]["disagreement_table"].copy()
-                    rules_df.index = rules_df.index + 1
-                    st.dataframe(rules_df, width="stretch")
+                st.caption(
+                    "The rules describe the real points of both windows on the original features; they are not "
+                    "drawn on the maps above, because a box on many features has no counterpart on a 2D projection."
+                )
+                rules_df = res["disagreement"]["disagreement_table"].drop(columns="Node_ID")
+                rules_df.index = rules_df.index + 1
+                st.dataframe(rules_df, width="stretch")
             elif "disagreement" in res:
                 st.success("No significant disagreement (drift) detected between pre-drift and post-drift models.")
 

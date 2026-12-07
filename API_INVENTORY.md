@@ -62,7 +62,7 @@ Other contracts:
 | `tabs/drift_detection.py` | `stride.drift` | `BinaryErrorDriftDescriptor`, `run_drift_detection` |
 | `tabs/feature_importance_analysis.py` | `stride.xai.importance` | `FeatureImportanceDriftAnalyzer`, `FeatureImportanceMethod`, `AbstainStrategy`, two plotting functions |
 | `tabs/clustering_analysis.py` | `stride.xai.clustering`, `stride.results` | `ClusterDriftDetector`, `DetectionResult`, four plotting functions |
-| `tabs/decision_boundary.py` | **`stride.xai.boundary.analysis`**, **`stride.xai.boundary.visualization`** | `DecisionBoundaryDriftAnalyzer`, `visualize_decision_boundary`, `plot_categorical_drift_map` |
+| `tabs/decision_boundary.py` | **`stride.xai.boundary.analysis`**, **`stride.xai.boundary.visualization`** | `DecisionBoundaryDriftAnalyzer`, `visualize_decision_boundary` |
 | `tabs/prototype_analysis.py` | **`stride.xai.recurrence.methods`**, **`.visualization`**, **`.full_window_storage`**, **`.protree.explainers`** | `cluster_windows`, `get_drift_from_clusters`, `median_mask`, `plot_cluster_timeline`, `FullWindowStorage`, `APete` |
 
 Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis.py` 631, `drift_detection.py` 608, the remaining five 72–258.
