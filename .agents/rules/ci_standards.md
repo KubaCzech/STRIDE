@@ -24,9 +24,9 @@ Execute these commands from the repository root:
 
 3. **Automated Test Suite**:
    ```bash
-   python -m unittest discover tests
+   pytest --cov
    ```
-   *Requirement: All test cases must pass (OK).*
+   *Requirement: All test cases must pass and the coverage must not fall below `fail_under` in `pyproject.toml`.*
 
 4. **Strict Documentation Build**:
    ```bash

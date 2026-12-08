@@ -127,7 +127,7 @@ detector = stride.DescriptiveStatisticsDriftDetector(X_ref, y_ref, X_det, y_det)
 
 ### Prerequisites
 
-* Python 3.11 or 3.12
+* Python 3.11 to 3.14
 * Git
 
 ### From PyPI (Recommended for Users)
@@ -191,14 +191,14 @@ pip install "stride-xai[vis]"          # Interactive charts (Plotly)
    | `pip install -e ".[vis]"` | `plotly` |
    | `pip install -e ".[clustering]"` | `pyclustering`, `hdbscan`, `umap-learn` |
    | `pip install -e ".[xai]"` | `shap`, `lime` |
-   | `pip install -e ".[deeplearning]"` | `tensorflow>=2.15,<2.22` (for SSNP boundary projection) |
+   | `pip install -e ".[deeplearning]"` | `tensorflow>=2.18` (for SSNP boundary projection) |
    | `pip install -e ".[dashboard]"` | `streamlit` and everything above |
    | `pip install -e ".[all]"` | All of the above and the documentation tools |
-   | `pip install -e ".[dev]"` | `ruff`, `pytest`, `build`, `twine` |
+   | `pip install -e ".[dev]"` | `ruff`, `pytest`, `pytest-cov`, `build`, `twine` |
 
-4. **Verify the installation**:
+4. **Verify the installation** (needs the `dev` extra):
    ```bash
-   python -m unittest discover tests
+   pytest
    ```
 
 ---

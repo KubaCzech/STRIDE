@@ -10,7 +10,7 @@ Baseline: version 0.4.0, commit `77400da` (2026-12-08).
 | :-- | :--- | :--- |
 | 0 | Decisions and API inventory | done |
 | 1 | Repository cleanup | done |
-| 2 | Test and CI safety net | not started |
+| 2 | Test and CI safety net | in progress: CI done, characterisation tests next |
 | 3 | Unified public API | not started |
 | 4 | Dashboard as a thin client | not started |
 | 5 | Quality tooling | not started |
@@ -25,12 +25,11 @@ The order matters: tests come before the refactoring they protect, the API is se
 - One branch per task, created from an up-to-date `main`: `git checkout main && git pull && git checkout -b refactor/stage-<n>-<short-name>`.
 - Every branch of this roadmap is named `refactor/stage-<n>-<short-name>`, so the whole effort is easy to find and sorts by stage. The commit messages keep the Conventional Commits type that fits the change (`chore`, `test`, `ci`, `docs`, `refactor`, `fix`).
 - No pull requests. The repository owner merges with a merge commit: `git merge --no-ff <branch>`, then `git push origin main`.
-- A branch is ready to merge when these pass locally:
+- A branch is ready to merge when CI is green on it: push the branch (`git push -u origin <branch>`), wait for the run, then merge. CI runs on every push to every branch (since stage 2). The same checks, locally:
     - `ruff check .`
     - `ruff format --check .`
-    - `python -m unittest discover tests` (`pytest` after stage 2)
+    - `pytest --cov`
     - `mkdocs build --strict`
-- CI currently runs only on pushes and pull requests to `main`, so a branch is not checked before the merge. Stage 2 changes this.
 - Every stage ends with `main` green, the changelog updated and the status table above updated.
 
 ## Stage 0 — Decisions and API inventory
@@ -81,7 +80,7 @@ Plan (revised 2026-12-08: the author of `protree` is not asked for a new release
 - **`protree`: try the published version 0.1.2 as a dependency** in stage 3, once the stage 2 tests of the recurring-concept analysis exist. Deleting the copy removes 2588 lines from STRIDE: 85 of its 204 public names, 33 of the 36 unreferenced names and 72 of the 102 names without a docstring. STRIDE then no longer redistributes the code.
 - What the published version costs, because the five changed files are fixes that upstream does not have:
     - it imports `icecream` without declaring it, so STRIDE has to keep `icecream` as a dependency;
-    - it calls `np.in1d`, removed in NumPy 2.4, so the `numpy<2.0` pin of STRIDE cannot be lifted past 2.3;
+    - it calls `np.in1d`, removed in NumPy 2.4. Since stage 2 STRIDE requires `numpy>=2.0` without an upper limit and `pip` installs 2.4 or newer, so the published version would force `numpy<2.4` on the whole package. This makes the fallback below the likely outcome;
     - the other differences (two bare `except` clauses, `click` not optional, one missing import of a type name) are not expected to matter; the stage 2 tests decide.
 - **Fallback: keep the copy**, with a notice naming the origin and the version, if the tests fail with the published package.
 - **`ssnp.py`: keep the single file**, with the upstream copyright notice and MIT licence text in the repository and a list of the changes in the file header.
@@ -120,7 +119,7 @@ From the SoftwareX article template, version 6 (March 2026). The Guide for Autho
 | C3 | Legal code licence | MIT |
 | C4 | Code versioning system | git |
 | C5 | Languages, tools and services | Python; to be listed |
-| C6 | Compilation requirements, operating environments and dependencies | Python 3.11–3.12; to be listed |
+| C6 | Compilation requirements, operating environments and dependencies | Python 3.11–3.14; to be listed |
 | C7 | Link to developer documentation | documentation site |
 | C8 | Support email | to be decided |
 
@@ -186,19 +185,45 @@ Branch: `refactor/stage-1-repo-cleanup`
 
 **Goal.** Refactoring in stages 3 and 4 cannot silently change behaviour.
 
-Branches: `refactor/stage-2-ci-matrix`, `refactor/stage-2-tests-<module>`
+Branches: `refactor/stage-2-ci-matrix` (done), then `refactor/stage-2-tests-<module>`
 
-- [ ] Run the tests with `pytest` and measure coverage; record the baseline per subpackage in this file.
-- [ ] CI matrix for Python 3.11 and 3.12 (only 3.11 is tested today).
-- [ ] CI job for the minimal installation (no optional dependencies).
-- [ ] Test with NumPy 2 and lift `numpy<2.0` if the suite passes; the pin forces `tensorflow<2.22` and rules out Python 3.13, for which NumPy 1.26 has no wheels (found in stage 1). Add 3.13 to the matrix once the pin is gone.
-- [ ] Run CI on pushes to every branch, so a branch is green before it is merged.
-- [ ] Update the GitHub Actions versions (`checkout@v3`, `setup-python@v4`).
-- [ ] Characterisation tests for the modules with the least coverage, in this order: `xai/recurrence` (2550 lines, one test file), `datasets` (3627 lines), `xai/importance`, `xai/boundary`.
-- [ ] Smoke test of the dashboard: every tab renders on a small synthetic dataset.
-- [ ] Coverage threshold in CI, set at the measured level and raised with every stage.
+- [x] Run the tests with `pytest` and measure coverage; the baseline per subpackage is in the table below.
+- [x] CI matrix for Python 3.11, 3.12, 3.13 and 3.14.
+- [x] CI job for the minimal installation: a regular `pip install .` without extras, a check that no optional package is present, then the test suite (107 tests run, 30 skip).
+- [x] `numpy<2.0` is replaced by `numpy>=2.0`, and the limit `tensorflow<2.22` from stage 1 is gone (`tensorflow>=2.18`). Checked with NumPy 2.4 and 2.5, `pandas` 3.1, `river` 0.27 and TensorFlow 2.22: the test suite, an `SSNP` fit, all nine notebooks and the dashboard on three datasets.
+- [x] CI runs on pushes to every branch; a new push cancels the run of the previous one on the same branch.
+- [x] GitHub Actions versions: `checkout@v7` and `setup-python@v7` in the three workflows. The artifact and Pages actions of `docs.yml` and `release.yml` were left as they are, because the release workflow cannot be tried before a release; see stage 7.
+- [x] Coverage threshold in CI: `fail_under = 60` in `pyproject.toml`, measured 61.2 %.
+- [ ] Characterisation tests for the modules with the least coverage, in this order: `xai/recurrence` (13.9 %), `xai/importance` (56.6 %), `drift` (61.2 %), `xai/boundary` (61.9 %), `models` (73.5 %).
+- [ ] Smoke test of the dashboard: every tab renders on a small synthetic dataset (the dashboard is at 11.8 %).
+- [ ] Raise `fail_under` to the level reached by the new tests.
 
 **Done when** CI is green on every supported Python version and every public class has at least one test that runs it end to end.
+
+**Coverage baseline** (statements covered by the 145 tests; identical on Python 3.11, 3.12 and 3.13, and 60.8 % in total on 3.14):
+
+| Subpackage | Statements | Covered |
+| :--- | ---: | ---: |
+| `stride.xai.clustering` | 814 | 96.2 % |
+| `stride.plotting` | 250 | 87.2 % |
+| `stride.xai.stats` | 454 | 85.9 % |
+| `stride.datasets` | 1105 | 83.1 % |
+| `stride.common` | 101 | 79.2 % |
+| `stride.models` | 98 | 73.5 % |
+| `stride.xai.boundary` | 467 | 61.9 % |
+| `stride.drift` | 345 | 61.2 % |
+| `stride.xai.importance` | 380 | 56.6 % |
+| `stride.datasets.protree_data` (copy) | 634 | 44.5 % |
+| `stride.xai.recurrence.protree` (copy) | 885 | 16.0 % |
+| `stride.xai.recurrence` | 469 | 13.9 % |
+| **`stride`, all** | **6032** | **61.2 %** |
+| `stride` without the `protree` copies | 4513 | 72.4 % |
+| `dashboard` (not in the package yet) | 2187 | 11.8 % |
+
+**Found on the way.**
+
+- One test depended on a single borderline detection: the Wine benchmark with 250 samples per concept gave one DDM detection, which disappeared with `river` 0.27 because its Naive Bayes classifier predicts two of 500 samples differently. The detector itself behaves the same in both versions. The test now uses 500 samples per concept and checks where the detection falls.
+- The three dashboard test modules stopped the whole run when Streamlit was missing; they now skip.
 
 ## Stage 3 — Unified public API
 
@@ -324,7 +349,7 @@ Branch: `refactor/stage-7-release-1.0.0`
 - [ ] Third-party notices complete and matching what the wheel contains (decision 3).
 - [ ] `CITATION.cff`.
 - [ ] Version 1.0.0, tag, changelog section with the migration notes from 0.4.0.
-- [ ] Publication to PyPI from the tag (the release workflow exists; verify it on TestPyPI first).
+- [ ] Publication to PyPI from the tag (the release workflow exists; verify it on TestPyPI first). Update the artifact and Pages actions of `release.yml` and `docs.yml` at the same time (left untouched in stage 2).
 - [ ] Archive with a DOI (for example Zenodo) linked to the GitHub release, cited in the references of the paper.
 - [ ] Test of the published package: installation from PyPI in a clean environment on every supported Python version, including the dashboard.
 

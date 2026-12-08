@@ -260,7 +260,7 @@ class TestWineBenchmarkReplication(unittest.TestCase):
         Replicate Shaker & Hüllermeier canonical benchmark using Red Wine -> White Wine.
         Verifies that online binary drift detector flags the concept transition.
         """
-        (X_red, y_red), (X_white, y_white) = get_sample_wine_quality_data(n_samples=250, random_state=42)
+        (X_red, y_red), (X_white, y_white) = get_sample_wine_quality_data(n_samples=500, random_state=42)
 
         ds = SemiSyntheticDriftDataset(
             name="wine_benchmark",
@@ -269,8 +269,8 @@ class TestWineBenchmarkReplication(unittest.TestCase):
             X_b=X_white,
             y_b=y_white,
             schedule="gradual",
-            n_samples=500,
-            t_0=250,
+            n_samples=1000,
+            t_0=500,
             drift_width=60,
             random_seed=42,
         )
@@ -303,12 +303,14 @@ class TestWineBenchmarkReplication(unittest.TestCase):
 
             model.learn_one(x_dict, y_val)
 
-        # Drift midpoint is 250 with window 220-280.
-        # Detector should detect drift within the transition or shortly following recovery.
+        # The drift midpoint is 500 and the transition spans 470-530. With 250 samples per concept the
+        # stream gave a single detection that depended on two predictions of the classifier and
+        # disappeared with river 0.27; with 500 samples per concept the detection is stable.
         self.assertGreater(len(detected_points), 0, "DDM should flag drift on Wine Quality benchmark")
         first_detection = detected_points[0]
-        # First detection should occur around or after t_0 - w/2
-        self.assertGreater(first_detection, 100)
+        # No false alarm before the transition, and a detection within 200 samples after its midpoint.
+        self.assertGreater(first_detection, 470)
+        self.assertLess(first_detection, 700)
 
 
 if __name__ == "__main__":

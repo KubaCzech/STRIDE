@@ -2,32 +2,129 @@ name: CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "**" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
+
+# A new push to a branch cancels the run of the previous push to the same branch.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  lint:
+    name: Lint and format
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
 
-    - name: Set up Python 3.11
-      uses: actions/setup-python@v4
-      with:
-        python-version: "3.11"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -e ".[dashboard,dev]"
+      - name: Install ruff
+        run: python -m pip install ruff
 
-    - name: Lint and format check with ruff
-      run: |
-        ruff check .
-        ruff format --check .
+      - name: Lint
+        run: ruff check .
 
-    - name: Run Tests
-      run: |
-        python -m unittest discover tests
+      - name: Format check
+        run: ruff format --check .
+
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install the package with every runtime extra
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dashboard,dev]"
+
+      - name: Run the tests with coverage
+        run: pytest --cov --cov-report=term-missing:skip-covered
+
+  minimal:
+    name: Tests (core dependencies only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      # A regular installation, as a user gets it from PyPI, without any extra.
+      - name: Install the package without extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install . pytest
+
+      - name: Check that no optional package is installed
+        run: |
+          python - <<'PY'
+          import importlib.util
+          optional = ["plotly", "streamlit", "tensorflow", "shap", "lime", "hdbscan", "umap", "pyclustering"]
+          present = [name for name in optional if importlib.util.find_spec(name)]
+          assert not present, f"optional packages in the minimal environment: {present}"
+          PY
+
+      - name: Run the tests
+        run: pytest
+
+  docs:
+    name: Documentation build
+    # On main the Documentation workflow builds and deploys the site.
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install the package with the documentation tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[all]"
+
+      - name: Build the documentation (strict mode)
+        run: mkdocs build --strict
+
+  package:
+    name: Package build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+
+      - name: Validate the package metadata
+        run: twine check --strict dist/*

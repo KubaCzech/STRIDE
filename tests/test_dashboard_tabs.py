@@ -2,6 +2,11 @@ import unittest
 import pandas as pd
 import numpy as np
 
+try:
+    import streamlit  # noqa: F401
+except ImportError as error:
+    raise unittest.SkipTest("the dashboard tests need the 'dashboard' extra") from error
+
 from dashboard.components.tabs import (
     render_dataset_overview_tab,
     render_data_visualization_tab,

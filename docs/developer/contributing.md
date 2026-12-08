@@ -110,8 +110,8 @@ ruff check .
 # 2. Check code formatting with Ruff
 ruff format --check .
 
-# 3. Execute automated test suite
-python -m unittest discover tests
+# 3. Execute automated test suite (add --cov to measure coverage)
+pytest
 
 # 4. Validate documentation builds in strict mode (zero warnings)
 mkdocs build --strict

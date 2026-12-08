@@ -54,7 +54,7 @@ Always run these commands with the project virtual environment activated (`.venv
 | **Run Dashboard** | Root | `streamlit run dashboard/app.py` |
 | **Lint (Ruff)** | Root | `ruff check .` |
 | **Format Check (Ruff)** | Root | `ruff format --check .` |
-| **Run Tests** | Root | `python -m unittest discover tests` |
+| **Run Tests** | Root | `pytest` (with coverage: `pytest --cov`) |
 | **Build Documentation** | Root | `mkdocs build --strict` |
 | **Audit Ancestry** | Root | `git log origin/main..HEAD --oneline` |
 | **Monitor Remote CI** | Root | `gh run list --limit 1` & `gh run watch <run-id> --exit-status` |
