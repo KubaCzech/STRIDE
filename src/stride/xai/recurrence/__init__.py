@@ -5,8 +5,12 @@ from .methods import cluster_windows, get_drift_from_clusters
 
 try:
     from .visualization import (
-        plot_distance_matrix_heatmap,
-        plot_window_prototypes,
+        plot_cluster_timeline,
+        plot_distance_to_all_windows,
+        plot_prototype_comparison,
+        plot_threshold_analysis_results,
+        plot_window_detail,
+        visualize_distance_matrix,
     )
 except ImportError:
     pass

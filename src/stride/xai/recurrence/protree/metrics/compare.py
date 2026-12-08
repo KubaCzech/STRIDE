@@ -309,9 +309,10 @@ def mean_centroid_displacement(a: TPrototypes, b: TPrototypes, penalty: float = 
 
 def _l2_distance_matrix(a: TPrototypes, b: TPrototypes, cls: int | float) -> np.ndarray:
     axis = int(len(a[cls]) > len(b[cls]))
-    a[cls] = parse_batch(a[cls])
-    b[cls] = parse_batch(b[cls])
-    distance_matrix = np.linalg.norm(a[cls].values[:, None, ...] - b[cls].values[None, ...], axis=-1)
+    # Local names: assigning the parsed frames back into `a` and `b` changed the prototypes of the caller.
+    a_cls = parse_batch(a[cls])
+    b_cls = parse_batch(b[cls])
+    distance_matrix = np.linalg.norm(a_cls.values[:, None, ...] - b_cls.values[None, ...], axis=-1)
     return distance_matrix.min(axis=axis).tolist()
 
 

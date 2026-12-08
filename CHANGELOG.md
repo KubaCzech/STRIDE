@@ -59,6 +59,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documentation: the dashboard guide described the six-tab layout used before the redesign.
 - `plot_clustering_heatmap` showed changes within the threshold in red and drifted ones in green; cluster plots labelled the axes "Component 1/2" also for 2D data instead of using the feature names.
 - Dashboard: after choosing a dataset other than the first, the next dataset choice was ignored and had to be made twice.
+- `run_drift_detection` failed for `HDDM_A` and `HDDM_W` with `river` 0.27, which renamed the detectors to `HDDMA` and `HDDMW`; both spellings of `river` are supported.
+- `BinaryErrorDriftDescriptor`: every descriptor created without a `ddm` argument used the same detector object, so descriptors influenced each other; each one now creates its own.
+- Dashboard Drift Detection tab could not be used with the default model: since `MLPModel` standardizes its features, the tab reported that the model does not support online learning and stopped. The model is now built without the scaling step for test-then-train.
+- Dashboard Data Comparison tab failed on Python 3.14: the class distribution figure of `visualize_data_stream` used a categorical axis, which Matplotlib cannot pickle there, and Streamlit pickles the figures it caches. `plot_class_distribution` now draws the bars at numeric positions with the same labels.
+- Dashboard Decision Boundary tab kept the result of the previous windows when another "Before" or "After" window of the same length, or another dataset of the same shape, was selected.
+- `stride.xai.recurrence`: comparing windows with the `minimal_distance` measure replaced the stored prototypes with data frames, after which `plot_prototype_comparison` and `plot_window_detail` failed.
+- `stride.xai.recurrence` exported no plotting function, because its import list named two functions that do not exist.
+- `stride.ConfigurationError` was missing from the top-level package, unlike the other exceptions.
 
 ## [0.4.0] - 2026-10-17
 

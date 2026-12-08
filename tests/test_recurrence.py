@@ -1,0 +1,401 @@
+"""Characterisation tests of the recurring-concept analysis (`stride.xai.recurrence`).
+
+They record what the code does today, on a stream whose concepts are far apart, so that the
+refactoring of the public API cannot change the behaviour unnoticed.
+"""
+
+import contextlib
+import io
+import unittest
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.figure import Figure
+from river import forest
+
+from stride.xai import recurrence
+from stride.xai.recurrence import FullWindowStorage, cluster_windows, get_drift_from_clusters
+from stride.xai.recurrence.methods import (
+    clustered_labels_accuracy,
+    create_prototypes_for_stream,
+    median_mask,
+    median_mask_2d,
+    prepare_dataset_from_generator,
+    threshold_test,
+)
+from stride.xai.recurrence.visualization import (
+    plot_cluster_timeline,
+    plot_distance_to_all_windows,
+    plot_prototype_comparison,
+    plot_threshold_analysis_results,
+    plot_window_detail,
+    visualize_distance_matrix,
+)
+
+try:
+    import hdbscan  # noqa: F401
+
+    HAS_HDBSCAN = True
+except ImportError:
+    HAS_HDBSCAN = False
+
+try:
+    import plotly  # noqa: F401
+
+    HAS_PLOTLY = True
+except ImportError:
+    HAS_PLOTLY = False
+
+WINDOW = 100
+CONCEPTS = list("AAAABBBBAAAA")
+DISTANCES = ["centroid_displacement", "minimal_distance"]
+SIMILARITIES = ["mutual_information", "rand_index", "completeness", "fowlkes_mallows"]
+
+
+def _recurring_stream(seed: int = 0) -> tuple[pd.DataFrame, pd.Series]:
+    """Two classes in two concepts, A then B then A again; the concepts lie far apart."""
+    rng = np.random.default_rng(seed)
+    centres = {"A": np.array([[0.0, 0.0], [3.0, 3.0]]), "B": np.array([[6.0, -3.0], [9.0, 0.0]])}
+    X, y = [], []
+    for concept in CONCEPTS:
+        labels = rng.integers(0, 2, WINDOW)
+        X.append(centres[concept][labels] + rng.normal(0, 0.5, (WINDOW, 2)))
+        y.append(labels)
+    return pd.DataFrame(np.vstack(X), columns=["f0", "f1"]), pd.Series(np.concatenate(y))
+
+
+def _block_matrix() -> pd.DataFrame:
+    """A distance matrix of twelve windows in the concepts of `CONCEPTS`: 0.1 within, 0.9 between."""
+    same = np.array([[a == b for b in CONCEPTS] for a in CONCEPTS])
+    matrix = np.where(same, 0.1, 0.9)
+    np.fill_diagonal(matrix, 0.0)
+    return pd.DataFrame(matrix)
+
+
+def _mean_within_and_between(matrix: pd.DataFrame) -> tuple[float, float]:
+    n = len(CONCEPTS)
+    within = [matrix.iloc[i, j] for i in range(n) for j in range(n) if i != j and CONCEPTS[i] == CONCEPTS[j]]
+    between = [matrix.iloc[i, j] for i in range(n) for j in range(n) if CONCEPTS[i] != CONCEPTS[j]]
+    return float(np.mean(within)), float(np.mean(between))
+
+
+class TestMedianFilters(unittest.TestCase):
+    def test_median_mask_removes_a_single_spike(self):
+        np.testing.assert_array_equal(median_mask([1, 1, 9, 1, 1], k=3), [1, 1, 1, 1, 1])
+
+    def test_median_mask_keeps_length_and_dtype(self):
+        result = median_mask(np.array([1.0, 2.0, 3.0, 4.0]), k=3)
+
+        np.testing.assert_allclose(result, [1.0, 2.0, 3.0, 4.0])
+        self.assertEqual(result.dtype, np.float64)
+
+    def test_median_mask_2d_removes_a_single_spike(self):
+        matrix = np.zeros((5, 5))
+        matrix[2, 2] = 9.0
+
+        np.testing.assert_array_equal(median_mask_2d(matrix), np.zeros((5, 5)))
+
+    def test_median_mask_2d_with_unit_kernel_is_the_identity(self):
+        matrix = np.arange(12.0).reshape(3, 4)
+
+        np.testing.assert_array_equal(median_mask_2d(matrix, ky=1, kx=1), matrix)
+
+    def test_median_mask_2d_rejects_even_kernels(self):
+        with self.assertRaises(ValueError):
+            median_mask_2d(np.zeros((4, 4)), ky=2, kx=3)
+
+
+class TestClusterLabels(unittest.TestCase):
+    def test_drift_is_reported_where_the_cluster_changes(self):
+        self.assertEqual(get_drift_from_clusters([0, 0, 1, 1, 0]), [2, 4])
+
+    def test_outliers_do_not_start_a_drift(self):
+        self.assertEqual(get_drift_from_clusters([0, -1, 0, -1, 1, 1]), [4])
+
+    def test_accuracy_ignores_how_the_clusters_are_numbered(self):
+        truth = np.array([0, 0, 0, 1, 1, 1])
+
+        self.assertEqual(clustered_labels_accuracy(np.array([1, 1, 1, 0, 0, 0]), truth), 1.0)
+
+    def test_accuracy_counts_outliers_as_errors_unless_excluded(self):
+        truth = np.array([0, 0, 0, 1, 1, 1])
+        labels = np.array([0, 0, -1, 1, 1, 1])
+
+        self.assertAlmostEqual(clustered_labels_accuracy(labels, truth), 5 / 6)
+        self.assertEqual(clustered_labels_accuracy(labels, truth, outliers_included=False), 1.0)
+
+    @unittest.skipUnless(HAS_HDBSCAN, "hdbscan not installed")
+    def test_cluster_windows_recovers_the_concepts_of_a_block_matrix(self):
+        labels = cluster_windows(_block_matrix())
+
+        self.assertEqual(len(set(labels)), 2)
+        self.assertNotIn(-1, labels)
+        self.assertEqual(clustered_labels_accuracy(labels, np.array([c == "B" for c in CONCEPTS], dtype=int)), 1.0)
+        self.assertEqual(get_drift_from_clusters(labels), [4, 8])
+
+    @unittest.skipUnless(HAS_HDBSCAN, "hdbscan not installed")
+    def test_cluster_windows_with_a_median_filter(self):
+        labels = cluster_windows(_block_matrix(), median_mask_width=3)
+
+        self.assertEqual(len(labels), len(CONCEPTS))
+        self.assertEqual(get_drift_from_clusters(labels), [4, 8])
+
+
+class TestThresholdTest(unittest.TestCase):
+    def setUp(self):
+        self.results = threshold_test(_block_matrix(), CONCEPTS)
+
+    def test_one_result_per_threshold(self):
+        self.assertEqual(len(self.results), 200)
+        self.assertEqual(set(self.results[0]), {"threshold", "accuracy", "precision", "recall", "fpr", "fnr", "f1"})
+        self.assertEqual(self.results[0]["threshold"], 0.0)
+        self.assertAlmostEqual(self.results[-1]["threshold"], 0.995)
+
+    def test_a_threshold_between_the_two_distances_separates_the_concepts(self):
+        between = [r for r in self.results if 0.1 < r["threshold"] < 0.9]
+
+        self.assertTrue(between)
+        for result in between:
+            self.assertEqual(result["accuracy"], 1.0)
+            self.assertEqual(result["f1"], 1.0)
+            self.assertEqual(result["fpr"], 0.0)
+
+    def test_a_threshold_below_every_distance_finds_no_similar_pair(self):
+        self.assertEqual(self.results[0]["recall"], 0.0)
+        self.assertLess(self.results[0]["accuracy"], 1.0)
+
+    def test_plot_of_the_results(self):
+        fig = plot_threshold_analysis_results(self.results)
+
+        self.assertIsInstance(fig, Figure)
+        self.assertEqual(len(fig.axes[0].lines), 6)
+        plt.close(fig)
+
+
+class TestPrepareDataset(unittest.TestCase):
+    def test_frames_are_cut_into_windows_of_dicts(self):
+        X, y = _recurring_stream()
+
+        dataset = prepare_dataset_from_generator(X, y, WINDOW)
+
+        self.assertEqual(len(dataset), len(CONCEPTS))
+        x_block, y_block = dataset[0]
+        self.assertEqual(len(x_block), WINDOW)
+        self.assertEqual(len(y_block), WINDOW)
+        self.assertEqual(set(x_block[0]), {"f0", "f1"})
+        self.assertEqual(x_block[0]["f0"], X.iloc[0, 0])
+        self.assertEqual(list(y_block), y.iloc[:WINDOW].tolist())
+
+    def test_an_incomplete_last_window_is_dropped(self):
+        X, y = _recurring_stream()
+
+        dataset = prepare_dataset_from_generator(X.iloc[:250], y.iloc[:250], WINDOW)
+
+        self.assertEqual(len(dataset), 2)
+
+    def test_arrays_get_generated_feature_names(self):
+        X, y = _recurring_stream()
+
+        dataset = prepare_dataset_from_generator(X.to_numpy(), y.to_numpy(), WINDOW)
+
+        self.assertEqual(set(dataset[0][0][0]), {"f0", "f1"})
+
+
+class TestRecurringConceptPipeline(unittest.TestCase):
+    """The whole analysis: prototypes per window, distances between windows, clusters of windows."""
+
+    @classmethod
+    def setUpClass(cls):
+        X, y = _recurring_stream()
+        cls.dataset = prepare_dataset_from_generator(X, y, WINDOW)
+        cls.storage = FullWindowStorage()
+        create_prototypes_for_stream(forest.ARFClassifier(seed=42, n_models=3), cls.storage, cls.dataset, verbose=False)
+
+    def tearDown(self):
+        plt.close("all")
+
+    def test_every_window_is_stored_with_prototypes_of_both_classes(self):
+        self.assertEqual(self.storage.get_all_iterations(), list(range(len(CONCEPTS))))
+        for iteration in self.storage.get_all_iterations():
+            x, y, prototypes, explainer = self.storage.get_window_data(iteration)
+            self.assertEqual(len(x), WINDOW)
+            self.assertEqual(len(y), WINDOW)
+            self.assertEqual(set(prototypes), {0, 1})
+            self.assertGreater(len(prototypes[0]), 0)
+            self.assertGreater(len(prototypes[1]), 0)
+            self.assertIsNone(explainer)
+            self.assertFalse(self.storage.drift_detected[iteration])
+
+    def test_an_unknown_window_raises(self):
+        with self.assertRaises(ValueError):
+            self.storage.get_window_data(99)
+
+    def test_the_storage_keeps_copies(self):
+        storage = FullWindowStorage()
+        x, y = [{"f0": 1.0}], [0]
+        prototypes = {0: [{"f0": 1.0}]}
+
+        storage.store_window(0, x, y, prototypes, None, True)
+        x[0]["f0"] = 5.0
+        prototypes[0].append({"f0": 2.0})
+
+        stored_x, _, stored_prototypes, _ = storage.get_window_data(0)
+        self.assertEqual(stored_x[0]["f0"], 1.0)
+        self.assertEqual(len(stored_prototypes[0]), 1)
+        self.assertTrue(storage.drift_detected[0])
+
+    def test_distance_matrices_separate_the_concepts(self):
+        for measure in DISTANCES:
+            with self.subTest(measure=measure):
+                matrix = self.storage.compute_distance_matrix(measure=measure)
+
+                self.assertEqual(matrix.shape, (len(CONCEPTS), len(CONCEPTS)))
+                self.assertEqual(list(matrix.index), self.storage.get_all_iterations())
+                np.testing.assert_allclose(matrix, matrix.T)
+                np.testing.assert_array_equal(np.diag(matrix), 0.0)
+                within, between = _mean_within_and_between(matrix)
+                self.assertLess(within * 5, between)
+
+    def test_similarity_measures_are_higher_within_a_concept(self):
+        # These measures are similarities, yet `compute_distance_matrix` puts 0 on the diagonal for them too.
+        for measure in SIMILARITIES:
+            with self.subTest(measure=measure):
+                matrix = self.storage.compute_distance_matrix(measure=measure)
+
+                np.testing.assert_array_equal(np.diag(matrix), 0.0)
+                within, between = _mean_within_and_between(matrix)
+                self.assertGreater(within, between)
+
+    def test_reassignment_impact_is_zero_within_a_concept_and_positive_between(self):
+        self.assertEqual(self.storage.compare_two_windows(0, 1, measure="prototype_reassignment_impact"), 0.0)
+        self.assertGreater(self.storage.compare_two_windows(0, 5, measure="prototype_reassignment_impact"), 0.0)
+
+    def test_two_windows_compare_like_the_matrix(self):
+        matrix = self.storage.compute_distance_matrix()
+
+        self.assertAlmostEqual(self.storage.compare_two_windows(0, 5), matrix.loc[0, 5])
+        self.assertAlmostEqual(self.storage.compare_two_windows(5, 0), matrix.loc[0, 5])
+
+    def test_classwise_strategy_separates_the_concepts(self):
+        for measure in DISTANCES:
+            with self.subTest(measure=measure):
+                within = self.storage.compare_two_windows(0, 1, measure=measure, strategy="class")
+                between = self.storage.compare_two_windows(0, 5, measure=measure, strategy="class")
+
+                self.assertLess(within * 5, between)
+
+    def test_one_window_against_all(self):
+        distances = self.storage.compare_window_to_all(0)
+
+        self.assertIsInstance(distances, pd.Series)
+        self.assertEqual(distances.name, "distance_from_0")
+        self.assertEqual(list(distances.index), self.storage.get_all_iterations())
+        self.assertEqual(distances[0], 0.0)
+        concept_b = [i for i, concept in enumerate(CONCEPTS) if concept == "B"]
+        concept_a = [i for i, concept in enumerate(CONCEPTS) if concept == "A" and i != 0]
+        self.assertLess(distances[concept_a].max(), distances[concept_b].min())
+
+    def test_comparing_windows_leaves_the_stored_prototypes_unchanged(self):
+        # `minimal_distance` used to replace the stored lists of prototypes with data frames,
+        # after which the prototype plots failed.
+        for measure in DISTANCES + SIMILARITIES + ["prototype_reassignment_impact"]:
+            for strategy in ("total", "class"):
+                self.storage.compare_two_windows(0, 5, measure=measure, strategy=strategy)
+
+        for iteration in (0, 5):
+            for prototypes in self.storage.prototypes[iteration].values():
+                self.assertIsInstance(prototypes, list)
+                self.assertIsInstance(prototypes[0], dict)
+
+    def test_an_unknown_measure_gives_zero(self):
+        self.assertEqual(self.storage.compare_two_windows(0, 5, measure="no_such_measure"), 0.0)
+
+    @unittest.skipUnless(HAS_HDBSCAN, "hdbscan not installed")
+    def test_clusters_of_windows_recover_the_recurring_concept(self):
+        labels = cluster_windows(self.storage.compute_distance_matrix())
+
+        self.assertEqual(labels[0], labels[-1])
+        self.assertNotEqual(labels[0], labels[5])
+        self.assertEqual(get_drift_from_clusters(labels), [4, 8])
+
+    def test_the_run_is_reproducible(self):
+        storage = FullWindowStorage()
+        create_prototypes_for_stream(forest.ARFClassifier(seed=42, n_models=3), storage, self.dataset, verbose=False)
+
+        pd.testing.assert_frame_equal(storage.compute_distance_matrix(), self.storage.compute_distance_matrix())
+
+    def test_progress_is_printed_only_when_verbose(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.storage.compute_distance_matrix()
+        self.assertEqual(output.getvalue(), "")
+
+        with contextlib.redirect_stdout(output):
+            self.storage.compute_distance_matrix(verbose=True)
+        self.assertIn("12x12", output.getvalue())
+
+    def test_prototype_comparison_plot(self):
+        fig = plot_prototype_comparison(self.storage, [0, 5, 9])
+
+        self.assertIsInstance(fig, Figure)
+        self.assertEqual(len(fig.axes), 6)
+        self.assertEqual([fig.axes[i].get_title() for i in range(3)], ["Window 0", "Window 5", "Window 9"])
+
+    def test_distance_to_all_windows_plot(self):
+        fig = plot_distance_to_all_windows(self.storage, 0, drift_locations=[4, 8], k_median=3)
+
+        self.assertIsInstance(fig, Figure)
+        ax = fig.axes[0]
+        self.assertEqual(len(ax.lines[0].get_ydata()), len(CONCEPTS))
+        self.assertEqual(len(ax.lines), 4)
+        self.assertEqual(ax.get_title(), "Distance from Window 0 to All Other Windows")
+
+    def test_distance_matrix_heatmap(self):
+        fig = visualize_distance_matrix(self.storage.compute_distance_matrix(), drift_positions=[4, 8], title="Distances")
+
+        self.assertIsInstance(fig, Figure)
+        self.assertEqual(fig.axes[0].get_title(), "Distances")
+        self.assertEqual(len(fig.axes[0].lines), 4)
+
+    def test_window_detail_is_printed(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = plot_window_detail(self.storage, 0)
+
+        self.assertIsNone(result)
+        self.assertIn("Window 0 - Detailed Analysis", output.getvalue())
+        self.assertIn("Total samples: 100", output.getvalue())
+        self.assertIn("Class 0", output.getvalue())
+        self.assertIn("Class 1", output.getvalue())
+
+    @unittest.skipUnless(HAS_PLOTLY, "plotly not installed")
+    def test_cluster_timeline_plot(self):
+        import plotly.graph_objects as go
+
+        fig = plot_cluster_timeline(np.array([0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0]), drift_locations=[4, 8], title="Timeline")
+
+        self.assertIsInstance(fig, go.Figure)
+        self.assertEqual(fig.layout.title.text, "Timeline")
+        self.assertGreater(len(fig.data), 0)
+
+
+class TestPackageExports(unittest.TestCase):
+    def test_plot_functions_are_importable_from_the_package(self):
+        for name in [
+            "plot_cluster_timeline",
+            "plot_distance_to_all_windows",
+            "plot_prototype_comparison",
+            "plot_threshold_analysis_results",
+            "plot_window_detail",
+            "visualize_distance_matrix",
+        ]:
+            self.assertTrue(callable(getattr(recurrence, name)), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

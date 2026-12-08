@@ -1,3 +1,4 @@
+import pickle
 import unittest
 import matplotlib
 from matplotlib.figure import Figure
@@ -30,6 +31,25 @@ class TestStreamPlotting(unittest.TestCase):
         for fig in figs:
             self.assertIsInstance(fig, Figure)
             matplotlib.pyplot.close(fig)
+
+    def test_figures_can_be_pickled(self):
+        """The dashboard caches the figures, and Streamlit pickles what it caches."""
+        y = np.random.choice([0, 1], size=self.n_samples)
+        for viz_type in ("violin", "box", "kde"):
+            figs = visualize_data_stream(self.X, y, 0, 100, 50, self.feature_names, viz_type=viz_type)
+            for index, fig in enumerate(figs):
+                with self.subTest(viz_type=viz_type, figure=index):
+                    self.assertIsInstance(pickle.loads(pickle.dumps(fig)), Figure)
+                matplotlib.pyplot.close(fig)
+
+    def test_class_distribution_labels_the_bars_with_the_classes(self):
+        y = np.random.choice([0, 1], size=self.n_samples)
+        class_distribution = visualize_data_stream(self.X, y, 0, 100, 50, self.feature_names)[1]
+
+        for ax in class_distribution.axes:
+            self.assertEqual([tick.get_text() for tick in ax.get_xticklabels()], ["Class 0", "Class 1"])
+            self.assertEqual(len(ax.patches), 2)
+        matplotlib.pyplot.close("all")
 
     def test_visualize_data_stream_multiclass(self):
         """Test visualize_data_stream with multiclass targets (> 2 classes, e.g. RBF multi-window)."""

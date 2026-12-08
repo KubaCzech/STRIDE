@@ -1,8 +1,22 @@
-import streamlit as st
-import matplotlib.pyplot as plt
+import hashlib
 import traceback
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import streamlit as st
 from stride.xai.boundary.analysis import DecisionBoundaryDriftAnalyzer
 from stride.xai.boundary.visualization import visualize_decision_boundary, plot_categorical_drift_map
+
+
+def data_fingerprint(*windows) -> str:
+    """Return a digest of the given windows, to tell whether the analysed data have changed."""
+    digest = hashlib.sha256()
+    for window in windows:
+        values = np.asarray(window)
+        digest.update(str(values.shape).encode())
+        digest.update(pd.util.hash_pandas_object(pd.DataFrame(values), index=False).to_numpy().tobytes())
+    return digest.hexdigest()
 
 
 def _render_ssnp_config(X_before):
@@ -46,7 +60,9 @@ def _run_analysis_if_needed(
         "grid_size": grid_size,
         "model_class": getattr(model_class, "__name__", str(model_class)),
         "model_params": str(model_params),
-        "X_shape": X_before.shape if hasattr(X_before, "shape") else None,
+        # The windows themselves: their shape alone stays the same when another window is selected.
+        "data": data_fingerprint(X_before, y_before, X_after, y_after),
+        "feature_names": list(feature_names) if feature_names is not None else None,
     }
 
     # Determine if analysis needs to be run

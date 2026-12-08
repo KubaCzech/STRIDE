@@ -162,13 +162,19 @@ def plot_class_distribution(class_dist_before, class_dist_after, class_colors, t
     labels = [f"Class {c}" for c in classes]
     colors = [class_colors[c] for c in classes]
 
-    ax_before.bar(labels, [class_dist_before.get(c, 0) for c in classes], color=colors, alpha=0.7, edgecolor="black")
+    # Numeric positions with tick labels: a categorical axis of Matplotlib cannot be pickled on
+    # Python 3.14, and Streamlit pickles the figures that it caches.
+    positions = np.arange(len(classes))
+
+    ax_before.bar(positions, [class_dist_before.get(c, 0) for c in classes], color=colors, alpha=0.7, edgecolor="black")
+    ax_before.set_xticks(positions, labels)
     ax_before.set_ylabel("Proportion")
     ax_before.set_title("Before")
     ax_before.set_ylim([0, 1])
     ax_before.grid(True, alpha=0.3, axis="y")
 
-    ax_after.bar(labels, [class_dist_after.get(c, 0) for c in classes], color=colors, alpha=0.7, edgecolor="black")
+    ax_after.bar(positions, [class_dist_after.get(c, 0) for c in classes], color=colors, alpha=0.7, edgecolor="black")
+    ax_after.set_xticks(positions, labels)
     ax_after.set_ylabel("Proportion")
     ax_after.set_title("After")
     ax_after.set_ylim([0, 1])

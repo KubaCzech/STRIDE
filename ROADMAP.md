@@ -10,7 +10,7 @@ Baseline: version 0.4.0, commit `77400da` (2026-12-08).
 | :-- | :--- | :--- |
 | 0 | Decisions and API inventory | done |
 | 1 | Repository cleanup | done |
-| 2 | Test and CI safety net | in progress: CI done, characterisation tests next |
+| 2 | Test and CI safety net | done |
 | 3 | Unified public API | not started |
 | 4 | Dashboard as a thin client | not started |
 | 5 | Quality tooling | not started |
@@ -185,7 +185,7 @@ Branch: `refactor/stage-1-repo-cleanup`
 
 **Goal.** Refactoring in stages 3 and 4 cannot silently change behaviour.
 
-Branches: `refactor/stage-2-ci-matrix` (done), then `refactor/stage-2-tests-<module>`
+Branches: `refactor/stage-2-ci-matrix`, `refactor/stage-2-tests`
 
 - [x] Run the tests with `pytest` and measure coverage; the baseline per subpackage is in the table below.
 - [x] CI matrix for Python 3.11, 3.12, 3.13 and 3.14.
@@ -193,37 +193,47 @@ Branches: `refactor/stage-2-ci-matrix` (done), then `refactor/stage-2-tests-<mod
 - [x] `numpy<2.0` is replaced by `numpy>=2.0`, and the limit `tensorflow<2.22` from stage 1 is gone (`tensorflow>=2.18`). Checked with NumPy 2.4 and 2.5, `pandas` 3.1, `river` 0.27 and TensorFlow 2.22: the test suite, an `SSNP` fit, all nine notebooks and the dashboard on three datasets.
 - [x] CI runs on pushes to every branch; a new push cancels the run of the previous one on the same branch.
 - [x] GitHub Actions versions: `checkout@v7` and `setup-python@v7` in the three workflows. The artifact and Pages actions of `docs.yml` and `release.yml` were left as they are, because the release workflow cannot be tried before a release; see stage 7.
-- [x] Coverage threshold in CI: `fail_under = 60` in `pyproject.toml`, measured 61.2 %.
-- [ ] Characterisation tests for the modules with the least coverage, in this order: `xai/recurrence` (13.9 %), `xai/importance` (56.6 %), `drift` (61.2 %), `xai/boundary` (61.9 %), `models` (73.5 %).
-- [ ] Smoke test of the dashboard: every tab renders on a small synthetic dataset (the dashboard is at 11.8 %).
-- [ ] Raise `fail_under` to the level reached by the new tests.
+- [x] Coverage threshold in CI: `fail_under = 60` in `pyproject.toml` at first (measured 61.2 %), raised to 78 after the characterisation tests (measured 80.2 % on Python 3.12 and 80.0 % on 3.14).
+- [x] Characterisation tests for the modules with the least coverage: `xai/recurrence`, `xai/importance`, `drift`, `xai/boundary`, `models` and `common`, plus the base classes, the exceptions and the datasets read from a registry. They use small seeded data with a known change, assert exact values where only STRIDE decides and ranges where a detector of `river` or a trained model decides. The suite grew from 145 to 305 tests; without optional dependencies 232 run and 52 skip.
+- [x] Smoke test of the dashboard (`tests/test_dashboard_smoke.py`): the real `dashboard/app.py` runs on a stream of 2400 samples registered for the test, every one of the eight tabs renders without an exception or error, and the two tabs that compute on a button (Drift Detection, Prototype Analysis) are clicked through. It takes about a minute.
+- [x] Raise `fail_under` to the level reached by the new tests.
 
-**Done when** CI is green on every supported Python version and every public class has at least one test that runs it end to end.
+**Done when** CI is green on every supported Python version and every public class has at least one test that runs it end to end. The second condition holds for the classes of STRIDE with one exception, `RiverDataset.generate`, which downloads its data; the classes of the `protree` copies are tested only where STRIDE uses them.
 
-**Coverage baseline** (statements covered by the 145 tests; identical on Python 3.11, 3.12 and 3.13, and 60.8 % in total on 3.14):
+**Coverage** (statements; "before" is the baseline of the 145 tests at the start of the stage, "after" is measured with the 305 tests on Python 3.12; the total is 80.0 % on 3.14):
 
-| Subpackage | Statements | Covered |
-| :--- | ---: | ---: |
-| `stride.xai.clustering` | 814 | 96.2 % |
-| `stride.plotting` | 250 | 87.2 % |
-| `stride.xai.stats` | 454 | 85.9 % |
-| `stride.datasets` | 1105 | 83.1 % |
-| `stride.common` | 101 | 79.2 % |
-| `stride.models` | 98 | 73.5 % |
-| `stride.xai.boundary` | 467 | 61.9 % |
-| `stride.drift` | 345 | 61.2 % |
-| `stride.xai.importance` | 380 | 56.6 % |
-| `stride.datasets.protree_data` (copy) | 634 | 44.5 % |
-| `stride.xai.recurrence.protree` (copy) | 885 | 16.0 % |
-| `stride.xai.recurrence` | 469 | 13.9 % |
-| **`stride`, all** | **6032** | **61.2 %** |
-| `stride` without the `protree` copies | 4513 | 72.4 % |
-| `dashboard` (not in the package yet) | 2187 | 11.8 % |
+| Subpackage | Statements | Before | After |
+| :--- | ---: | ---: | ---: |
+| `stride.common` | 101 | 79.2 % | 100.0 % |
+| `stride.xai.recurrence` | 469 | 13.9 % | 96.6 % |
+| `stride.xai.clustering` | 814 | 96.2 % | 96.6 % |
+| `stride.drift` | 351 | 61.2 % | 96.0 % |
+| `stride.xai.boundary` | 467 | 61.9 % | 94.6 % |
+| `stride.models` | 98 | 73.5 % | 92.9 % |
+| `stride.xai.stats` | 454 | 85.9 % | 90.3 % |
+| `stride.datasets` | 1105 | 83.1 % | 89.7 % |
+| `stride.xai.importance` | 380 | 56.6 % | 88.7 % |
+| `stride.plotting` | 253 | 87.2 % | 94.1 % |
+| `stride.datasets.protree_data` (copy) | 634 | 44.5 % | 44.5 % |
+| `stride.xai.recurrence.protree` (copy) | 885 | 16.0 % | 39.1 % |
+| **`stride`, all** | **6041** | **61.2 %** | **80.2 %** |
+| `stride` without the `protree` copies | 4522 | 72.4 % | 93.2 % |
+| `dashboard` (not in the package yet) | 2212 | 11.8 % | 68.1 % |
 
 **Found on the way.**
 
 - One test depended on a single borderline detection: the Wine benchmark with 250 samples per concept gave one DDM detection, which disappeared with `river` 0.27 because its Naive Bayes classifier predicts two of 500 samples differently. The detector itself behaves the same in both versions. The test now uses 500 samples per concept and checks where the detection falls.
 - The three dashboard test modules stopped the whole run when Streamlit was missing; they now skip.
+- The new tests found eight defects, all fixed on the branch of the tests:
+    - `run_drift_detection` failed for `HDDM_A` and `HDDM_W` with `river` 0.27, which renamed the two detectors.
+    - Every `BinaryErrorDriftDescriptor` created without a detector shared one detector object (a default argument evaluated once).
+    - The Drift Detection tab of the dashboard could not be used with the default model since `MLPModel` standardizes its features: a pipeline has no `partial_fit`, and the tab stopped with the advice to select the model that was already selected.
+    - The Data Comparison tab failed on Python 3.14, where a Matplotlib figure with a categorical axis cannot be pickled for Streamlit's cache; only the run on 3.14 showed it, which is what the matrix is for.
+    - The Decision Boundary tab kept the result of the previous windows when another window of the same length was selected, because its cache was keyed on the shape of the data.
+    - The `minimal_distance` measure replaced the stored prototypes with data frames, after which two prototype plots failed.
+    - `stride.xai.recurrence` exported no plotting function, and `stride.ConfigurationError` was missing from the top-level package.
+- `tests/conftest.py` sets the `Agg` backend of Matplotlib for every test. On macOS the smoke test failed or passed depending on which test module imported Matplotlib first.
+- Behaviour that looks wrong but belongs to the redesign of stage 3 was recorded and not changed; the list is finding 12 of `API_INVENTORY.md`.
 
 ## Stage 3 — Unified public API
 
