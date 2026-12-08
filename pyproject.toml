@@ -23,6 +23,8 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
 ]
 keywords = [
     "concept-drift",
@@ -34,7 +36,7 @@ keywords = [
     "decision-boundary",
 ]
 dependencies = [
-    "numpy<2.0",
+    "numpy>=2.0",
     "pandas",
     "scipy",
     "scikit-learn",
@@ -53,7 +55,7 @@ Issues = "https://github.com/KubaCzech/STRIDE/issues"
 Changelog = "https://github.com/KubaCzech/STRIDE/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-# TensorFlow 2.22 is built against NumPy 2 and crashes with the `numpy<2.0` required above.
+# TensorFlow 2.18 is the first release that supports NumPy 2.
 vis = [
     "plotly",
 ]
@@ -67,7 +69,7 @@ xai = [
     "lime",
 ]
 deeplearning = [
-    "tensorflow>=2.15.0,<2.22",
+    "tensorflow>=2.18",
 ]
 xai-full = [
     "shap",
@@ -75,7 +77,7 @@ xai-full = [
     "pyclustering",
     "hdbscan",
     "umap-learn",
-    "tensorflow>=2.15.0,<2.22",
+    "tensorflow>=2.18",
     "plotly",
 ]
 dashboard = [
@@ -86,11 +88,12 @@ dashboard = [
     "umap-learn",
     "shap",
     "lime",
-    "tensorflow>=2.15.0,<2.22",
+    "tensorflow>=2.18",
 ]
 dev = [
     "ruff",
     "pytest",
+    "pytest-cov",
     "build",
     "twine",
 ]
@@ -106,7 +109,7 @@ all = [
     "umap-learn",
     "shap",
     "lime",
-    "tensorflow>=2.15.0,<2.22",
+    "tensorflow>=2.18",
     "streamlit",
     "mkdocs-material>=9.5.0",
     "mkdocstrings[python]>=0.25.0",
@@ -115,6 +118,19 @@ all = [
 
 [tool.flit.module]
 name = "stride"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# The dashboard is imported from the repository root until it becomes part of the package.
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["stride"]
+
+[tool.coverage.report]
+# Measured 61.2 % when the threshold was introduced; raise it as tests are added, never lower it.
+fail_under = 60
 
 [tool.ruff]
 target-version = "py311"

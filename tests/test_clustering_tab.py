@@ -6,6 +6,11 @@ import warnings
 import numpy as np
 import pandas as pd
 
+try:
+    import streamlit  # noqa: F401
+except ImportError as error:
+    raise unittest.SkipTest("the dashboard tests need the 'dashboard' extra") from error
+
 from dashboard.components.tabs.clustering_analysis import _findings_dataframe
 from stride.xai.clustering import ClusterBasedDriftDetector
 

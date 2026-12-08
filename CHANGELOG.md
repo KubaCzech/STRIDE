@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stride.xai.clustering.plot_clusters_by_class`: the before and after panels of a class share their axes, so a displacement of the class is visible directly instead of being hidden by two different scales; the new `classes` argument plots selected classes only.
 - Dashboard Data Comparison tab: removed the relative change column of the descriptive statistics, which exploded for values near zero.
 - Notebooks `DDM`, `common`, `data_drift_with_desc_stats` and `prototype_drift_analysis` import from `stride` instead of the removed `src` layout.
-- **Python 3.11 is the minimum** (breaking). Python 3.10 reached its end of life in October 2026, and `river` 0.23 publishes no wheels for it, so installing on 3.10 needed a Rust compiler. Supported versions: 3.11 and 3.12.
+- **Python 3.11 is the minimum** (breaking). Python 3.10 reached its end of life in October 2026, and `river` 0.23 publishes no wheels for it, so installing on 3.10 needed a Rust compiler. Supported versions: 3.11 to 3.14.
+- **NumPy 2 is required** (breaking): `numpy>=2.0` replaces `numpy<2.0`. The old limit excluded Python 3.13 and 3.14, kept `river` at 0.23 and `pandas` at 2.3, and crashed with the newest TensorFlow. The extras require `tensorflow>=2.18`, the first release that supports NumPy 2.
+- Development: the tests run with `pytest` (`pip install -e ".[dev]"` installs it with `pytest-cov`); CI runs on every branch, on Python 3.11 to 3.14, and once without optional dependencies.
 - Packaging: the licence is declared as the SPDX expression `MIT`, and `THIRD_PARTY_NOTICES.md` is shipped in the wheel and the source distribution next to `LICENSE`.
 - **Datasets**: multi-window datasets use string feature names (`x0, x1, ...`) instead of integer column names.
 - **Decision Boundary Analysis** (`DecisionBoundaryDriftAnalyzer`): the SSNP projection is trained on the before and after windows together instead of the before window alone; both maps still share one projection. On Linear Weight Inversion the post-drift map now matches the post-drift classifier on 92% of points instead of 52%, and the boundary rotation becomes visible. On SEA the post-drift match rises from 91% to 97%; on Random Tree it falls from 96–97% to 75–79%; RBF is unchanged and Hyperplane (2 features, no SSNP) is unaffected.
@@ -42,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `import stride` failed after `pip install stride-xai` without extras: `plotly` was imported unconditionally by `stride.drift` and `stride.xai.recurrence.visualization`, and `typing-extensions`, which `river` imports, was not declared. `visualization_and_correction` and `plot_cluster_timeline` now raise `OptionalDependencyError` when `plotly` is missing.
-- `pip install "stride-xai[deeplearning]"` selected TensorFlow 2.22, which is built against NumPy 2 and crashed in `SSNP.fit` with the required `numpy<2.0`; the extras now require `tensorflow<2.22`.
+- `pip install "stride-xai[deeplearning]"` selected TensorFlow 2.22, which needs NumPy 2 and crashed in `SSNP.fit` with the `numpy<2.0` that the package required; the package now requires NumPy 2.
 - `plot_boxplot` required the `show_` argument although its documentation gave `PlotOptions.Median` as the default.
 - `run_xmeans` was not reproducible for a given `random_state` and changed the global `random` state (#31).
 - Cluster labels were mixed up between classes when class labels were not sorted in set order (e.g. text labels), and the detector crashed on classes missing from a window or smaller than `k_init` (#32).
