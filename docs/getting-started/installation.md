@@ -1,6 +1,6 @@
 # Installation
 
-STRIDE is published on the Python Package Index as [`stride-xai`](https://pypi.org/project/stride-xai/). It supports Python 3.10, 3.11, and 3.12.
+STRIDE is published on the Python Package Index as [`stride-xai`](https://pypi.org/project/stride-xai/). It supports Python 3.11 and 3.12.
 
 ---
 
@@ -8,7 +8,7 @@ STRIDE is published on the Python Package Index as [`stride-xai`](https://pypi.o
 
 Before installing STRIDE, ensure that your environment meets the following requirements:
 
-* **Python**: Version 3.10, 3.11, or 3.12.
+* **Python**: Version 3.11 or 3.12.
 * **Package Manager**: `pip` (version 21.0 or higher is recommended).
 * **Virtual Environment**: Using an isolated virtual environment (`venv` or `conda`) is strongly advised to prevent dependency conflicts.
 
@@ -41,14 +41,14 @@ STRIDE uses a modular dependency architecture. Install additional capabilities a
 
 | Extra | Command | Included Dependencies & Capabilities |
 | :--- | :--- | :--- |
-| **Full XAI Suite (Headless)** | `pip install "stride-xai[xai-full]"` | Complete analytical horsepower (`shap`, `lime`, `pyclustering`, `hdbscan`, `umap-learn`, `tensorflow>=2.15`, `plotly`) for pipelines and notebooks without the web dashboard. |
-| **Interactive Dashboard** | `pip install "stride-xai[dashboard]"` | `streamlit` and `icecream` alongside all analytical dependencies for the interactive multi-tab application. |
+| **Full XAI Suite (Headless)** | `pip install "stride-xai[xai-full]"` | Complete analytical horsepower (`shap`, `lime`, `pyclustering`, `hdbscan`, `umap-learn`, `tensorflow>=2.15,<2.22`, `plotly`) for pipelines and notebooks without the web dashboard. |
+| **Interactive Dashboard** | `pip install "stride-xai[dashboard]"` | `streamlit` alongside all analytical dependencies for the interactive multi-tab application. |
 | **Explainable AI** | `pip install "stride-xai[xai]"` | `shap` and `lime` for model-agnostic feature attributions. |
 | **Clustering** | `pip install "stride-xai[clustering]"` | `pyclustering`, `hdbscan`, and `umap-learn` for X-means and recurrence clustering. |
-| **Deep Learning** | `pip install "stride-xai[deeplearning]"` | `tensorflow>=2.15` for SSNP neural 2D boundary projections. |
+| **Deep Learning** | `pip install "stride-xai[deeplearning]"` | `tensorflow>=2.15,<2.22` for SSNP neural 2D boundary projections. |
 | **Interactive Visualizations** | `pip install "stride-xai[vis]"` | `plotly` for interactive web charts. |
 | **Documentation** | `pip install "stride-xai[docs]"` | `mkdocs-material`, `mkdocstrings`, and KaTeX rendering extensions. |
-| **Full Suite** | `pip install "stride-xai[all]"` | Installs all optional dependencies (dashboard, complete XAI, and developer tools). |
+| **Full Suite** | `pip install "stride-xai[all]"` | Installs all optional dependencies (dashboard, complete XAI, and documentation tools). Linting and packaging tools are in the separate `dev` extra. |
 
 To install multiple extras simultaneously, provide a comma-separated list:
 
@@ -87,7 +87,6 @@ python -m venv .venv
 
 ```bash
 pip install --upgrade pip
-pip install -r requirements.txt
 pip install -e ".[all]"
 ```
 

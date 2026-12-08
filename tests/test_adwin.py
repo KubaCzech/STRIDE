@@ -2,18 +2,15 @@ import unittest
 from river.drift import ADWIN as RiverADWIN
 
 from stride.drift import ADWIN, DualADWIN, BinaryErrorDriftDescriptor
-from DDM import ADWIN as DDM_ADWIN, DualADWIN as DDM_DualADWIN
 from stride.drift.binary_descriptor import DriftDescription
 
 
 class TestADWINUnit(unittest.TestCase):
     """Deterministic unit tests for ADWIN and DualADWIN implementations."""
 
-    def test_imports_and_aliases(self):
-        """Test public API exposure and backwards compatibility bridges."""
+    def test_public_adwin_is_the_river_implementation(self):
+        """`stride.drift.ADWIN` is river's detector, not a copy of it."""
         self.assertIs(ADWIN, RiverADWIN)
-        self.assertIs(DDM_ADWIN, RiverADWIN)
-        self.assertIs(DualADWIN, DDM_DualADWIN)
 
     def test_dual_adwin_initialization(self):
         """Test DualADWIN initialization and default parameter assignment."""

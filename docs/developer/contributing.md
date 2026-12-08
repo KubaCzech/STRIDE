@@ -24,7 +24,7 @@ git fetch upstream
 
 ### 2. Virtual Environment Configuration
 
-Create and activate an isolated Python 3.10+ virtual environment:
+Create and activate an isolated Python 3.11+ virtual environment:
 
 **Linux / macOS**:
 ```bash
@@ -44,8 +44,7 @@ Install the framework along with all development and documentation dependencies:
 
 ```bash
 pip install --upgrade pip
-pip install -r requirements.txt
-pip install -e ".[all,docs,dev]"
+pip install -e ".[all,dev]"
 ```
 
 ---

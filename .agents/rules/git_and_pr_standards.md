@@ -75,10 +75,10 @@ The `[optional scope]` provides context on what module or architectural layer th
 1. **Noun-Based**: Must be a single, meaningful lowercase noun describing the affected area:
    - `package`: PyPA/PEP 621 packaging, `pyproject.toml`, build metadata
    - `api`: Public package exports in `stride` or top-level APIs
-   - `drift`: Drift generators and statistical detectors (`stride.datasets`, `stride.DDM`)
-   - `xai`: Decision boundary and feature importance analysis (`stride.decision_boundary`, `stride.feature_importance`)
-   - `clustering`: Micro-cluster and clustering dynamics (`stride.clustering`)
-   - `recurrence`: Recurring concept and prototype analysis (`stride.recurrence`)
+   - `drift`: Drift generators and statistical detectors (`stride.datasets`, `stride.drift`)
+   - `xai`: Decision boundary and feature importance analysis (`stride.xai.boundary`, `stride.xai.importance`)
+   - `clustering`: Micro-cluster and clustering dynamics (`stride.xai.clustering`)
+   - `recurrence`: Recurring concept and prototype analysis (`stride.xai.recurrence`)
    - `models`: Underlying classifiers and model adapters (`stride.models`)
    - `dashboard`: Streamlit UI, tabs, widgets, and config schemas (`dashboard/`)
    - `ci`: GitHub Actions workflows, linting, and CI config

@@ -127,7 +127,7 @@ detector = stride.DescriptiveStatisticsDriftDetector(X_ref, y_ref, X_det, y_det)
 
 ### Prerequisites
 
-* Python 3.10, 3.11, or 3.12
+* Python 3.11 or 3.12
 * Git
 
 ### From PyPI (Recommended for Users)
@@ -179,8 +179,7 @@ pip install "stride-xai[vis]"          # Interactive charts (Plotly)
 3. **Install the package and its dependencies**:
    ```bash
    pip install --upgrade pip
-   pip install -r requirements.txt
-   pip install -e .
+   pip install -e ".[all]"
    ```
 
    The editable install (`-e .`) registers the `stride` package in your environment so that `from stride.datasets import ...` works without any `sys.path` manipulation.
@@ -189,13 +188,13 @@ pip install "stride-xai[vis]"          # Interactive charts (Plotly)
 
    | Extra | Installs |
    |---|---|
-   | `pip install -e ".[vis]"` | `matplotlib`, `seaborn`, `plotly` |
-   | `pip install -e ".[drift]"` | `river` (online stream learning) |
+   | `pip install -e ".[vis]"` | `plotly` |
    | `pip install -e ".[clustering]"` | `pyclustering`, `hdbscan`, `umap-learn` |
    | `pip install -e ".[xai]"` | `shap`, `lime` |
-   | `pip install -e ".[deeplearning]"` | `tensorflow>=2.15` (for SSNP boundary projection) |
-   | `pip install -e ".[dashboard]"` | `streamlit`, `icecream` |
-   | `pip install -e ".[all]"` | All of the above |
+   | `pip install -e ".[deeplearning]"` | `tensorflow>=2.15,<2.22` (for SSNP boundary projection) |
+   | `pip install -e ".[dashboard]"` | `streamlit` and everything above |
+   | `pip install -e ".[all]"` | All of the above and the documentation tools |
+   | `pip install -e ".[dev]"` | `ruff`, `pytest`, `build`, `twine` |
 
 4. **Verify the installation**:
    ```bash
@@ -247,7 +246,6 @@ STRIDE/
 │   │   │   ├── rbf_drift.py
 │   │   │   ├── linear_weight_inversion_drift.py
 │   │   │   ├── *_multi_window.py   # Multi-concept stream generators
-│   │   │   ├── csv_dataset.py
 │   │   │   └── river_dataset.py
 │   │   ├── drift/                  # Sequential drift detectors
 │   │   │   └── binary_descriptor.py  # BinaryErrorDriftDescriptor (DDM-based)
@@ -261,10 +259,9 @@ STRIDE/
 │   │       ├── importance/         # SHAP & Permutation Feature Importance
 │   │       ├── recurrence/         # ProTree prototype & HDBSCAN concept detection
 │   │       └── stats/              # Statistical tests (KS, AD, Wasserstein)
-│   └── DDM/                        # Backward-compatibility bridge → stride.drift
 ├── tests/                          # Automated test suite
-├── pyproject.toml                  # PEP 621 package metadata, extras, and ruff config
-└── requirements.txt                # Pinned runtime dependencies
+├── pyproject.toml                  # PEP 621 package metadata, dependencies, extras, and ruff config
+└── uv.lock                         # Locked dependency versions (`uv sync`)
 ```
 
 ---

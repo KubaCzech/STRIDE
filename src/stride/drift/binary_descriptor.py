@@ -4,7 +4,14 @@ from typing import Any
 import numpy as np
 from river import drift as river_drift
 
+from stride.exceptions import OptionalDependencyError
+
 from ._types import DriftDescription
+
+try:
+    import plotly.graph_objects as go
+except ImportError:
+    go = None
 
 
 class BinaryErrorDriftDescriptor:
@@ -489,9 +496,6 @@ def generate_error_stream(X_np, y_np, model):
     return error_stream, predictions
 
 
-import plotly.graph_objects as go
-
-
 def visualization_and_correction(
     drift_descriptions,
     error_rate,
@@ -504,6 +508,8 @@ def visualization_and_correction(
     corrected_descriptions = []
 
     if visualize:
+        if go is None:
+            raise OptionalDependencyError(package_name="plotly", feature_name="drift visualization", extra_name="vis")
         fig = go.Figure()
 
         # Determine the range to visualize

@@ -128,7 +128,13 @@ def plot(title: str, sharey: bool = True, palette: Optional[Sequence[str]] = Non
 # 1. Boxplot
 @plot("Boxplot – Before vs After")
 def plot_boxplot(
-    ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, feature: str, show_: PlotOptions, save=None, **_
+    ax: plt.Axes,
+    old_vals: pd.Series,
+    new_vals: pd.Series,
+    feature: str,
+    show_: PlotOptions = PlotOptions.Median,
+    save=None,
+    **_,
 ) -> None:
     """Draw a boxplot comparing distributions of two data blocks.
 

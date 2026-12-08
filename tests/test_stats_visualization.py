@@ -9,6 +9,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.figure import Figure
 
 from stride.xai.stats import (
     DescriptiveStatisticsDriftDetector,
@@ -44,6 +45,12 @@ class TestDistributionPlots(unittest.TestCase):
         fig = plot_ecdf(self.X_before, y, self.X_after, y)
 
         self.assertEqual({ax.get_title() for ax in fig.axes if ax.get_title()}, {"Class neg", "Class pos"})
+
+    def test_boxplot_shows_the_median_by_default(self):
+        fig = plot_boxplot(self.X_before, self.y, self.X_after, self.y)
+
+        self.assertIsInstance(fig, Figure)
+        self.assertEqual([t.get_text() for t in fig.axes[0].get_legend().get_texts()], ["Median"])
 
     def test_kde_with_constant_feature(self):
         X_before = self.X_before.assign(b=1.0)

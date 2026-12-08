@@ -15,10 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cluster IDs**: clusters of the reference window are numbered `0 … n-1` and clusters found only in the detection window from `n` on, instead of interleaving new clusters with the reference clusters of the following classes.
 - `stride.xai.clustering.plot_clusters_by_class`: the before and after panels of a class share their axes, so a displacement of the class is visible directly instead of being hidden by two different scales; the new `classes` argument plots selected classes only.
 - Dashboard Data Comparison tab: removed the relative change column of the descriptive statistics, which exploded for values near zero.
+- Notebooks `DDM`, `common`, `data_drift_with_desc_stats` and `prototype_drift_analysis` import from `stride` instead of the removed `src` layout.
+- **Python 3.11 is the minimum** (breaking). Python 3.10 reached its end of life in October 2026, and `river` 0.23 publishes no wheels for it, so installing on 3.10 needed a Rust compiler. Supported versions: 3.11 and 3.12.
+- Packaging: the licence is declared as the SPDX expression `MIT`, and `THIRD_PARTY_NOTICES.md` is shipped in the wheel and the source distribution next to `LICENSE`.
 - **Datasets**: multi-window datasets use string feature names (`x0, x1, ...`) instead of integer column names.
 - **Decision Boundary Analysis** (`DecisionBoundaryDriftAnalyzer`): the SSNP projection is trained on the before and after windows together instead of the before window alone; both maps still share one projection. On Linear Weight Inversion the post-drift map now matches the post-drift classifier on 92% of points instead of 52%, and the boundary rotation becomes visible. On SEA the post-drift match rises from 91% to 97%; on Random Tree it falls from 96–97% to 75–79%; RBF is unchanged and Hyperplane (2 features, no SSNP) is unaffected.
 
 ### Added
+- `THIRD_PARTY_NOTICES.md`: origin, licence and changes of the adapted third-party code (`ssnp.py`, the `protree` copy).
 - `ClusterBasedDriftDetector`: `p_value`, `null_strengths`, `alpha` (optional size-aware significance tests), `xmeans_repeat`, `novelty_quantile` and `n_jobs` (parallel permutations).
 - `stride.xai.clustering`: `assign_to_reference`, `calculate_shift_significance`, `bic_score`; `run_xmeans(repeat=...)` keeps the run with the best BIC.
 - Dashboard clustering tab, focused on explaining the change instead of deciding whether drift occurred: a table of changes per cluster (disappeared, appeared, moved, statistics changed, wider/narrower, grew/shrank; sizes and share of the class; key features in standard deviations), the class-wise cluster plots, centroid shifts and a feature × cluster heatmap shown together, and detailed tables in expanders. Detector settings (cluster range, matching mode, per-cluster significance tests); the permutation check is hidden behind `SHOW_PERMUTATION_CHECK`; results cached per pair of windows.
@@ -29,7 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stride.xai.clustering.plot_feature_shift_heatmap`: signed change of a per-cluster statistic for every feature and cluster, with changes beyond the threshold outlined.
 - Dashboard Statistical Tests tab: Kolmogorov-Smirnov, Anderson-Darling, Wasserstein and Jensen-Shannon per feature and class with configurable significance level and thresholds, the share of flagged pairs per test, and a feature table with highlighted flags. The tab explains which features changed; it does not report a drift decision.
 
+### Removed
+- **Imports from the layout before 0.4.0** (breaking): the `src` and `DDM` compatibility packages and the aliases `stride.DDM`, `stride.clustering`, `stride.decision_boundary`, `stride.feature_importance`, `stride.recurrence` and `stride.descriptive_statistics`. Use `stride.drift`, `stride.xai.clustering`, `stride.xai.boundary`, `stride.xai.importance`, `stride.xai.recurrence` and `stride.xai.stats`.
+- `stride.xai.recurrence.visualisation` (alias of `stride.xai.recurrence.visualization`).
+- `RandomRBFDriftDataset` and `CSVDataset`, which were no longer registered in `DATASETS` (`RBFDriftDataset` and imported CSV datasets replace them), and `stride.xai.recurrence.visualization.show_distance_median`.
+- `requirements.txt`: `pyproject.toml` is the only place where dependencies are declared. Install with `pip install -e ".[all]"`, or `uv sync --extra all` for the locked versions.
+- The `drift` extra (`river` is a core dependency). `icecream` is no longer installed by the `dashboard` and `all` extras, and `ruff` only by `dev`.
+
 ### Fixed
+- `import stride` failed after `pip install stride-xai` without extras: `plotly` was imported unconditionally by `stride.drift` and `stride.xai.recurrence.visualization`, and `typing-extensions`, which `river` imports, was not declared. `visualization_and_correction` and `plot_cluster_timeline` now raise `OptionalDependencyError` when `plotly` is missing.
+- `pip install "stride-xai[deeplearning]"` selected TensorFlow 2.22, which is built against NumPy 2 and crashed in `SSNP.fit` with the required `numpy<2.0`; the extras now require `tensorflow<2.22`.
+- `plot_boxplot` required the `show_` argument although its documentation gave `PlotOptions.Median` as the default.
 - `run_xmeans` was not reproducible for a given `random_state` and changed the global `random` state (#31).
 - Cluster labels were mixed up between classes when class labels were not sorted in set order (e.g. text labels), and the detector crashed on classes missing from a window or smaller than `k_init` (#32).
 - Dashboard clustering tab: the "average distance to center change" table and the per-class contribution table (3+ classes) raised errors; the centroid-shift plot failed with more than 20 clusters; class-wise plots failed for text labels.

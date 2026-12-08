@@ -24,14 +24,6 @@ from .xai import (
     FeatureImportanceDriftAnalyzer,
 )
 
-# Subpackage compatibility aliases
-DDM = drift
-clustering = xai.clustering
-decision_boundary = xai.boundary
-feature_importance = xai.importance
-recurrence = xai.recurrence
-descriptive_statistics = xai.stats
-
 __version__ = "0.4.0"
 
 __all__ = [
@@ -63,11 +55,4 @@ __all__ = [
     "DriftDetectionError",
     "DimensionalityError",
     "OptionalDependencyError",
-    # Aliases
-    "DDM",
-    "clustering",
-    "decision_boundary",
-    "feature_importance",
-    "recurrence",
-    "descriptive_statistics",
 ]
