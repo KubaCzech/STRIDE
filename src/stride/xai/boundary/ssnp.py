@@ -1,4 +1,5 @@
-# Code adapted from: https://github.com/mespadoto/ssnp/blob/main/code/ssnp.py
+# Adapted from https://github.com/mespadoto/ssnp/blob/main/code/ssnp.py
+# Copyright (c) 2021 mespadoto, MIT licence. The licence text and the list of changes are in THIRD_PARTY_NOTICES.md.
 
 import os
 import numpy as np

@@ -72,7 +72,7 @@ Always run these commands with the project virtual environment activated (`.venv
   - Use temporary markdown files (`.tmp_pr_body.md` / `.tmp_issue_body.md`) for `gh pr create` and `gh issue create`.
   - Monitor GitHub Actions workflows after pushing via `gh run watch`.
 - **Ask First (Human Escalation Gateways)**:
-  - Adding heavy machine learning dependencies (e.g. PyTorch, TensorFlow) or changing `requirements.txt`.
+  - Adding heavy machine learning dependencies (e.g. PyTorch, TensorFlow) or changing the dependencies in `pyproject.toml`.
   - Refactoring core data generator signatures or shared session state keys in the dashboard.
   - Destructive filesystem actions or modifying Git branches without explicit instructions.
 - **Never (Safety & Workflow Anti-Patterns)**:

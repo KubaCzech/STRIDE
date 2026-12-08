@@ -9,7 +9,7 @@ Baseline: version 0.4.0, commit `77400da` (2026-12-08).
 | # | Stage | Status |
 | :-- | :--- | :--- |
 | 0 | Decisions and API inventory | done |
-| 1 | Repository cleanup | not started |
+| 1 | Repository cleanup | done |
 | 2 | Test and CI safety net | not started |
 | 3 | Unified public API | not started |
 | 4 | Dashboard as a thin client | not started |
@@ -22,8 +22,8 @@ The order matters: tests come before the refactoring they protect, the API is se
 
 ## Workflow
 
-- One branch per task, created from an up-to-date `main`: `git checkout main && git pull && git checkout -b <type>/<short-name>`.
-- Branch types follow Conventional Commits: `feat/`, `fix/`, `refactor/`, `test/`, `docs/`, `ci/`, `chore/`.
+- One branch per task, created from an up-to-date `main`: `git checkout main && git pull && git checkout -b refactor/stage-<n>-<short-name>`.
+- Every branch of this roadmap is named `refactor/stage-<n>-<short-name>`, so the whole effort is easy to find and sorts by stage. The commit messages keep the Conventional Commits type that fits the change (`chore`, `test`, `ci`, `docs`, `refactor`, `fix`).
 - No pull requests. The repository owner merges with a merge commit: `git merge --no-ff <branch>`, then `git push origin main`.
 - A branch is ready to merge when these pass locally:
     - `ruff check .`
@@ -120,7 +120,7 @@ From the SoftwareX article template, version 6 (March 2026). The Guide for Autho
 | C3 | Legal code licence | MIT |
 | C4 | Code versioning system | git |
 | C5 | Languages, tools and services | Python; to be listed |
-| C6 | Compilation requirements, operating environments and dependencies | Python 3.10–3.12; to be listed |
+| C6 | Compilation requirements, operating environments and dependencies | Python 3.11–3.12; to be listed |
 | C7 | Link to developer documentation | documentation site |
 | C8 | Support email | to be decided |
 
@@ -153,44 +153,58 @@ Confirmed by the team.
 
 **Goal.** One package, one source of dependencies, no leftovers of the old layout.
 
-Branch: `chore/repo-cleanup`
+Branch: `refactor/stage-1-repo-cleanup`
 
-- [ ] Remove `src/DDM/` (640 lines duplicating `src/stride/drift/binary_descriptor.py`) and point `tests/test_adwin.py` at `stride.drift`.
-- [ ] Remove `src/__init__.py` and the empty legacy directories under `src/`.
-- [ ] Remove the alias module `src/stride/xai/recurrence/visualisation.py`.
-- [ ] Remove the compatibility aliases in `src/stride/__init__.py` (decision 1).
-- [ ] Notebooks that import from `src.*` and no longer run (`DDM.ipynb`, `common.ipynb`, `data_drift_with_desc_stats.ipynb`, `prototype_drift_analysis.ipynb`): port to `stride` or delete.
-- [ ] Delete the code that nothing references (finding 4 of the inventory), after confirming each item with the test suite. Leave the `protree` copies alone: decision 3 replaces them as a whole.
-- [ ] Third-party notices: origin, version and licence of `ssnp.py` and of the `protree` copy while it exists (decision 3).
-- [ ] Single source of dependencies: drop or generate `requirements.txt`; it pins `tensorflow==2.15.0` while `pyproject.toml` asks for `>=2.15.0`.
-- [ ] Fix the extras: `river` is both a core dependency and the `drift` extra, `ruff` is in `all`, `icecream` is a runtime dependency of the dashboard.
-- [ ] Decide what happens to `benchmarks/`, `scripts/` and the remaining notebooks: keep, move to examples, or delete. Remove scratch files.
-- [ ] Decide whether the agent instructions (`AGENTS.md`, `CLAUDE.md`, `.agents/`, `docs/developer/agent-standards.md`) stay in the published repository.
+- [x] Remove `src/DDM/` (640 lines duplicating `src/stride/drift/binary_descriptor.py`) and point `tests/test_adwin.py` at `stride.drift`.
+- [x] Remove `src/__init__.py` and the empty legacy directories under `src/`.
+- [x] Remove the alias module `src/stride/xai/recurrence/visualisation.py`.
+- [x] Remove the compatibility aliases in `src/stride/__init__.py` (decision 1).
+- [x] Notebooks that imported from `src.*` (`DDM.ipynb`, `common.ipynb`, `data_drift_with_desc_stats.ipynb`, `prototype_drift_analysis.ipynb`): imports ported to `stride`; all four run from top to bottom on the current API. Their stored outputs were left as they were.
+- [x] Delete the code that nothing references. Removed: `RandomRBFDriftDataset` and `CSVDataset` (both unregistered since the semi-synthetic engine was added) with their dashboard schemas, and `show_distance_median`. `ImportedCSVDataset` stays: the inventory listed it by mistake, `load_datasets` builds it for every imported dataset. The `protree` copies were left alone (decision 3).
+- [x] Third-party notices: `THIRD_PARTY_NOTICES.md` (origin, licence, list of changes), a header in `ssnp.py` and in both `protree` packages; the file is shipped in the wheel and the sdist.
+- [x] Single source of dependencies: `requirements.txt` is deleted (owner's decision). `pyproject.toml` declares the dependencies, `uv.lock` locks them, CI installs `.[dashboard,dev]`, and the installation instructions use the extras. Streamlit Community Cloud takes the first dependency file it finds, and `uv.lock` comes before `requirements.txt`, so the file was not what a deployment from this repository reads.
+- [x] Fix the extras: the `drift` extra is gone, `ruff` is only in `dev`, `icecream` (used nowhere) is no longer installed, and the extras no longer repeat core dependencies.
+- [x] `scripts/datasets_generator.py` deleted (a standalone prototype from November 2025 that nothing used). `benchmarks/` is untracked and belongs to the branch `feat/benchmark-harness`, so it is not part of this stage. The remaining notebooks stay until stage 6, where they become tutorials or are removed.
+- Moved to stage 6 (owner's decision): whether the agent instructions (`AGENTS.md`, `CLAUDE.md`, `.agents/`, `docs/developer/agent-standards.md`) stay in the published repository.
 
 **Done when** `pip install stride-xai` and `pip install -e .[all]` in a clean environment install and import, and nothing imports from outside `stride`.
+
+**Result.** Both installations were tried in new Python 3.12 environments; all 81 modules import in each. The trial found three defects that 0.4.0 on PyPI also has, all fixed in this stage:
+
+- `import stride` failed without extras, because `plotly` was imported unconditionally in two modules and `typing-extensions` (imported by `river` 0.23) was not declared. The existing test for the minimal installation could not see this: it patched `sys.modules` after `stride` was already imported. A new test imports every module in a fresh interpreter.
+- With all extras `pip` selected TensorFlow 2.22, which is built against NumPy 2; with the required `numpy<2.0` the process crashed in `SSNP.fit`. The extras now require `tensorflow<2.22`. TensorFlow 2.21 with NumPy 1.26.4 was checked.
+- `plot_boxplot` required `show_`, although its documentation gave a default.
+
+**Python 3.11 is the minimum** (owner's decision, to keep `river` 0.23). `river` 0.23 has wheels for Python 3.11 to 3.13 but none for 3.10, where `pip` builds it from source and needs a Rust compiler; Python 3.10 reached its end of life in October 2026. Checked in new environments: Python 3.11 and 3.12 with `river` 0.23.0, TensorFlow 2.21 and NumPy 1.26.4 pass the 145 tests and an `SSNP` fit. `pyproject.toml`, the three workflows, the lock file and the installation instructions were updated.
+
+**Carried over.**
+
+- Stage 2: the pin `numpy<2.0` now limits TensorFlow; test the package with NumPy 2 and lift the pin if the suite passes.
+- Stage 6: `docs/changelog.md` is a copy of `CHANGELOG.md` that was last updated for 0.3.0; include the root file instead of copying it.
 
 ## Stage 2 — Test and CI safety net
 
 **Goal.** Refactoring in stages 3 and 4 cannot silently change behaviour.
 
-Branches: `ci/test-matrix`, `test/<module>-characterisation`
+Branches: `refactor/stage-2-ci-matrix`, `refactor/stage-2-tests-<module>`
 
 - [ ] Run the tests with `pytest` and measure coverage; record the baseline per subpackage in this file.
-- [ ] CI matrix for Python 3.10, 3.11 and 3.12 (only 3.10 is tested today).
+- [ ] CI matrix for Python 3.11 and 3.12 (only 3.11 is tested today).
 - [ ] CI job for the minimal installation (no optional dependencies).
+- [ ] Test with NumPy 2 and lift `numpy<2.0` if the suite passes; the pin forces `tensorflow<2.22` and rules out Python 3.13, for which NumPy 1.26 has no wheels (found in stage 1). Add 3.13 to the matrix once the pin is gone.
 - [ ] Run CI on pushes to every branch, so a branch is green before it is merged.
 - [ ] Update the GitHub Actions versions (`checkout@v3`, `setup-python@v4`).
 - [ ] Characterisation tests for the modules with the least coverage, in this order: `xai/recurrence` (2550 lines, one test file), `datasets` (3627 lines), `xai/importance`, `xai/boundary`.
 - [ ] Smoke test of the dashboard: every tab renders on a small synthetic dataset.
 - [ ] Coverage threshold in CI, set at the measured level and raised with every stage.
 
-**Done when** CI is green on all three Python versions and every public class has at least one test that runs it end to end.
+**Done when** CI is green on every supported Python version and every public class has at least one test that runs it end to end.
 
 ## Stage 3 — Unified public API
 
 **Goal.** A user learns one contract and can use every method. Classes where there is state, functions where there is none.
 
-Branches: `refactor/<topic>`, one per bullet group
+Branches: `refactor/stage-3-<topic>`, one per bullet group
 
 - [ ] Implement the class hierarchy described under "Class hierarchy" below. Today the entry methods are `detect(stat_type, thr)`, `detect(test_type)`, `detect()`, `analyze(...)` and two `compute_*` methods, returning `tuple[bool, dict]`, `bool` or `dict[str, Any]`.
 - [ ] Decide whether the package layout follows the layers (for example `stride.data`, `stride.model`, `stride.explain` instead of `xai.stats`, `drift`, `xai.boundary`, ...). Version 1.0.0 is the one moment to rename.
@@ -242,7 +256,7 @@ The class names are proposals; the present names map onto them in the migration 
 
 Rules:
 
-- **Parameters in the constructor, data in the method**: `Detector(alpha=0.05).detect(X_before, y_before, X_after, y_after)`. Today the data go into the constructor, so every comparison needs a new object and the dashboard cannot describe a detector before it has data. A configured object is reused for any number of window pairs.
+- **Parameters in the constructor, data in the method** (confirmed by the owner): `Detector(alpha=0.05).detect(X_before, y_before, X_after, y_after)`. Today the data go into the constructor, so every comparison needs a new object and the dashboard cannot describe a detector before it has data. A configured object is reused for any number of window pairs.
 - **Results are objects**, returned by the method and kept as `result_`. They replace the nested dictionaries and convert to a data frame.
 - **A class can belong to two layers.** `ClusterDriftDetector` implements `detect` and `explain`; its explanation (which clusters were tracked, appeared or disappeared) comes from the same computation as its decision.
 - **Mixins are listed first**, as in scikit-learn: `class ClusterDriftDetector(DataLayerMixin, ExplanationLayerMixin, WindowPairAnalyzer)`.
@@ -255,7 +269,7 @@ Rules:
 
 **Goal.** The dashboard contains presentation only and proves that the public API is sufficient.
 
-Branches: `refactor/dashboard-<tab>`
+Branches: `refactor/stage-4-dashboard-<tab>`
 
 - [ ] Move `dashboard/` to `src/stride/dashboard/` (decision 2), ship `styles.css` as package data, remove the `sys.path` manipulation in `app.py`.
 - [ ] One console command to start it after `pip install stride-xai[dashboard]`.
@@ -271,7 +285,7 @@ Branches: `refactor/dashboard-<tab>`
 
 **Goal.** The standards are enforced by tools, not by review.
 
-Branch: `chore/quality-tooling`, then one branch per rule family if the fixes are large
+Branch: `refactor/stage-5-quality-tooling`, then one branch per rule family if the fixes are large
 
 - [ ] Wider `ruff` rule set (imports, bugbear, pyupgrade, simplify, full pydocstyle with the Google convention); today only `E`, `F`, `W` and seven `D` rules are active.
 - [ ] Static type checking of `stride` in CI. The package ships `py.typed`, but 89 of about 430 functions have no return annotation.
@@ -286,7 +300,7 @@ Branch: `chore/quality-tooling`, then one branch per rule family if the fixes ar
 
 **Goal.** A new user installs the package and gets a result in five minutes, in code or in the dashboard.
 
-Branches: `docs/<topic>`
+Branches: `refactor/stage-6-docs-<topic>`
 
 - [ ] README rewritten around the first screen: what STRIDE is, one image or GIF of the dashboard, a 15-line example, installation, links. The journal requires a well-documented README and asks for supporting information to be placed there, so the material that does not fit the 4000 words of the paper goes below.
 - [ ] One tutorial per layer, written against the stage 3 API.
@@ -295,6 +309,8 @@ Branches: `docs/<topic>`
 - [ ] API reference complete: every public name documented.
 - [ ] Screenshots of the dashboard and an architecture diagram in `assets/`.
 - [ ] `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` in the repository root.
+- [ ] `docs/changelog.md` includes the root `CHANGELOG.md` instead of an outdated copy (found in stage 1).
+- [ ] Decide whether the agent instructions (`AGENTS.md`, `CLAUDE.md`, `.agents/`, `docs/developer/agent-standards.md`) stay in the published repository (moved from stage 1).
 
 **Done when** a person outside the team can follow the quickstart on a clean machine without asking a question.
 
@@ -302,7 +318,7 @@ Branches: `docs/<topic>`
 
 **Goal.** A citable, archived version that the paper refers to.
 
-Branch: `chore/release-1.0.0`
+Branch: `refactor/stage-7-release-1.0.0`
 
 - [ ] Licence file under the name the journal expects (`LICENSE` today; the template asks for `Licence.txt`), and a licence from the journal's pre-approved list.
 - [ ] Third-party notices complete and matching what the wheel contains (decision 3).
@@ -310,7 +326,7 @@ Branch: `chore/release-1.0.0`
 - [ ] Version 1.0.0, tag, changelog section with the migration notes from 0.4.0.
 - [ ] Publication to PyPI from the tag (the release workflow exists; verify it on TestPyPI first).
 - [ ] Archive with a DOI (for example Zenodo) linked to the GitHub release, cited in the references of the paper.
-- [ ] Test of the published package: installation from PyPI in a clean environment on the three Python versions, including the dashboard.
+- [ ] Test of the published package: installation from PyPI in a clean environment on every supported Python version, including the dashboard.
 
 **Done when** `pip install stride-xai==1.0.0` works and the DOI resolves.
 
@@ -318,7 +334,7 @@ Branch: `chore/release-1.0.0`
 
 **Goal.** Everything the manuscript needs comes out of the repository reproducibly.
 
-Branch: `docs/paper-materials`
+Branch: `refactor/stage-8-paper-materials`
 
 - [ ] Illustrative example for the paper as a script that regenerates its figures (the INSECTS analysis in `notebooks/insects_drift_analysis.ipynb` is a candidate).
 - [ ] At most six figures, one of them the architecture overview that the template asks for.

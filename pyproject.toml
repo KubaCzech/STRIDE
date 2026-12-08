@@ -1,5 +1,5 @@
 [build-system]
-requires = ["flit_core >=3.2,<4"]
+requires = ["flit_core >=3.12,<4"]
 build-backend = "flit_core.buildapi"
 
 [project]
@@ -7,8 +7,9 @@ name = "stride-xai"
 dynamic = ["version"]
 description = "STRIDE: Explainable AI and Drift Detection Framework"
 readme = "README.md"
-requires-python = ">=3.10"
-license = { text = "MIT" }
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [
     { name = "Deniz Aksoy" },
     { name = "Kuba Czech" },
@@ -19,9 +20,7 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
 ]
@@ -40,6 +39,8 @@ dependencies = [
     "scipy",
     "scikit-learn",
     "river",
+    # river 0.23 imports typing_extensions without declaring it
+    "typing-extensions",
     "matplotlib",
     "seaborn",
 ]
@@ -52,11 +53,9 @@ Issues = "https://github.com/KubaCzech/STRIDE/issues"
 Changelog = "https://github.com/KubaCzech/STRIDE/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
+# TensorFlow 2.22 is built against NumPy 2 and crashes with the `numpy<2.0` required above.
 vis = [
     "plotly",
-]
-drift = [
-    "river",
 ]
 clustering = [
     "pyclustering",
@@ -68,7 +67,7 @@ xai = [
     "lime",
 ]
 deeplearning = [
-    "tensorflow>=2.15.0",
+    "tensorflow>=2.15.0,<2.22",
 ]
 xai-full = [
     "shap",
@@ -76,22 +75,18 @@ xai-full = [
     "pyclustering",
     "hdbscan",
     "umap-learn",
-    "tensorflow>=2.15.0",
+    "tensorflow>=2.15.0,<2.22",
     "plotly",
 ]
 dashboard = [
     "streamlit",
-    "matplotlib",
-    "seaborn",
     "plotly",
-    "river",
     "pyclustering",
     "hdbscan",
     "umap-learn",
     "shap",
     "lime",
-    "tensorflow>=2.15.0",
-    "icecream",
+    "tensorflow>=2.15.0,<2.22",
 ]
 dev = [
     "ruff",
@@ -105,19 +100,14 @@ docs = [
     "pymdown-extensions>=10.7.0,<12.2",
 ]
 all = [
-    "matplotlib",
-    "seaborn",
     "plotly",
-    "river",
     "pyclustering",
     "hdbscan",
     "umap-learn",
     "shap",
     "lime",
-    "tensorflow>=2.15.0",
+    "tensorflow>=2.15.0,<2.22",
     "streamlit",
-    "icecream",
-    "ruff",
     "mkdocs-material>=9.5.0",
     "mkdocstrings[python]>=0.25.0",
     "pymdown-extensions>=10.7.0,<12.2",
@@ -127,7 +117,7 @@ all = [
 name = "stride"
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 127
 exclude = [
     ".venv",

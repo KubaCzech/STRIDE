@@ -1,5 +1,7 @@
 """Tests for verifying base minimal installation and optional dependency decoupling."""
 
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 import numpy as np
@@ -132,6 +134,57 @@ class TestMinimalInstallImport(unittest.TestCase):
             feature_names=["f0", "f1", "f2", "f3"],
         )
         self.assertIsNotNone(fig_stream)
+
+
+# Imports every module of `stride` in a fresh interpreter in which the optional packages cannot be imported.
+_IMPORT_ALL_WITHOUT_OPTIONAL = """
+import importlib, pkgutil, sys
+
+for name in {blocked!r}:
+    sys.modules[name] = None
+
+import stride
+
+failed = []
+for module in pkgutil.walk_packages(stride.__path__, "stride."):
+    try:
+        importlib.import_module(module.name)
+    except Exception as error:
+        failed.append(f"{{module.name}}: {{type(error).__name__}}: {{error}}")
+print("\\n".join(failed))
+"""
+
+
+class TestFreshImportWithoutOptionalDependencies(unittest.TestCase):
+    """A module that is already imported hides a missing guard, so these checks start a new interpreter."""
+
+    BLOCKED = sorted({*MOCKED_ABSENT_OPTIONAL_MODULES, "plotly.graph_objects", "streamlit", "click", "keras"})
+
+    def test_every_module_imports_without_optional_dependencies(self):
+        result = subprocess.run(
+            [sys.executable, "-c", _IMPORT_ALL_WITHOUT_OPTIONAL.format(blocked=self.BLOCKED)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertEqual(result.stdout.strip(), "")
+
+    def test_plotly_figures_raise_optional_dependency_error(self):
+        from stride.drift import visualization_and_correction
+        from stride.xai.recurrence import visualization
+
+        with patch("stride.drift.binary_descriptor.go", None):
+            with self.assertRaises(OptionalDependencyError) as ctx:
+                visualization_and_correction([], [0.0] * 10, rate_calculation_sample_size=5)
+            self.assertEqual(ctx.exception.package_name, "plotly")
+            self.assertEqual(ctx.exception.extra_name, "vis")
+
+        with patch.object(visualization, "go", None):
+            with self.assertRaises(OptionalDependencyError) as ctx:
+                visualization.plot_cluster_timeline([0, 0, 1])
+            self.assertEqual(ctx.exception.package_name, "plotly")
 
 
 class TestOptionalDependencyGuardrails(unittest.TestCase):

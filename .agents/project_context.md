@@ -8,7 +8,7 @@ Develop, benchmark, and visualize Explainable AI (xAI) techniques for characteri
 
 ## Implementation Details
 - **Architecture**: PyPA-standard Python package `stride-xai` (`src/stride/`) implementing data stream generation, drift detection, decision boundary shift analysis, feature importance shift (SHAP/permutation), clustering dynamics, and prototype-based recurring concept analysis + decoupled dashboard config (`dashboard/config/`) and interactive Streamlit UI (`dashboard/`).
-- **Key Technologies**: Python 3.10-3.12, Flit / PEP 621 packaging, Streamlit, Scikit-learn, NumPy (<2.0), Pandas, SciPy, Matplotlib, Plotly, SHAP, HDBSCAN.
+- **Key Technologies**: Python 3.11-3.12, Flit / PEP 621 packaging, Streamlit, Scikit-learn, NumPy (<2.0), Pandas, SciPy, Matplotlib, Plotly, SHAP, HDBSCAN.
 
 ## Repository Status
 - [x] Initial repository setup and agent context initialization (`AGENTS.md`, `.agents/`).
@@ -35,7 +35,7 @@ Develop, benchmark, and visualize Explainable AI (xAI) techniques for characteri
 - [ ] Implement additional statistical drift detectors and recurring concept benchmarks.
 
 ## Critical Requirements & Developer Guidelines
-1. **Local Setup**: Python 3.10-3.12 with `.venv`. Run dashboard via `streamlit run dashboard/app.py`.
+1. **Local Setup**: Python 3.11-3.12 with `.venv`. Run dashboard via `streamlit run dashboard/app.py`.
 2. **Deterministic Rules**: Always consult `AGENTS.md` and read the matching `.agents/rules/*.md` before modifying code.
 3. **Quality & Verification**: Execute local `ruff check .`, `ruff format --check .`, and `python -m unittest discover tests` before committing.
 4. **Git & PR Workflow**: Follow `.agents/rules/git_and_pr_standards.md` and use `.agents/skills/git-pr-workflow/SKILL.md` (branch off `origin/main`, atomic commits, ancestry audit, `.tmp_pr_body.md`).

@@ -1,7 +1,7 @@
 # CI Standards & Local Verification Rules
 
 > [!IMPORTANT]
-> **Trigger Paths**: `.github/workflows/**`, `requirements.txt`, `tests/**`
+> **Trigger Paths**: `.github/workflows/**`, `pyproject.toml`, `tests/**`
 > **When to Read**: MUST be read before running local verification, committing code, or creating pull requests.
 
 To maintain high code quality and prevent CI build failures, all changes must be verified locally against the CI pipeline equivalents before pushing.

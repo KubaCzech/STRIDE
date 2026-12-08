@@ -1,11 +1,16 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
 import seaborn as sns
 from matplotlib.figure import Figure
 
+from stride.exceptions import OptionalDependencyError
 from stride.xai.recurrence.full_window_storage import FullWindowStorage
+
+try:
+    import plotly.graph_objects as go
+except ImportError:
+    go = None
 
 
 def _compute_global_prototype_range(storage, windows_to_compare, max_prototypes):
@@ -103,6 +108,9 @@ def plot_cluster_timeline(labels, drift_locations=None, title="Cluster Timeline"
         drift_locations: List of window indices where drifts were detected
         title: Plot title
     """
+    if go is None:
+        raise OptionalDependencyError(package_name="plotly", feature_name="cluster timeline plot", extra_name="vis")
+
     # Create color mapping for clusters
     unique_labels = sorted([x for x in set(labels) if x != -1])
     colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#bcbd22", "#17becf"]
@@ -410,21 +418,6 @@ def visualize_distance_matrix(
     ax.set_ylabel("Iteration")
 
     plt.tight_layout()
-    return fig
-
-
-def show_distance_median(
-    storage: FullWindowStorage, window_nr: int, k: int = 3, measure: str = "centroid_displacement"
-) -> Figure:
-    from stride.xai.recurrence.methods import median_mask
-
-    data_to_plot = storage.compare_window_to_all(window_nr, measure=measure)
-    data_to_plot = [float(x) for x in data_to_plot]
-    data_to_plot = median_mask(data_to_plot, k)
-
-    fig, ax = plt.subplots()
-    ax.plot(data_to_plot)
-    ax.set_title("distance from window nr " + str(window_nr))
     return fig
 
 

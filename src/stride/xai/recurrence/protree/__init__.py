@@ -1,3 +1,6 @@
+# Copy of the package `protree` 0.1.2 (https://github.com/jkarolczak/protree).
+# Origin, licence and the list of changes are in THIRD_PARTY_NOTICES.md.
+
 from typing import TypeAlias
 
 import numpy as np
