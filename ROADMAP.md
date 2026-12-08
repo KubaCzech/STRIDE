@@ -1,0 +1,331 @@
+# Roadmap to the SoftwareX submission
+
+Plan for bringing STRIDE to publication quality. The package has two uses that every stage must keep working: a **framework** that is imported and used in code, and the **base of the GUI** (the Streamlit dashboard).
+
+Baseline: version 0.4.0, commit `77400da` (2026-12-08).
+
+## Status
+
+| # | Stage | Status |
+| :-- | :--- | :--- |
+| 0 | Decisions and API inventory | done |
+| 1 | Repository cleanup | not started |
+| 2 | Test and CI safety net | not started |
+| 3 | Unified public API | not started |
+| 4 | Dashboard as a thin client | not started |
+| 5 | Quality tooling | not started |
+| 6 | Documentation, README and images | not started |
+| 7 | Release 1.0.0 | not started |
+| 8 | Paper materials | not started |
+
+The order matters: tests come before the refactoring they protect, the API is settled before the dashboard and the documentation are rebuilt on it, and the documentation is written once, at the end.
+
+## Workflow
+
+- One branch per task, created from an up-to-date `main`: `git checkout main && git pull && git checkout -b <type>/<short-name>`.
+- Branch types follow Conventional Commits: `feat/`, `fix/`, `refactor/`, `test/`, `docs/`, `ci/`, `chore/`.
+- No pull requests. The repository owner merges with a merge commit: `git merge --no-ff <branch>`, then `git push origin main`.
+- A branch is ready to merge when these pass locally:
+    - `ruff check .`
+    - `ruff format --check .`
+    - `python -m unittest discover tests` (`pytest` after stage 2)
+    - `mkdocs build --strict`
+- CI currently runs only on pushes and pull requests to `main`, so a branch is not checked before the merge. Stage 2 changes this.
+- Every stage ends with `main` green, the changelog updated and the status table above updated.
+
+## Stage 0 — Decisions and API inventory
+
+**Goal.** Decide what the refactoring may break and what the paper will describe, before any code changes.
+
+- [x] Inventory of the public API: [API_INVENTORY.md](API_INVENTORY.md).
+- [x] Decision on backward compatibility.
+- [x] Decision on the place of the dashboard.
+- [x] Requirements of the journal, from the official article template.
+- [x] Scope of the paper (confirmed 2026-12-08).
+- [x] Origin and licence of the third-party code.
+- [x] Copyright line of `LICENSE`.
+
+### Decision 1: version 1.0.0 breaks compatibility with 0.4.0, once and without a deprecation layer
+
+- The layout before 0.4.0 is already broken inside the repository: four tracked notebooks and one test still import from `src.*` and `DDM`.
+- The compatibility aliases in `stride/__init__.py` (`DDM`, `clustering`, `decision_boundary`, ...) are used by nothing in the dashboard, the tests or the documentation.
+- A deprecation layer would have to map three different detector contracts onto the new one, which is about as much work as the refactoring itself.
+- Version 0.4.0 stays on PyPI for anyone who depends on it. The changelog of 1.0.0 gets a migration table (old name, new name).
+- Not checked: download statistics of the package. If there are known external users, tell them before the release.
+
+### Decision 2: the dashboard moves into the package as `stride.dashboard`
+
+- Today the dashboard cannot be installed: the wheel contains only `stride`, and the GUI starts with `streamlit run dashboard/app.py` from a clone.
+- One package means one version, one release and one repository, which is also what the journal archives.
+- Installation becomes `pip install stride-xai[dashboard]`, and one console command starts the GUI.
+- Its dependencies stay optional, so the framework installs without Streamlit and TensorFlow.
+- Consequence: uploaded datasets can no longer be stored in `data/imported_datasets` relative to the working directory; the location becomes a user data directory that can be configured.
+
+### Decision 3: no submodules; `protree` becomes a dependency if the published version passes the tests, `ssnp.py` stays as one attributed file
+
+Both are third-party code (confirmed by the team). A git submodule was considered and is not recommended:
+
+- A submodule holds the upstream code unchanged, and both copies were changed: every import in the `protree` copy points at `stride.*`, and `ssnp.py` grew from 148 to 252 lines. A submodule would need a fork of each upstream.
+- The wheel and the journal's fork must contain the code. A submodule is a pointer to another repository, so the archived repository would be incomplete, and every build and CI job would have to check it out.
+- It does not change the licence question: the wheel would redistribute the code either way.
+
+What the comparison with upstream shows:
+
+| Code | Upstream | Licence | Difference from upstream |
+| :--- | :--- | :--- | :--- |
+| `xai/recurrence/protree/`, `datasets/protree_data/` (2588 lines) | `protree` 0.1.2 on PyPI, `jkarolczak/protree` | no `LICENSE` file; the package metadata declares MIT | 17 of 22 files identical after normalising the import paths; 37 logical lines differ in the other five |
+| `xai/boundary/ssnp.py` | `mespadoto/ssnp`, one file, not a package | MIT | adapted: optional TensorFlow import and STRIDE exceptions |
+
+Plan (revised 2026-12-08: the author of `protree` is not asked for a new release now, to save time):
+
+- **`protree`: try the published version 0.1.2 as a dependency** in stage 3, once the stage 2 tests of the recurring-concept analysis exist. Deleting the copy removes 2588 lines from STRIDE: 85 of its 204 public names, 33 of the 36 unreferenced names and 72 of the 102 names without a docstring. STRIDE then no longer redistributes the code.
+- What the published version costs, because the five changed files are fixes that upstream does not have:
+    - it imports `icecream` without declaring it, so STRIDE has to keep `icecream` as a dependency;
+    - it calls `np.in1d`, removed in NumPy 2.4, so the `numpy<2.0` pin of STRIDE cannot be lifted past 2.3;
+    - the other differences (two bare `except` clauses, `click` not optional, one missing import of a type name) are not expected to matter; the stage 2 tests decide.
+- **Fallback: keep the copy**, with a notice naming the origin and the version, if the tests fail with the published package.
+- **`ssnp.py`: keep the single file**, with the upstream copyright notice and MIT licence text in the repository and a list of the changes in the file header.
+
+### Layers
+
+Confirmed by the team as the structure of the project and of the paper:
+
+| Layer | Question it answers | Methods | Input |
+| :--- | :--- | :--- | :--- |
+| Data | did the data change? | descriptive statistics, statistical tests | two windows, no model |
+| Model | does the error rate rise over time? | DDM, ADWIN, error-rate descriptor | a stream |
+| Explanation | what changed for the classifier? | decision boundary, feature importance, recurring concepts | two windows (or a sequence of windows) and a model |
+
+Clustering belongs to both the data and the explanation layer: it decides on drift without a model and it describes what changed.
+
+The recurring-concept analysis (prototypes selected by A-PETE, window distances, HDBSCAN) stays in the explanation layer, as in the README: it needs a trained model and it works on a sequence of windows, not on the error rate. A-PETE therefore moves out of the model row above.
+
+### Requirements of the journal
+
+From the SoftwareX article template, version 6 (March 2026). The Guide for Authors could not be read automatically; the list of pre-approved licences and the software sharing criteria still have to be read there.
+
+- The main text (sections 1–5) has at most **4000 words** and six pages, not counting metadata, tables, figures and references. The word limit has priority over the page count.
+- At most **six figures**.
+- Abstract of about 100 words, at most six keywords.
+- Five mandatory sections: Motivation and significance; Software description (architecture, functionalities, optional code snippets); Illustrative examples; Impact; Conclusions. The template calls **Impact** the main section, weighted accordingly by the reviewers.
+- A **GitHub repository is mandatory**; it is forked to the journal's repository on publication.
+- The repository must contain a well-documented `README.md` and a licence file, which the template names `Licence.txt`. The paper is returned if either is missing.
+- Supporting information belongs in the README, not in the paper.
+- Code metadata table:
+
+| Nr | Field | Value today |
+| :-- | :--- | :--- |
+| C1 | Current code version | 0.4.0 (1.0.0 at submission) |
+| C2 | Permanent link to the repository used for this version | GitHub repository; a tagged release |
+| C3 | Legal code licence | MIT |
+| C4 | Code versioning system | git |
+| C5 | Languages, tools and services | Python; to be listed |
+| C6 | Compilation requirements, operating environments and dependencies | Python 3.10–3.12; to be listed |
+| C7 | Link to developer documentation | documentation site |
+| C8 | Support email | to be decided |
+
+- Optional: one video (MP4, at most 150 MB) shown next to the article.
+
+### Scope of the paper
+
+Confirmed by the team.
+
+- STRIDE is presented as one pipeline in three layers (data, model, explanation) with two front ends: the Python API and the dashboard.
+- One illustrative example passes through all three layers on a single stream, within the six figures.
+- State of the code per layer, as the starting point (details in the inventory):
+
+| Layer | Subpackages | State |
+| :--- | :--- | :--- |
+| Data | `xai.stats`, `xai.clustering` | best tested and documented; analysed on the INSECTS streams |
+| Model | `drift`, `models` | small and tested; one 670-line module to split |
+| Explanation | `xai.boundary`, `xai.importance` | tested; return plain dictionaries |
+| Recurring concepts | `xai.recurrence` | 70 public names, 53 of them in the `protree` copy; 49 without a docstring; one test file |
+| Data generation | `datasets` | 61 public names, 32 of them in the `protree` copy; 48 without a docstring; 21 never referenced |
+
+### Answers of the team (2026-12-08)
+
+1. Scope of the paper: accepted.
+2. `protree` and `ssnp` are third-party code: see decision 3.
+3. Copyright line of `LICENSE`: corrected to the four authors of the package metadata.
+4. Evidence for the Impact section: collected at the end (stage 8); the project is young and has no usage numbers yet.
+
+## Stage 1 — Repository cleanup
+
+**Goal.** One package, one source of dependencies, no leftovers of the old layout.
+
+Branch: `chore/repo-cleanup`
+
+- [ ] Remove `src/DDM/` (640 lines duplicating `src/stride/drift/binary_descriptor.py`) and point `tests/test_adwin.py` at `stride.drift`.
+- [ ] Remove `src/__init__.py` and the empty legacy directories under `src/`.
+- [ ] Remove the alias module `src/stride/xai/recurrence/visualisation.py`.
+- [ ] Remove the compatibility aliases in `src/stride/__init__.py` (decision 1).
+- [ ] Notebooks that import from `src.*` and no longer run (`DDM.ipynb`, `common.ipynb`, `data_drift_with_desc_stats.ipynb`, `prototype_drift_analysis.ipynb`): port to `stride` or delete.
+- [ ] Delete the code that nothing references (finding 4 of the inventory), after confirming each item with the test suite. Leave the `protree` copies alone: decision 3 replaces them as a whole.
+- [ ] Third-party notices: origin, version and licence of `ssnp.py` and of the `protree` copy while it exists (decision 3).
+- [ ] Single source of dependencies: drop or generate `requirements.txt`; it pins `tensorflow==2.15.0` while `pyproject.toml` asks for `>=2.15.0`.
+- [ ] Fix the extras: `river` is both a core dependency and the `drift` extra, `ruff` is in `all`, `icecream` is a runtime dependency of the dashboard.
+- [ ] Decide what happens to `benchmarks/`, `scripts/` and the remaining notebooks: keep, move to examples, or delete. Remove scratch files.
+- [ ] Decide whether the agent instructions (`AGENTS.md`, `CLAUDE.md`, `.agents/`, `docs/developer/agent-standards.md`) stay in the published repository.
+
+**Done when** `pip install stride-xai` and `pip install -e .[all]` in a clean environment install and import, and nothing imports from outside `stride`.
+
+## Stage 2 — Test and CI safety net
+
+**Goal.** Refactoring in stages 3 and 4 cannot silently change behaviour.
+
+Branches: `ci/test-matrix`, `test/<module>-characterisation`
+
+- [ ] Run the tests with `pytest` and measure coverage; record the baseline per subpackage in this file.
+- [ ] CI matrix for Python 3.10, 3.11 and 3.12 (only 3.10 is tested today).
+- [ ] CI job for the minimal installation (no optional dependencies).
+- [ ] Run CI on pushes to every branch, so a branch is green before it is merged.
+- [ ] Update the GitHub Actions versions (`checkout@v3`, `setup-python@v4`).
+- [ ] Characterisation tests for the modules with the least coverage, in this order: `xai/recurrence` (2550 lines, one test file), `datasets` (3627 lines), `xai/importance`, `xai/boundary`.
+- [ ] Smoke test of the dashboard: every tab renders on a small synthetic dataset.
+- [ ] Coverage threshold in CI, set at the measured level and raised with every stage.
+
+**Done when** CI is green on all three Python versions and every public class has at least one test that runs it end to end.
+
+## Stage 3 — Unified public API
+
+**Goal.** A user learns one contract and can use every method. Classes where there is state, functions where there is none.
+
+Branches: `refactor/<topic>`, one per bullet group
+
+- [ ] Implement the class hierarchy described under "Class hierarchy" below. Today the entry methods are `detect(stat_type, thr)`, `detect(test_type)`, `detect()`, `analyze(...)` and two `compute_*` methods, returning `tuple[bool, dict]`, `bool` or `dict[str, Any]`.
+- [ ] Decide whether the package layout follows the layers (for example `stride.data`, `stride.model`, `stride.explain` instead of `xai.stats`, `drift`, `xai.boundary`, ...). Version 1.0.0 is the one moment to rename.
+- [ ] Try the published `protree` as a dependency in place of the copy (decision 3).
+- [ ] Result objects (dataclasses) instead of nested dictionaries under different names (`stat_shifts`, `drift_details`, `drift_flag`, `drift_flags`), with a conversion to a data frame. `ClusterBasedDriftDetector` alone exposes 44 public attributes.
+- [ ] Stateless code as functions: statistics, metrics, matching, plotting.
+- [ ] One signature convention for the plotting functions: the same argument order, an optional `ax`, no unused `show` parameter, always returning a `Figure`.
+- [ ] One `generate` contract for the 16 dataset classes, and the dashboard-only methods (`display_name`, `get_settings_schema`) separated from the generators.
+- [ ] Input validation in one place, raising the exceptions of `stride.exceptions`.
+- [ ] Split the long modules (`clustering/clustering.py` 607 lines, `drift/binary_descriptor.py` 670 lines) along their responsibilities.
+- [ ] Fix the detector issues found in the INSECTS analysis:
+    - `DescriptiveStatisticsDriftDetector` flags only increases of a statistic;
+    - its decision rule fires when a single (class, feature) pair exceeds the threshold;
+    - binned KL and JS divergences react to the sample size;
+    - the Spearman option pairs samples by position.
+- [ ] `__all__` in every subpackage is the definition of the public API, including the plotting functions; the names used only inside their own module become private (finding 5 of the inventory).
+- [ ] Migration table from 0.4.0 in the changelog (decision 1).
+
+### Class hierarchy
+
+One base class, the three layers as mixins, and one intermediate level for the shape of the input. The pattern is the one scikit-learn uses (`BaseEstimator` with `ClassifierMixin`, `TransformerMixin`, ...), which `stride.models.BaseModel` already follows.
+
+```text
+DriftAnalyzer (abstract base)
+├── WindowPairAnalyzer            two windows
+│   ├── DescriptiveStatisticsDetector    + DataLayerMixin
+│   ├── StatisticalTestsDetector         + DataLayerMixin
+│   ├── ClusterDriftDetector             + DataLayerMixin, ExplanationLayerMixin
+│   ├── DecisionBoundaryExplainer        + ExplanationLayerMixin
+│   └── FeatureImportanceExplainer       + ExplanationLayerMixin
+├── StreamAnalyzer                one element at a time
+│   ├── ErrorRateDriftDescriptor         + ModelLayerMixin
+│   └── DualADWIN                        + ModelLayerMixin
+└── WindowSequenceAnalyzer        many windows
+    └── RecurringConceptAnalyzer         + ExplanationLayerMixin
+```
+
+The class names are proposals; the present names map onto them in the migration table.
+
+| Class | Responsibility |
+| :--- | :--- |
+| `DriftAnalyzer` | Identity and configuration: name, the layers of the class (collected from its mixins), parameters with `get_params`/`set_params` and a readable `repr`, and the settings schema from which the dashboard builds its forms. No data handling. |
+| `WindowPairAnalyzer` | Everything that five classes repeat today: validation of the two windows, conversion to data frames, feature names, the list of classes including classes missing from one window and non-numeric labels. |
+| `StreamAnalyzer` | Online processing: `update(x)`, `reset()`, and a loop over a whole stream. |
+| `WindowSequenceAnalyzer` | Splitting a stream into windows and keeping results per window. |
+| `DataLayerMixin` | Contract `detect(...) -> DetectionResult`: decision, strength, optional p-value, and one evidence table (class, feature, measure, value, flagged). |
+| `ModelLayerMixin` | Contract `drift_detected`, `warning_detected` and `describe() -> DriftDescription`, as in river. |
+| `ExplanationLayerMixin` | Contract `explain(...) -> Explanation`: tables and figures, and no drift decision. |
+
+Rules:
+
+- **Parameters in the constructor, data in the method**: `Detector(alpha=0.05).detect(X_before, y_before, X_after, y_after)`. Today the data go into the constructor, so every comparison needs a new object and the dashboard cannot describe a detector before it has data. A configured object is reused for any number of window pairs.
+- **Results are objects**, returned by the method and kept as `result_`. They replace the nested dictionaries and convert to a data frame.
+- **A class can belong to two layers.** `ClusterDriftDetector` implements `detect` and `explain`; its explanation (which clusters were tracked, appeared or disappeared) comes from the same computation as its decision.
+- **Mixins are listed first**, as in scikit-learn: `class ClusterDriftDetector(DataLayerMixin, ExplanationLayerMixin, WindowPairAnalyzer)`.
+- **Three levels at most.** The mixins define the contract of a layer; the intermediate classes hold the code that depends on the shape of the input. Stateless helpers (statistics, matching, plotting) stay functions.
+- The dashboard builds its tabs from the layers of the registered classes instead of a hard-coded list.
+
+**Done when** the quickstart for every layer has the same shape, the stage 2 tests pass with changes only where the API changed deliberately, and `API_INVENTORY.md` is deleted.
+
+## Stage 4 — Dashboard as a thin client
+
+**Goal.** The dashboard contains presentation only and proves that the public API is sufficient.
+
+Branches: `refactor/dashboard-<tab>`
+
+- [ ] Move `dashboard/` to `src/stride/dashboard/` (decision 2), ship `styles.css` as package data, remove the `sys.path` manipulation in `app.py`.
+- [ ] One console command to start it after `pip install stride-xai[dashboard]`.
+- [ ] User data directory for uploaded datasets instead of `data/imported_datasets` relative to the working directory.
+- [ ] Move the computation out of the tab modules into `stride`: `prototype_analysis.py` (884 lines), `clustering_analysis.py` (631), `drift_detection.py` (608).
+- [ ] Replace the eight imports that reach below the subpackage level and the two copies of `_class_name`.
+- [ ] Rule enforced by a test: the dashboard imports only public names of `stride`.
+- [ ] Every figure of the dashboard comes from a library plotting function.
+
+**Done when** each tab module only reads the state, calls the library and renders, the dashboard starts from an installed wheel, and the smoke test from stage 2 passes.
+
+## Stage 5 — Quality tooling
+
+**Goal.** The standards are enforced by tools, not by review.
+
+Branch: `chore/quality-tooling`, then one branch per rule family if the fixes are large
+
+- [ ] Wider `ruff` rule set (imports, bugbear, pyupgrade, simplify, full pydocstyle with the Google convention); today only `E`, `F`, `W` and seven `D` rules are active.
+- [ ] Static type checking of `stride` in CI. The package ships `py.typed`, but 89 of about 430 functions have no return annotation.
+- [ ] Docstrings for the 102 public names that have none (97 of them in `datasets` and `xai.recurrence`).
+- [ ] Replace the 28 `print` calls in the library with `logging`.
+- [ ] `pre-commit` configuration with the same checks as CI.
+- [ ] Remove debugging helpers (`icecream`) and resolve the remaining `TODO` comments.
+
+**Done when** CI fails on a missing type annotation, a missing docstring or an unformatted file.
+
+## Stage 6 — Documentation, README and images
+
+**Goal.** A new user installs the package and gets a result in five minutes, in code or in the dashboard.
+
+Branches: `docs/<topic>`
+
+- [ ] README rewritten around the first screen: what STRIDE is, one image or GIF of the dashboard, a 15-line example, installation, links. The journal requires a well-documented README and asks for supporting information to be placed there, so the material that does not fit the 4000 words of the paper goes below.
+- [ ] One tutorial per layer, written against the stage 3 API.
+- [ ] Gallery of the visualisations, generated from code so the images cannot go stale.
+- [ ] Code examples of the documentation executed in CI.
+- [ ] API reference complete: every public name documented.
+- [ ] Screenshots of the dashboard and an architecture diagram in `assets/`.
+- [ ] `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` in the repository root.
+
+**Done when** a person outside the team can follow the quickstart on a clean machine without asking a question.
+
+## Stage 7 — Release 1.0.0
+
+**Goal.** A citable, archived version that the paper refers to.
+
+Branch: `chore/release-1.0.0`
+
+- [ ] Licence file under the name the journal expects (`LICENSE` today; the template asks for `Licence.txt`), and a licence from the journal's pre-approved list.
+- [ ] Third-party notices complete and matching what the wheel contains (decision 3).
+- [ ] `CITATION.cff`.
+- [ ] Version 1.0.0, tag, changelog section with the migration notes from 0.4.0.
+- [ ] Publication to PyPI from the tag (the release workflow exists; verify it on TestPyPI first).
+- [ ] Archive with a DOI (for example Zenodo) linked to the GitHub release, cited in the references of the paper.
+- [ ] Test of the published package: installation from PyPI in a clean environment on the three Python versions, including the dashboard.
+
+**Done when** `pip install stride-xai==1.0.0` works and the DOI resolves.
+
+## Stage 8 — Paper materials
+
+**Goal.** Everything the manuscript needs comes out of the repository reproducibly.
+
+Branch: `docs/paper-materials`
+
+- [ ] Illustrative example for the paper as a script that regenerates its figures (the INSECTS analysis in `notebooks/insects_drift_analysis.ipynb` is a candidate).
+- [ ] At most six figures, one of them the architecture overview that the template asks for.
+- [ ] Code metadata table C1–C8 (stage 0).
+- [ ] Impact section: collect the evidence here (users, theses and publications, downloads); deferred by the team to the end.
+- [ ] Comparison with related software, with references.
+- [ ] Manuscript in the SoftwareX template: five sections, at most 4000 words, abstract of about 100 words, at most six keywords.
+- [ ] Optional: a screencast of the dashboard as the article video.
+
+**Done when** the manuscript, the tagged release and the archived DOI refer to the same version.
