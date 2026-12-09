@@ -1,3 +1,6 @@
+from stride.exceptions import ConfigurationError
+
+from ._multi_window import MultiWindowDataset
 from .base import BaseDataset
 from .benchmarks import get_sample_wine_quality_data
 from .drift_blending import DriftBlender, DriftSchedule
@@ -21,6 +24,14 @@ from .imported_dataset import ImportedCSVDataset
 
 
 def load_datasets() -> dict[str, BaseDataset]:
+    """Build the registry: the datasets of STRIDE with their default parameters and the saved ones.
+
+    The saved datasets (uploaded files and semi-synthetic streams) are read from the default
+    `DatasetRegistry`.
+
+    Returns:
+        Mapping from dataset name to dataset.
+    """
     base_datasets = [
         SeaDriftDataset(),
         HyperplaneDriftDataset(),
@@ -38,7 +49,6 @@ def load_datasets() -> dict[str, BaseDataset]:
 
     datasets_dict: dict[str, BaseDataset] = {d.name: d for d in base_datasets}
 
-    # Load imported and semi-synthetic datasets from registry
     registry = DatasetRegistry()
     for name, info in registry.list_datasets().items():
         if info.get("type") == "semi_synthetic":
@@ -53,21 +63,38 @@ DATASETS = load_datasets()
 
 
 def reload_datasets() -> None:
+    """Rebuild the registry `DATASETS` in place, for example after a dataset was saved."""
     new_datasets = load_datasets()
     DATASETS.clear()
     DATASETS.update(new_datasets)
 
 
-def get_dataset(name: str) -> BaseDataset | None:
-    return DATASETS.get(name)
+def get_dataset(name: str) -> BaseDataset:
+    """Return the registered dataset of a name.
+
+    Args:
+        name: Name of the dataset, a key of `DATASETS`.
+
+    Returns:
+        The registered dataset. It is shared: pass other parameters to `generate`, or build an
+        object of the class, instead of changing it.
+
+    Raises:
+        ConfigurationError: If no dataset of that name is registered.
+    """
+    if name not in DATASETS:
+        raise ConfigurationError(f"Unknown dataset {name!r}. Registered datasets: {', '.join(DATASETS)}.")
+    return DATASETS[name]
 
 
 def get_all_datasets() -> list[BaseDataset]:
+    """Return the registered datasets in the order of the registry."""
     return list(DATASETS.values())
 
 
 __all__ = [
     "BaseDataset",
+    "MultiWindowDataset",
     "DatasetRegistry",
     "ImportedCSVDataset",
     "SeaDriftDataset",

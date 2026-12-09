@@ -5,6 +5,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from dashboard.utils import accepted_params, default_dataset_params
 from stride.datasets import (
     DATASETS,
     DatasetRegistry,
@@ -36,10 +37,9 @@ def _load_concept_source(label: str, key_prefix: str) -> tuple[pd.DataFrame | No
         ds = DATASETS.get(selected_ds_name)
         if ds is not None:
             try:
-                gen_params = ds.get_params()
-                gen_params["n_samples_before"] = 300
-                gen_params["n_samples_after"] = 300
-                X, y = ds.generate(**gen_params)
+                gen_params = default_dataset_params(ds)
+                gen_params.update({"n_samples_before": 300, "n_samples_after": 300})
+                X, y = ds.generate(**accepted_params(ds, gen_params))
                 return X, y, selected_ds_name
             except Exception as e:
                 st.error(f"Error loading {selected_ds_name}: {e}")

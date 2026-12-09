@@ -1,10 +1,54 @@
-from river.datasets import synth
+"""The dataset `sea_drift`."""
+
 import itertools
+
+import pandas as pd
+from river.datasets import synth
+
+from stride.validation import check_in_range
+
 from .base import BaseDataset
-from .utils import generate_river_data
+from .utils import check_before_after, generate_river_data
+
+__all__ = ["SeaDriftDataset"]
+
+_ABRUPT_BELOW = 5
 
 
 class SeaDriftDataset(BaseDataset):
+    """Stream of the SEA generator of River that drifts from variant 0 to variant 3.
+
+    Both concepts are generated with the same seed. For an abrupt drift the stream after the drift
+    therefore starts from the same feature sequence: the first `n_samples_after` samples after the
+    drift have exactly the features of the first samples of the stream and only their labels
+    differ. This is intended and isolates concept drift (identical inputs, changed decision
+    boundary). To compare two independent feature samples, use windows of at most
+    `n_samples_before / 2` samples on each side of the drift.
+
+    The features are named `X1, X2, ...` and the labels `Y`.
+
+    Args:
+        n_samples_before: Number of samples before the drift.
+        n_samples_after: Number of samples after the drift.
+        random_seed: Seed of both concepts.
+        n_features: Number of the three SEA features to keep, counted from the first.
+        drift_width: Width of the transition in samples. Below 5 the drift is abrupt.
+    """
+
+    def __init__(
+        self,
+        n_samples_before: int = 1000,
+        n_samples_after: int = 1000,
+        random_seed: int = 42,
+        n_features: int = 3,
+        drift_width: int = 1,
+    ) -> None:
+        self.n_samples_before = n_samples_before
+        self.n_samples_after = n_samples_after
+        self.random_seed = random_seed
+        self.n_features = n_features
+        self.drift_width = drift_width
+
     @property
     def name(self) -> str:
         return "sea_drift"
@@ -13,42 +57,22 @@ class SeaDriftDataset(BaseDataset):
     def display_name(self) -> str:
         return "SEA Drift"
 
-    def get_params(self) -> dict:
-        return {
-            "n_windows_before": 10,
-            "n_windows_after": 10,
-            "random_seed": 42,
-            "n_features": 3,
-            "drift_width": 1,
-        }
+    def _generate(self) -> tuple[pd.DataFrame, pd.Series]:
+        check_before_after(self.n_samples_before, self.n_samples_after, self.drift_width)
+        check_in_range(self.n_features, "n_features", low=1, high=3, integer=True)
 
-    def generate(self, n_samples_before=1000, n_samples_after=1000, random_seed=42, n_features=3, drift_width=1, **kwargs):
-        """
-        Generate synthetic data stream using River's SEA generator.
-        Drifts from variant 0 to variant 3 at the drift point.
-        The SEA generator has 3 features, and we use all of them.
-
-        Both concepts are generated with the same ``random_seed``. For abrupt drift
-        the post-drift stream therefore starts from the same feature sequence: the
-        first ``n_samples_after`` samples after the drift have exactly the same
-        features as the first samples of the stream and only their labels differ.
-        This is intentional and isolates pure concept drift (identical inputs,
-        changed decision boundary). To compare two independent feature samples,
-        use windows of at most ``n_samples_before / 2`` samples on each side of
-        the drift point.
-        """
-        if drift_width < 5:
-            # Sudden drift workaround for River overflow bug at small widths
-            stream_SEA = itertools.chain(
-                itertools.islice(synth.SEA(seed=random_seed, variant=0), n_samples_before),
-                itertools.islice(synth.SEA(seed=random_seed, variant=3), n_samples_after),
+        if self.drift_width < _ABRUPT_BELOW:
+            # River's ConceptDriftStream overflows for small widths, so the two concepts are chained.
+            stream = itertools.chain(
+                itertools.islice(synth.SEA(seed=self.random_seed, variant=0), self.n_samples_before),
+                itertools.islice(synth.SEA(seed=self.random_seed, variant=3), self.n_samples_after),
             )
         else:
-            stream_SEA = synth.ConceptDriftStream(
-                stream=synth.SEA(seed=random_seed, variant=0),
-                drift_stream=synth.SEA(seed=random_seed, variant=3),
-                position=n_samples_before,
-                width=drift_width,  # Gradual drift
-                seed=random_seed,
+            stream = synth.ConceptDriftStream(
+                stream=synth.SEA(seed=self.random_seed, variant=0),
+                drift_stream=synth.SEA(seed=self.random_seed, variant=3),
+                position=self.n_samples_before,
+                width=self.drift_width,
+                seed=self.random_seed,
             )
-        return generate_river_data(stream_SEA, n_samples_before + n_samples_after, n_features=n_features)
+        return generate_river_data(stream, self.n_samples_before + self.n_samples_after, n_features=self.n_features)

@@ -1,20 +1,57 @@
-import numpy as np
-import itertools
+"""Real-world streams that ship with River."""
 
+import itertools
 from enum import Enum
+
+import numpy as np
+import pandas as pd
 from river import datasets
+
+from stride.exceptions import ConfigurationError
+from stride.validation import check_in_range
+
 from .base import BaseDataset
 from .utils import generate_river_data, generate_river_data_with_selection
 
+__all__ = ["RiverDataset", "RiverDatasetType"]
+
+_ELECTRICITY_FEATURES = ["nswprice", "nswdemand", "vicprice", "vicdemand", "transfer"]
+
 
 class RiverDatasetType(Enum):
+    """Names of the River datasets that `RiverDataset` knows."""
+
     ELECTRICITY = "Electricity"
     AIRLINES = "Airlines"
     BIKES = "Bikes"
 
 
 class RiverDataset(BaseDataset):
-    def __init__(self, name: str = RiverDatasetType.ELECTRICITY.value):
+    """A block of consecutive samples from a real-world dataset of River.
+
+    Only `"Electricity"` (Elec2) is registered in `DATASETS`. River downloads the data on the first
+    call of `generate`.
+
+    Args:
+        name: Name of the River dataset, a value of `RiverDatasetType`.
+        size_of_block: Number of consecutive samples to read.
+        starting_point: Index of the first sample. `None` or -1 draws it at random with
+            `random_seed`; other values are moved into the range that leaves room for the block.
+        random_seed: Seed for the random starting point.
+
+    Raises:
+        ConfigurationError: If `name` is not a known River dataset.
+    """
+
+    _fixed_arguments = ("name",)
+
+    def __init__(
+        self,
+        name: str = RiverDatasetType.ELECTRICITY.value,
+        size_of_block: int = 2000,
+        starting_point: int | None = None,
+        random_seed: int = 42,
+    ) -> None:
         self.dataset_name = name
         if self.dataset_name == RiverDatasetType.ELECTRICITY.value:
             self.dataset = datasets.Elec2()
@@ -23,7 +60,11 @@ class RiverDataset(BaseDataset):
         elif self.dataset_name == RiverDatasetType.BIKES.value:
             self.dataset = datasets.Bikes()
         else:
-            raise ValueError(f"Unsupported dataset name: {self.dataset_name}")
+            known = ", ".join(repr(member.value) for member in RiverDatasetType)
+            raise ConfigurationError(f"Unsupported dataset name: {self.dataset_name!r}. Known names: {known}.")
+        self.size_of_block = size_of_block
+        self.starting_point = starting_point
+        self.random_seed = random_seed
 
     @property
     def name(self) -> str:
@@ -33,26 +74,16 @@ class RiverDataset(BaseDataset):
     def display_name(self) -> str:
         return f"{self.dataset_name} Drift"
 
-    def get_params(self) -> dict:
-        return {"size_of_block": 2000, "starting_point": -1, "random_seed": 42}
-
-    def generate(self, size_of_block=2000, starting_point=None, random_seed=42, **kwargs):
+    def _generate(self) -> tuple[pd.DataFrame, pd.Series]:
+        check_in_range(self.size_of_block, "size_of_block", low=1, integer=True)
         size_of_dataset = self.dataset.n_samples
-        np.random.seed(random_seed)
-
-        if starting_point is None or starting_point == -1:
-            starting_point = np.random.randint(0, size_of_dataset - size_of_block)
+        np.random.seed(self.random_seed)
+        if self.starting_point is None or self.starting_point == -1:
+            starting_point = np.random.randint(0, size_of_dataset - self.size_of_block)
         else:
-            starting_point = max(0, min(starting_point, size_of_dataset - size_of_block))
+            starting_point = max(0, min(self.starting_point, size_of_dataset - self.size_of_block))
 
         stream = itertools.islice(iter(self.dataset), starting_point, None)
-
         if self.dataset_name == RiverDatasetType.ELECTRICITY.value:
-            feature_names = ["nswprice", "nswdemand", "vicprice", "vicdemand", "transfer"]
-            return generate_river_data_with_selection(stream, size_of_block, feature_names)
-
-        return generate_river_data(stream, size_of_block)
-
-
-RiverDataset(RiverDatasetType.ELECTRICITY.value)
-RiverDataset(RiverDatasetType.AIRLINES.value)
+            return generate_river_data_with_selection(stream, self.size_of_block, _ELECTRICITY_FEATURES)
+        return generate_river_data(stream, self.size_of_block)

@@ -1,13 +1,36 @@
+"""A dataset that was uploaded as a CSV file and saved in a `DatasetRegistry`."""
+
+from collections.abc import Sequence
+from typing import Any
+
 import pandas as pd
+
+from stride.exceptions import DataValidationError
+
 from .base import BaseDataset
 from .dataset_registry import DatasetRegistry
 
+__all__ = ["ImportedCSVDataset"]
+
 
 class ImportedCSVDataset(BaseDataset):
-    def __init__(self, name: str, registry_info: dict, registry: DatasetRegistry):
+    """A CSV file of a `DatasetRegistry`, read as a stream in the order of its rows.
+
+    The dataset has two parameters, which start from the entry of the registry: `target_column`,
+    the column with the labels, and `features`, the columns to keep (all others by default).
+
+    Args:
+        name: Name of the dataset in the registry.
+        registry_info: Entry of the registry for the dataset.
+        registry: Registry that stores the file.
+    """
+
+    def __init__(self, name: str, registry_info: dict, registry: DatasetRegistry) -> None:
         self._name = name
         self.registry_info = registry_info
         self.registry = registry
+        self.target_column: str = registry_info.get("target_column", "target")
+        self.features: Sequence[str] | None = registry_info.get("selected_features")
 
     @property
     def name(self) -> str:
@@ -17,36 +40,28 @@ class ImportedCSVDataset(BaseDataset):
     def display_name(self) -> str:
         return f"{self._name} (Imported)"
 
-    def get_params(self) -> dict:
-        # Params are largely fixed for loaded datasets, but we can return helpful info
-        return {
-            "target_column": self.registry_info.get("target_column"),
-            "features": self.registry_info.get("selected_features"),
-        }
+    @classmethod
+    def _param_names(cls) -> list[str]:
+        return ["target_column", "features"]
 
-    def generate(self, **kwargs):
-        """
-        Load data from the stored CSV file.
-        """
+    @classmethod
+    def default_params(cls) -> dict[str, Any]:
+        return {"target_column": "target", "features": None}
+
+    def _generate(self) -> tuple[pd.DataFrame, pd.Series]:
         file_path = self.registry.get_dataset_path(self._name)
         if not file_path:
             raise FileNotFoundError(f"File for dataset {self._name} not found.")
 
         df = pd.read_csv(file_path)
+        if self.target_column not in df.columns:
+            raise DataValidationError(f"Target column '{self.target_column}' not found in dataset")
 
-        target_col = self.registry_info.get("target_column", "target")
-        selected_features = self.registry_info.get("selected_features")
-
-        if target_col not in df.columns:
-            raise ValueError(f"Target column '{target_col}' not found in dataset")
-
-        y = df[target_col]
-
-        if selected_features:
-            # Filter columns, keeping only those selected (and checking existence)
-            valid_features = [f for f in selected_features if f in df.columns and f != target_col]
-            X = df[valid_features]
+        y = df[self.target_column]
+        if self.features:
+            # Names that the file does not have, and the target itself, are left out.
+            kept = [feature for feature in self.features if feature in df.columns and feature != self.target_column]
+            X = df[kept]
         else:
-            X = df.drop(columns=[target_col])
-
+            X = df.drop(columns=[self.target_column])
         return X, y

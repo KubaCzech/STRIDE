@@ -46,7 +46,7 @@ Other contracts:
 | `BinaryErrorDriftDescriptor` | online: `update(x)`, then `describe_drift() -> DriftDescription \| None`; five public `find_drift_*` methods that are implementation steps; the module also holds `run_drift_detection`, `generate_error_stream` and `visualization_and_correction` (670 lines in one file). Moved in stage 3: `ErrorRateDriftDescriptor` on the stream contract, the `find_drift_*` methods as two functions, the module split in four. |
 | `DualADWIN` | river-style: `update(x)`, `drift_detected`, `warning_detected` |
 | `BaseModel` and subclasses | scikit-learn estimator (`fit`, `predict`, `predict_proba`, `score`) plus `name`, `display_name`, `get_settings_schema` for the dashboard |
-| `BaseDataset` and 16 subclasses | `generate(**kwargs)` with a different parameter list per class, plus `name`, `display_name`, `get_params`, `get_settings_schema` for the dashboard |
+| `BaseDataset` and its subclasses (moved in stage 3; was `generate(**kwargs)` with a different parameter list per class, plus `get_params` and `get_settings_schema` for the dashboard) | parameters in the constructor, `generate(**overrides) -> (DataFrame, Series)`, `get_params`, `set_params`, `default_params`, `name`, `display_name` |
 | `FullWindowStorage` | `store_window(...)`, `compare_two_windows(...)`, `compute_distance_matrix(...)` |
 
 ## What the dashboard imports
@@ -116,10 +116,16 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
         - `MLPModel` with the default `scale_features=True` returns a pipeline without `partial_fit`, so it cannot be used for test-then-train as it is (the dashboard builds it without the scaling step).
         - `DriftDetectionError`, `DimensionalityError` and `ConfigurationError` are defined and exported but raised by no analyzer (since stage 3 only by `stride.validation`): outside the `protree` copies the package raises `ValueError` 53 times, plain `Exception` 5 times and `RuntimeError` 3 times.
     - *Datasets.*
-        - `stride/datasets/river_dataset.py` creates two `RiverDataset` objects at import and discards them; only the electricity dataset is registered, while the dashboard schemas also name `airlines_drift` and `forest_drift`.
+        - `stride/datasets/river_dataset.py` creates two `RiverDataset` objects at import and discards them; only the electricity dataset is registered, while the dashboard schemas also name `airlines_drift` and `forest_drift`. The two discarded objects are gone since stage 3; `RiverDatasetType` still lists `Airlines` and `Bikes`, whose streams `RiverDataset` cannot read (their features are not keyed by position), so `generate` raises `ConfigurationError` for them.
         - `RiverDataset.generate` downloads Elec2 on the first call, so it is the only registered dataset without a test of `generate`.
         - `DATASETS = load_datasets()` runs at import and reads `data/imported_datasets` in the working directory.
         - `HyperplaneDriftDataset` builds the concept before and the concept after the drift with the same seed, so the second concept replays the feature values of the first (with 1000 + 1000 samples, 996 values of `X1` occur twice). The marginal distribution of the features cannot change; only the labelling does. Found in stage 3 while checking the data-layer detectors. `SeaDriftDataset` shows the same sign (identical class-wise minima of a feature in both windows) and should be checked with it.
+        - Open after the dataset contract (stage 3), for the owner to decide:
+            - The column names differ between the families: `X1, X2, ...` and `Y` for the streams with one drift (`RBFDriftDataset`: `x1, ...` and `target`), `x0, x1, ...` and `target` for the streams with several drifts. Unifying them changes the labels in every stored figure.
+            - The seed of a dataset is `random_seed`, that of an analyzer `random_state`.
+            - A multi-window dataset without `drift_positions` has one drift at sample 500 (the default of the `protree` generators), while the dashboard form says that an empty field means no drift.
+            - `SeaDriftDataset` yields boolean labels, the other datasets integers.
+            - A comment in `HyperplaneDriftDataset` claimed that `mag_change` has no effect. It has: with 500 + 500 samples, `mag_change=0.9` changes 368 labels against `mag_change=0.0`. The comment is removed and the parameter documented.
     - *Reproducibility (stage 3).*
         - `notebooks/xai_api_usage.ipynb`, executed in a fresh environment built from `uv.lock`, gave other results than the ones stored in the notebook for cells this stage did not touch: the window clustering of the recurrence section found drift windows `[1, 2, 20, 22, 29]` instead of `[10, 20]`, the prototype counts per class were 2 instead of 6 to 16, and the decision boundary rules had other bounds. The stored outputs were kept. Whether the cause is a library version or a missing seed is open; check it when the recurrence analysis moves to the contracts.
         - `uv.lock` pins `h5py` 3.14.0, which has no wheel for Python 3.14, so `uv sync` on 3.14 builds it from source and fails without the HDF5 library. CI installs with `pip` and is not affected.

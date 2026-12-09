@@ -57,6 +57,26 @@ DATASET_PRESETS = {
     },
 }
 
+_MULTI_WINDOW_DATASETS = [
+    "rbf_multi_window",
+    "sine_multi_window",
+    "plane_multi_window",
+    "random_tree_multi_window",
+    "sea_multi_window",
+    "stagger_multi_window",
+    "mixed_multi_window",
+]
+
+# Settings the dashboard starts a dataset with, on top of the parameters of the dataset itself.
+# The dashboard measures a stream with one drift in windows, and shows three drifts in the long streams.
+DATASET_DEFAULT_PARAMS: dict[str, dict] = {
+    "sea_drift": {"n_windows_before": 10, "n_windows_after": 10},
+    "hyperplane_drift": {"n_windows_before": 10, "n_windows_after": 10},
+    "linear_weight_inversion_drift": {"n_windows_before": 10, "n_windows_after": 10},
+    "rbf_drift": {"n_windows_before": 1, "n_windows_after": 1},
+    **{key: {"drift_positions": [28000, 52000, 70000]} for key in _MULTI_WINDOW_DATASETS},
+}
+
 DATASET_SETTINGS_SCHEMAS: dict[str, list[dict]] = {
     "hyperplane_drift": [
         {
@@ -340,15 +360,7 @@ DATASET_SETTINGS_SCHEMAS["airlines_drift"] = DATASET_SETTINGS_SCHEMAS["river_dat
 DATASET_SETTINGS_SCHEMAS["forest_drift"] = DATASET_SETTINGS_SCHEMAS["river_dataset"]
 
 # Alias multi-window datasets
-for key in [
-    "plane_multi_window",
-    "sea_multi_window",
-    "rbf_multi_window",
-    "sine_multi_window",
-    "stagger_multi_window",
-    "random_tree_multi_window",
-    "mixed_multi_window",
-]:
+for key in _MULTI_WINDOW_DATASETS:
     DATASET_SETTINGS_SCHEMAS[key] = DATASET_SETTINGS_SCHEMAS["multi_window_standard"]
 
 

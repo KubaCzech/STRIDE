@@ -52,7 +52,7 @@ flowchart TD
 
 ## Supported Attribution Methods
 
-The `FeatureImportanceDriftAnalyzer` supports three attribution backends via the `importance_method` parameter:
+The `FeatureImportanceExplainer` supports three attribution backends via the `method` parameter:
 
 * **Permutation Feature Importance (`"permutation"`)**: Evaluates the drop in discriminator classification score when each feature column is randomly shuffled. Fast, non-parametric, and robust across model families.
 * **SHAP (`"shap"`)**: Computes Shapley values using TreeExplainer or KernelExplainer to quantify fair additive marginal contributions per feature.
@@ -68,37 +68,32 @@ STRIDE incorporates **selective classification with conformal prediction** (*Vov
 
 ```python
 from stride.datasets import SeaDriftDataset
-from stride.xai.importance import FeatureImportanceDriftAnalyzer, AbstainStrategy
+from stride.xai.importance import AbstainStrategy, FeatureImportanceExplainer
 
 X, y = SeaDriftDataset().generate(n_samples_before=1000, n_samples_after=1000, drift_width=50, random_seed=42)
 X_ref, y_ref = X.iloc[:1000], y.iloc[:1000]
 X_det, y_det = X.iloc[1000:], y.iloc[1000:]
 
-analyzer = FeatureImportanceDriftAnalyzer(
-    X_before=X_ref,
-    y_before=y_ref,
-    X_after=X_det,
-    y_after=y_det,
-)
-
-# Run permutation importance with conformal selective abstention
-results = analyzer.compute_drift_importance(
-    importance_method="permutation",
+# Permutation importance of the drift, with conformal selective abstention
+explainer = FeatureImportanceExplainer(
+    method="permutation",
+    analyses=["drift"],
     include_target=True,
     abstain_strategy=AbstainStrategy.CONFORMAL,
     alpha=0.10,  # 10% significance level for abstention
     random_state=42,
 )
+explanation = explainer.explain(X_ref, y_ref, X_det, y_det)
 
-print(f"Discriminator accuracy: {results['accuracy']:.2%}")
-print(f"Abstention rate:        {results['rejection_rate']:.2%}")
+print(f"Discriminator accuracy: {explanation.details['discriminator_accuracy']:.2%}")
+print(f"Abstention rate:        {explanation.details['rejection_rate']:.2%}")
 ```
 
 ### How Conformal Abstention Works
 
 1. The discriminator outputs non-conformity scores $\alpha_i$ for test points relative to a calibration set.
 2. P-values are calculated for candidate window classes ($t=0$ and $t=1$).
-3. If both classes produce $p$-values exceeding the significance threshold $\epsilon$ (`conformal_significance`), the instance falls into the ambiguous overlapping region.
+3. If both classes produce $p$-values exceeding the significance threshold $\epsilon$ (`alpha`), the instance falls into the ambiguous overlapping region.
 4. The discriminator **abstains** from predicting on that instance, computing feature attributions only on unambiguous instances that genuinely characterize the distributional divergence.
 
 ---

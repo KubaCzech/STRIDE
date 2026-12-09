@@ -87,6 +87,12 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 | `plot_drift_clustered(X_before, X_after, y_before, y_after, labels_before, labels_after, show, save)`, `plot_centers_shift(...)` with the same arguments | `plot_drift_clustered(X_before, X_after, cluster_labels_before, cluster_labels_after, save)`, `plot_centers_shift(X_before, X_after, cluster_labels_before, cluster_labels_after, ax, save)`: the class labels were not used |
 | `plot_cluster_timeline(labels, drift_locations)`, `plot_distance_to_all_windows(storage, window, drift_locations)`, `plot_distance_matrix(matrix, drift_positions)` | The same calls with `drift_windows` |
 | `plot_window_detail(storage, window)`, which printed | `print(describe_window(storage, window))` |
+| `dataset.generate(1000, 1000, 3)` with positional arguments | `dataset.generate(n_samples_before=1000, n_samples_after=1000, n_features=3)`, or the same names in the constructor: `HyperplaneDriftDataset(n_features=3).generate()` |
+| `dataset.generate(random_state=42)`: a name the dataset does not have was ignored | `ConfigurationError`; the seed of every dataset is `random_seed` |
+| `dataset.get_params()` returning the defaults of the dashboard (`n_windows_before`, `drift_positions=[28000, 52000, 70000]`) | `dataset.get_params()` returns the parameters of the object, `type(dataset).default_params()` the defaults of the class; the dashboard keeps its own defaults in `dashboard.config.dataset_schemas.DATASET_DEFAULT_PARAMS` |
+| `dataset.get_settings_schema()`, `dataset.get_available_settings()` (deprecated in 0.4.0) | `dashboard.config.dataset_schemas.get_dataset_schema(name)` and `get_dataset_available_settings(name)` |
+| `generate(drift_positions="28000, 52000")` | `generate(drift_positions=[28000, 52000])` |
+| `get_dataset("unknown")` returning `None` | raises `ConfigurationError` with the registered names |
 
 ### Changed
 - **Data-layer detectors follow the core contracts** (breaking; see the migration table). `DescriptiveStatisticsDriftDetector` is now `DescriptiveStatisticsDetector` and `StatisticalTestsDriftDetector` is `StatisticalTestsDetector`:
@@ -158,6 +164,15 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - The three figures of the recurring concept analysis that mark drifts name the argument `drift_windows`; it was `drift_locations` in two and `drift_positions` in one.
     - `plot_window_detail` printed a report and returned nothing. It is `describe_window` and returns the text.
     - The figures are unchanged: 88 recorded images of the stream, cluster and recurrence plots are identical byte for byte, and the report text is the same. The six images of the scatter variant differ only in the jitter (see Fixed).
+- **One contract for the datasets** (breaking; see the migration table and `docs/api/datasets.md`). A dataset follows the convention of the analyzers: the parameters are arguments of the constructor, `generate()` returns the stream, and `get_params`, `set_params` and `default_params` describe the parameters.
+    - `generate(**overrides)` still takes parameters, as keyword arguments only; they apply to that call and leave the object unchanged, so `get_dataset(name).generate(...)` works as before.
+    - A parameter the dataset does not have raises `ConfigurationError` instead of being ignored. Values outside their range (a stream length below 1, more SEA features than three, a negative drift position) raise it too; the checks that existed raised a plain `ValueError`, of which `ConfigurationError` is a subclass.
+    - `generate` returns a data frame with string column names and a series, both indexed `0, 1, ...`, for every dataset; a dataset that produces anything else raises `DataValidationError`.
+    - The seven streams with several drifts share the base class `MultiWindowDataset`; each was a copy of the same 60 lines. `drift_positions` is a sequence of positions; the comma-separated text of the dashboard form is parsed by the dashboard.
+    - `dataset.get_params()` returned defaults of the dashboard that `generate` did not have (`n_windows_before`, three drift positions for a stream of any length). They moved to `dashboard.config.dataset_schemas.DATASET_DEFAULT_PARAMS`, and `dashboard.utils.generation_params` translates the settings of the dashboard into parameters of a dataset in one place instead of three.
+    - `get_dataset` raises `ConfigurationError` for an unknown name instead of returning `None`.
+    - `display_name` stays on the datasets as a plain label, as on the analyzers and the models; `BaseDataset` builds it from `name` unless a class sets it.
+    - The generated data are unchanged: 92 recorded streams (every built-in dataset with several parameter sets, the semi-synthetic schedules with their ground truth, imported files, and the streams the dashboard generates by default) are identical.
 
 ### Added
 - **Core contracts for the analyzers** (first step of the unified API for 1.0.0):
@@ -190,6 +205,9 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `stride.xai.recurrence` exports `create_prototypes_for_stream`, `prepare_dataset_from_generator`, `median_mask`, `median_mask_2d`, `threshold_test` and `clustered_labels_accuracy`, which had to be imported from `stride.xai.recurrence.methods`, and lists the plotting functions in `__all__` when Matplotlib is installed. `MEASURES`, `STRATEGIES` and `WINDOW_MEASURES` list the accepted names.
 - An optional `ax` for the single-panel figures that lacked it: `plot_centers_shift`, `plot_clustering_heatmap`, `plot_feature_shift_heatmap`, `plot_categorical_drift_map`, `plot_drift_importance`, `plot_predictive_importance_shift`, `plot_distance_matrix`, `plot_distance_to_all_windows` and `plot_threshold_analysis_results`. They draw into a figure of the caller and leave its layout alone.
 - `tests/test_plotting_conventions.py` checks the conventions on every public plotting function, so a new function that breaks them fails the tests.
+- `BaseDataset.default_params()`, `set_params()` and a `get_params()` that reports the parameters of the object; `MultiWindowDataset` as the base of the streams with several drifts.
+- `tests/test_dataset_contract.py` runs every built-in dataset against the contract; `tests/test_dashboard_dataset_params.py` checks that every field of a dashboard form is a parameter of its dataset.
+- Docstrings for every dataset class and for the registry functions of `stride.datasets`.
 
 ### Removed
 - **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.
@@ -202,6 +220,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - The `drift` extra (`river` is a core dependency). `icecream` is no longer installed by the `dashboard` and `all` extras, and `ruff` only by `dev`.
 - `DecisionBoundaryDriftAnalyzer`, `FeatureImportanceDriftAnalyzer`, `DummyProjector`, `get_disagreement_table`, `visualize_decision_boundary`, `visualize_drift_importance` and `visualize_predictive_importance_shift` under these names (see the migration table).
 - `BinaryErrorDriftDescriptor` with `describe_drift`, `post_process_drift_ends`, the `find_drift_*` methods and the attributes `error_history`, `complete_error_history`, `current_index`, `last_detected_drift`, `assume_warning`, `previous_was_warning`, `warning_grace_period_left` and `ddm`; `visualization_and_correction`; the modules `stride.drift.binary_descriptor` and `stride.drift._types` (see the migration table).
+- `BaseDataset.get_settings_schema()` and `get_available_settings()`: deprecated in 0.4.0, and they made the package import `dashboard`.
 
 ### Fixed
 - Descriptive statistics detector (found in the INSECTS analysis):
@@ -247,6 +266,11 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - "Avg Error Rate Change" of the same tab read the error rate at the start of a drift `rate_calculation_sample_size` positions too early, and from the end of the curve for a drift in the first samples.
 - `notebooks/DDM.ipynb` kept its own copies of `generate_error_stream`, `run_drift_detection` and `visualization_and_correction`; it uses the library. Its comparison table summarised descriptions that an earlier cell had already corrected, which moved the end a second time.
 - The scatter variant of `plot_feature_target_relationship` drew its jitter from the global NumPy generator: the figure differed on every call and the call changed the random state of the caller. It uses a generator of its own.
+- Datasets ignored arguments they did not know, so a misspelt parameter had no effect and no message. Four notebooks passed `random_state=42` to generators whose seed is `random_seed`; they got the default seed, which happened to be 42.
+- `SeaDriftDataset.generate(n_features=4)` printed a warning and returned two empty arrays; it raises `ConfigurationError`.
+- `import stride.datasets` created two River dataset objects and discarded them.
+- Dashboard: the dataset settings dialog generated the whole stream of a multi-window dataset (100 windows by default) only to read its column names; it generates one window.
+- The feature importance guide showed the 0.4.0 class in one example, which no longer ran.
 
 ## [0.4.0] - 2026-10-17
 

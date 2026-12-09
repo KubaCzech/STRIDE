@@ -41,6 +41,7 @@ The STRIDE framework is architected into three distinct layers:
 - **Linear Weight Inversion (LWI)**: Shifts feature attribution signs to benchmark explainer sensitivity.
 - **Semi-Synthetic Drift (Shaker Protocol)**: Slices and blends empirical datasets/cohorts (e.g. UCI Wine Quality Red -> White) via `FeatureMatcher` (exact, manual, statistical Wasserstein bipartite matching, PCA subspace projection) and `DriftBlender` (abrupt, gradual sigmoidal Bernoulli, incremental nearest-neighbor interpolation, recurring harmonic modulation) with ground-truth change-point annotations and drifting feature diagnostics.
 - **Registry**: Stream registry providing standardized instantiation, metadata, and semi-synthetic recipe persistence.
+- **Contract**: every dataset is a `BaseDataset`: parameters in the constructor, `generate(**overrides)` returns `(DataFrame, Series)`, an unknown parameter raises `ConfigurationError`. UI schemas and UI defaults of datasets belong to `dashboard/config/dataset_schemas.py`, never to the dataset classes.
 
 ### 2.2 Drift Detection (`stride.drift`)
 - Statistical tests and sequential error-rate monitors that track classification error over rolling windows and trigger warning/drift flags:

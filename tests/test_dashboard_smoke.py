@@ -36,11 +36,11 @@ class _SmokeDataset(BaseDataset):
     def display_name(self) -> str:
         return "Smoke test stream"
 
-    def get_params(self) -> dict:
-        return {"random_seed": 0}
+    def __init__(self, random_seed: int = 0) -> None:
+        self.random_seed = random_seed
 
-    def generate(self, random_seed: int = 0, **kwargs) -> tuple[pd.DataFrame, pd.Series]:
-        rng = np.random.default_rng(random_seed)
+    def _generate(self) -> tuple[pd.DataFrame, pd.Series]:
+        rng = np.random.default_rng(self.random_seed)
         X = pd.DataFrame(rng.normal(size=(2 * DRIFT_AT, 4)), columns=["f1", "f2", "f3", "f4"])
         X.iloc[DRIFT_AT:, 0] += 2.0
         before = np.arange(2 * DRIFT_AT) < DRIFT_AT

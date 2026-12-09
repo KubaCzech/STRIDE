@@ -32,6 +32,7 @@ from dashboard.components.tabs import (  # noqa: E402
     render_decision_boundary_tab,
 )
 from dashboard.components.modals.info import show_info_modal  # noqa: E402
+from dashboard.utils import generation_params  # noqa: E402
 
 
 # --- App Configuration ---
@@ -77,20 +78,8 @@ def generate_data(dataset_name, window_length_val, **kwargs):
         st.error(f"Unknown dataset: {dataset_name}")
         return None, None
 
-    gen_params = dataset.get_params()
-    gen_params.update(kwargs)
-
-    # Always add window_length
-    gen_params["window_length"] = window_length_val
-
-    # Convert window-based parameters to samples if present
-    if "n_windows_before" in gen_params:
-        gen_params["n_samples_before"] = gen_params.pop("n_windows_before") * window_length_val
-    if "n_windows_after" in gen_params:
-        gen_params["n_samples_after"] = gen_params.pop("n_windows_after") * window_length_val
-
     try:
-        return dataset.generate(**gen_params)
+        return dataset.generate(**generation_params(dataset, kwargs, window_length_val))
     except Exception as e:
         st.error(f"Error generating data: {e}")
         return None, None

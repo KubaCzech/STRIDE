@@ -1,7 +1,7 @@
 import streamlit as st
 from stride.datasets import DatasetRegistry
 from dashboard.components.settings import render_settings_from_schema
-from dashboard.utils import get_dataset_settings_schema
+from dashboard.utils import accepted_params, generation_params, get_dataset_settings_schema
 from dashboard.config.dataset_schemas import get_dataset_available_settings
 
 
@@ -16,23 +16,13 @@ def _get_preview_features(registry, selected_dataset, temp_dataset_params, windo
             return registry_info.get("selected_features", [])
 
         # Synthetic: generate small sample to get columns
-        if st.session_state.dataset_params:
-            gen_params = st.session_state.dataset_params.copy()
-        else:
-            gen_params = selected_dataset.get_params()
-
+        settings = dict(st.session_state.dataset_params or {})
         if temp_dataset_params:
-            gen_params.update(temp_dataset_params)
+            settings.update(temp_dataset_params)
+        gen_params = generation_params(selected_dataset, settings, window_length)
 
-        # Handle window->sample conversion locally for preview
-        if "n_windows_before" in gen_params:
-            gen_params["n_samples_before"] = gen_params.pop("n_windows_before") * window_length
-        if "n_windows_after" in gen_params:
-            gen_params["n_samples_after"] = gen_params.pop("n_windows_after") * window_length
-
-        # Override for minimal generation
-        gen_params["n_samples_before"] = 5
-        gen_params["n_samples_after"] = 5
+        # The preview needs only the column names, so the stream is kept as short as possible.
+        gen_params.update(accepted_params(selected_dataset, {"n_samples_before": 5, "n_samples_after": 5, "num_windows": 1}))
 
         X_preview, _ = selected_dataset.generate(**gen_params)
         if X_preview is not None:
