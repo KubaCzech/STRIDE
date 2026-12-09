@@ -21,7 +21,7 @@ from .drift import BinaryErrorDriftDescriptor
 from .models import MODELS, BaseModel, MLPModel, RandomForestModel
 from .results import DetectionResult, DriftDescription, Explanation
 from .xai import (
-    ClusterBasedDriftDetector,
+    ClusterDriftDetector,
     DecisionBoundaryDriftAnalyzer,
     DescriptiveStatisticsDetector,
     FeatureImportanceDriftAnalyzer,
@@ -48,7 +48,7 @@ __all__ = [
     "SemiSyntheticDriftDataset",
     # Core Analyzers
     "BinaryErrorDriftDescriptor",
-    "ClusterBasedDriftDetector",
+    "ClusterDriftDetector",
     "DecisionBoundaryDriftAnalyzer",
     "DescriptiveStatisticsDetector",
     "StatisticalTestsDetector",

@@ -11,7 +11,7 @@ Baseline: version 0.4.0, commit `77400da` (2026-12-08).
 | 0 | Decisions and API inventory | done |
 | 1 | Repository cleanup | done |
 | 2 | Test and CI safety net | done |
-| 3 | Unified public API | in progress: core contracts and the data-layer detectors done |
+| 3 | Unified public API | in progress: core contracts, the data-layer detectors and the cluster detector done |
 | 4 | Dashboard as a thin client | not started |
 | 5 | Quality tooling | not started |
 | 6 | Documentation, README and images | not started |
@@ -239,23 +239,23 @@ Branches: `refactor/stage-2-ci-matrix`, `refactor/stage-2-tests`
 
 **Goal.** A user learns one contract and can use every method. Classes where there is state, functions where there is none.
 
-Branches: `refactor/stage-3-<topic>`, one per bullet group. Done so far: `refactor/stage-3-core`, `refactor/stage-3-data-layer`.
+Branches: `refactor/stage-3-<topic>`, one per bullet group. Done so far: `refactor/stage-3-core`, `refactor/stage-3-data-layer`, `refactor/stage-3-clustering`.
 
 - [ ] Implement the class hierarchy described under "Class hierarchy" below. Today the entry methods are `detect(stat_type, thr)`, `detect(test_type)`, `detect()`, `analyze(...)` and two `compute_*` methods, returning `tuple[bool, dict]`, `bool` or `dict[str, Any]`.
     - [x] The contracts: `stride.base` (`DriftAnalyzer`, the three input shapes, the three layer mixins), `stride.results` (`DetectionResult`, `DriftDescription`, `Explanation`) and `stride.validation`.
     - [x] `DualADWIN` (model layer, stream). It was moved first because nothing in its behaviour had to change.
     - [x] `DescriptiveStatisticsDetector` and `StatisticalTestsDetector` (data layer, window pair; formerly `DescriptiveStatisticsDriftDetector` and `StatisticalTestsDriftDetector`), together with the detector issues listed below. Their plots, the two dashboard tabs, the documentation and the four notebooks use the new API.
-    - [ ] `ClusterBasedDriftDetector` (data and explanation layers).
+    - [x] `ClusterDriftDetector` (data and explanation layers; formerly `ClusterBasedDriftDetector`). `detect` returns a `DetectionResult`, `explain` an `Explanation` without the permutation test. The method did not change: 85 recorded comparisons give the same decisions, strengths, p-values, cluster IDs and flags. The dashboard tab, the documentation and three notebooks use the new API.
     - [ ] `DecisionBoundaryDriftAnalyzer` and `FeatureImportanceDriftAnalyzer` (explanation layer).
     - [ ] `BinaryErrorDriftDescriptor` (model layer) and the recurring concept analysis (explanation layer, window sequence).
 - [ ] Decide whether the package layout follows the layers (for example `stride.data`, `stride.model`, `stride.explain` instead of `xai.stats`, `drift`, `xai.boundary`, ...). Version 1.0.0 is the one moment to rename.
 - [x] Try the published `protree` as a dependency in place of the copy (decision 3). Result: the copy stays. `protree` 0.1.2 (the newest release, November 2025) installs next to NumPy 2.4 and 2.5 because it declares no version limits, but its prototype selection calls `np.in1d`, which NumPy 2.4 removed, and it has the defect in `_l2_distance_matrix` that stage 2 fixed in the copy. `THIRD_PARTY_NOTICES.md` lists the seven changes of the copy; if the author releases a fixed version, the copy can be replaced by the dependency without touching the public API.
-- [ ] Result objects (dataclasses) instead of nested dictionaries under different names (`stat_shifts`, `drift_details`, `drift_flag`, `drift_flags`), with a conversion to a data frame. `ClusterBasedDriftDetector` alone exposes 44 public attributes.
+- [ ] Result objects (dataclasses) instead of nested dictionaries under different names (`stat_shifts`, `drift_details`, `drift_flag`, `drift_flags`), with a conversion to a data frame. `ClusterBasedDriftDetector` alone exposed 44 public attributes. Done for the two statistics detectors and the cluster detector; open for the decision boundary, feature importance, error rate and recurrence analyzers.
 - [ ] Stateless code as functions: statistics, metrics, matching, plotting.
 - [ ] One signature convention for the plotting functions: the same argument order, an optional `ax`, no unused `show` parameter, always returning a `Figure`.
 - [ ] One `generate` contract for the 16 dataset classes, and the dashboard-only methods (`display_name`, `get_settings_schema`) separated from the generators.
 - [ ] Input validation in one place, raising the exceptions of `stride.exceptions`. The place exists (`stride.validation`, used through `WindowPairAnalyzer._validate_windows` and `WindowSequenceAnalyzer._split_windows`); every analyzer uses it once it is moved to the contracts.
-- [ ] Split the long modules (`clustering/clustering.py` 607 lines, `drift/binary_descriptor.py` 670 lines) along their responsibilities.
+- [ ] Split the long modules (`clustering/clustering.py` 607 lines, `drift/binary_descriptor.py` 670 lines) along their responsibilities. Done for clustering: the class (`clustering.py`, of which two thirds are documentation) holds validation, the permutation test and the result objects; the four criteria and the drift strength are stateless functions in `_comparison.py`.
 - [x] Fix the detector issues found in the INSECTS analysis:
     - `DescriptiveStatisticsDriftDetector` flags only increases of a statistic: the absolute relative change is compared with `thr`;
     - its decision rule fires when a single (class, feature) pair exceeds the threshold: a statistic signals drift when more than `drift_thr` of the pairs are flagged, the rule the statistical tests already used;
