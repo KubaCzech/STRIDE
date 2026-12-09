@@ -90,3 +90,33 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
 9. **The dashboard is not installable.** The wheel contains only `stride`; `dashboard/` sits in the repository root and starts with `streamlit run dashboard/app.py` from a clone. `DatasetRegistry` stores uploads in `data/imported_datasets` relative to the working directory.
 10. **Third-party code.** `xai/boundary/ssnp.py` is adapted from `mespadoto/ssnp` (MIT). `xai/recurrence/protree/` and `datasets/protree_data/` are a copy of the package `protree` 0.1.2 (`jkarolczak/protree`): 17 of 22 files are identical after normalising the import paths, and the copy carries no attribution. The copy holds 85 of the 204 public names, 33 of the 36 unreferenced names of finding 4 and 72 of the 102 names without a docstring. See decision 3 of the roadmap. Stage 1 added `THIRD_PARTY_NOTICES.md`.
 11. **Documentation gaps.** 48 of 61 public names in `datasets` and 49 of 70 in `xai.recurrence` have no docstring; the other subpackages are nearly complete.
+12. **Behaviour recorded by the characterisation tests (stage 2).** The tests pin what the code does today, so these points are visible when stage 3 changes them. None of them is fixed yet.
+    - *Model layer, `stride.drift`.*
+        - `visualization_and_correction` calls `fig.show()` instead of returning the figure, returns a list of dictionaries although its input is a list of `DriftDescription`, and changes the descriptions it was given.
+        - `run_drift_detection` raises a plain `Exception` for an unknown detector, lookback or lookforward method.
+        - Lookback and lookforward methods answer differently for the same detection: on a step from no errors to only errors at sample 300 (detection at 400) the onset is 301 with `cusum`, 280 with `gradient` and 250 with `threshold`; without a change they return the start of the lookback window, not "no onset".
+        - On a degrading stream (error rate 5 % to 50 %) `FHDDM` with confidence 1e-6 reports nothing, and `EDDM` reports several drifts and raises a false alarm on a stable stream.
+    - *Explanation layer, `stride.xai.recurrence`.*
+        - `compute_distance_matrix` writes 0 on the diagonal and mirrors the upper triangle also for `mutual_information`, `rand_index`, `completeness` and `fowlkes_mallows`, which are similarities (the highest value means identical windows) and are not all symmetric.
+        - `threshold_test` loops over `range(i - 1)` and never compares neighbouring windows.
+        - An unknown measure gives 0.0 instead of an error.
+        - `plot_window_detail` prints and returns nothing; the other plots return a figure.
+        - `create_prototypes_for_stream` stores `explainer=None` and `drift=False` for every window.
+    - *Explanation layer, `stride.xai.importance`.*
+        - SHAP draws its sample with the global NumPy generator and ignores `random_state`; LIME reseeds the global generator.
+        - The plot of the predictive importance shift says "NN" in its titles and legend for every model.
+        - The result dictionaries of the two analyses share no key names (`importance_mean` against `fi_before["importances_mean"]`).
+    - *Explanation layer, `stride.xai.boundary`.*
+        - Each window gets its own grid around its samples, so the two panels of the boundary plot cover different areas of the projection.
+        - `SSNP.fit` returns the Keras training history, not the estimator; `SSNP.save_model` needs a path ending in `.keras` although its argument is called `saved_model_folder`; an unfitted model raises a plain `Exception`.
+    - *Models and shared code.*
+        - `MLPModel` falls back to `(10, 10)` without a warning when `hidden_layer_sizes` is text that cannot be read.
+        - `MLPModel` with the default `scale_features=True` returns a pipeline without `partial_fit`, so it cannot be used for test-then-train as it is (the dashboard builds it without the scaling step).
+        - `DriftDetectionError`, `DimensionalityError` and `ConfigurationError` are defined and exported but never raised: outside the `protree` copies the package raises `ValueError` 53 times, plain `Exception` 5 times and `RuntimeError` 3 times.
+    - *Datasets.*
+        - `stride/datasets/river_dataset.py` creates two `RiverDataset` objects at import and discards them; only the electricity dataset is registered, while the dashboard schemas also name `airlines_drift` and `forest_drift`.
+        - `RiverDataset.generate` downloads Elec2 on the first call, so it is the only registered dataset without a test of `generate`.
+        - `DATASETS = load_datasets()` runs at import and reads `data/imported_datasets` in the working directory.
+    - *Dashboard.*
+        - The widget key `prototype_fix_outliers` is used by two different checkboxes ("Get max value sample as peak" in Drift Detection and "Fix Outlier Labels" in Prototype Analysis), so the two settings share one value.
+        - The settings, stitching and import dialogs are not reached by the smoke test (5 to 10 % covered).

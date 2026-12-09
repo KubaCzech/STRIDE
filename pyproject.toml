@@ -130,7 +130,7 @@ source = ["stride"]
 
 [tool.coverage.report]
 # Measured 61.2 % when the threshold was introduced; raise it as tests are added, never lower it.
-fail_under = 60
+fail_under = 78
 
 [tool.ruff]
 target-version = "py311"

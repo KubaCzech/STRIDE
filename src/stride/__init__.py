@@ -7,6 +7,7 @@ concept drift in machine learning pipelines.
 
 from . import common, datasets, drift, models, plotting, xai
 from .exceptions import (
+    ConfigurationError,
     DimensionalityError,
     DriftDetectionError,
     OptionalDependencyError,
@@ -54,5 +55,6 @@ __all__ = [
     "StrideError",
     "DriftDetectionError",
     "DimensionalityError",
+    "ConfigurationError",
     "OptionalDependencyError",
 ]

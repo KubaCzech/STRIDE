@@ -6,6 +6,32 @@ from sklearn.neural_network import MLPClassifier
 from stride.drift import BinaryErrorDriftDescriptor, run_drift_detection
 
 
+def build_online_estimator(model_class, model_params=None):
+    """Build the estimator that learns one sample at a time.
+
+    A scikit-learn pipeline has no `partial_fit`, so a model that standardizes its features
+    (the default of `MLPModel`) is built without the scaling step.
+
+    Args:
+        model_class: Model wrapper class chosen in the sidebar.
+        model_params: Parameters of the wrapper.
+
+    Returns:
+        Tuple of the estimator, or None when the model cannot learn incrementally, and a flag
+        saying whether the scaling step was left out.
+    """
+    params = dict(model_params or {})
+    wrapper = model_class(**params)
+    estimator = wrapper.get_model()
+    if hasattr(estimator, "partial_fit"):
+        return estimator, False
+    if getattr(wrapper, "scale_features", False):
+        estimator = model_class(**{**params, "scale_features": False}).get_model()
+        if hasattr(estimator, "partial_fit"):
+            return estimator, True
+    return None, False
+
+
 def generate_error_stream(X_np, y_np, model):
     """
     Runs test-then-train once and returns the error stream and predictions.
@@ -67,14 +93,19 @@ def render_drift_detection_tab(X, y, window_length, model_class=None, model_para
         model_name = model_wrapper.display_name
 
         # Check if model supports partial_fit
-        test_model = model_wrapper.get_model()
-        if not hasattr(test_model, "partial_fit"):
+        test_model, scaling_left_out = build_online_estimator(model_class, model_params)
+        if test_model is None:
             st.warning(
                 f"⚠️ **{model_name}** does not support online learning (partial_fit). "
                 "This tab requires models that can learn incrementally. "
                 "Please select MLP Classifier for drift detection analysis."
             )
             st.stop()
+        elif scaling_left_out:
+            st.info(
+                f"Using **{model_name}** for drift detection analysis. "
+                "Features are not standardized here, because the model learns one sample at a time."
+            )
         else:
             st.info(f"Using **{model_name}** for drift detection analysis.")
     else:
@@ -212,17 +243,14 @@ def render_drift_detection_tab(X, y, window_length, model_class=None, model_para
 
                 # Initialize model - use selected model or default to MLP
                 if model_class is not None:
-                    # Create a fresh instance of the model with the provided parameters
-                    model_params = model_params or {}
-                    # Get the underlying sklearn model for online learning
-                    model_wrapper = model_class(**model_params)
-                    model = model_wrapper.get_model()
+                    # A fresh estimator with the provided parameters, able to learn online
+                    model, _ = build_online_estimator(model_class, model_params)
                 else:
                     # Fallback to default MLP
                     model = MLPClassifier(hidden_layer_sizes=(10,), max_iter=1, random_state=42)
 
                 # Verify model supports partial_fit
-                if not hasattr(model, "partial_fit"):
+                if model is None:
                     st.error(
                         "Selected model does not support online learning (partial_fit). "
                         "Please select a different model or use the default MLP."

@@ -50,4 +50,5 @@ SOFTWARE.
     - a leftover `icecream` debugging call was removed from `metrics/compare.py`;
     - two bare `except` clauses in `utils.py` catch `ValueError`;
     - `click` is optional in `protree_data/__init__.py`;
-    - a missing import of `TPrototypes` was added in `explainers/naive.py`.
+    - a missing import of `TPrototypes` was added in `explainers/naive.py`;
+    - `_l2_distance_matrix` in `metrics/compare.py` no longer replaces the prototypes of the caller with data frames.

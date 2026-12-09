@@ -40,7 +40,7 @@ class BinaryErrorDriftDescriptor:
         self,
         warning_grace_period: int = 3,
         rate_calculation_sample_size: int = 100,
-        ddm: Any = river_drift.binary.DDM(),
+        ddm: Any = None,
         lookback_method: str = "cusum",
         lookforward_method: str = "peak",
         degradation_only: bool = True,
@@ -51,13 +51,15 @@ class BinaryErrorDriftDescriptor:
             warning_grace_period: Allowed non-warning steps within a warning chain.
             rate_calculation_sample_size: Window size for moving error rate averages.
             ddm: River drift detector instance with `warning_detected` and `drift_detected`.
+                A new `river.drift.binary.DDM` is created when omitted.
             lookback_method: Method for onset estimation ("cusum", "threshold", "gradient", "none").
             lookforward_method: Method for end/peak estimation ("peak", "recovery", "none").
             degradation_only: Whether to restrict detections to error degradation rather than improvement.
         """
         self.warning_grace_period = warning_grace_period
         self.rate_calculation_sample_size = rate_calculation_sample_size
-        self.ddm = ddm
+        # A detector in the signature would be created once and shared by every descriptor.
+        self.ddm = ddm if ddm is not None else river_drift.binary.DDM()
         self.lookback_method = lookback_method
         self.lookforward_method = lookforward_method
         self.degradation_only = degradation_only
@@ -399,6 +401,18 @@ class BinaryErrorDriftDescriptor:
         return drift_descriptions
 
 
+def _river_binary_detector(*names: str) -> type:
+    """Return the first of the given classes that `river.drift.binary` has.
+
+    river renamed `HDDM_A` and `HDDM_W` to `HDDMA` and `HDDMW`; both spellings are accepted.
+    """
+    for name in names:
+        detector_class = getattr(river_drift.binary, name, None)
+        if detector_class is not None:
+            return detector_class
+    raise AttributeError(f"river.drift.binary has none of {names}")
+
+
 def run_drift_detection(
     error_stream,
     detector_type,
@@ -428,9 +442,9 @@ def run_drift_detection(
     elif detector_type == "FHDDM":
         detector = river_drift.binary.FHDDM(confidence_level=confidence_level)
     elif detector_type == "HDDM_A":
-        detector = river_drift.binary.HDDM_A()
+        detector = _river_binary_detector("HDDM_A", "HDDMA")()
     elif detector_type == "HDDM_W":
-        detector = river_drift.binary.HDDM_W()
+        detector = _river_binary_detector("HDDM_W", "HDDMW")()
     elif detector_type == "ADWIN":
         if adwin_params is None:
             adwin_params = {}
