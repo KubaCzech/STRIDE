@@ -5,8 +5,7 @@ from river.drift import ADWIN as RiverADWIN
 from sklearn.base import clone
 
 from stride.base import Layer, ModelLayerMixin, StreamAnalyzer
-from stride.drift import ADWIN, DualADWIN, ErrorRateDriftDescriptor
-from stride.drift import DriftDescription
+from stride.drift import ADWIN, DriftDescription, DualADWIN, ErrorRateDriftDescriptor
 
 
 class TestADWINUnit(unittest.TestCase):

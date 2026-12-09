@@ -1,6 +1,8 @@
 """The dataset `hyperplane_drift`."""
 
 import itertools
+from collections.abc import Iterable
+from typing import Any
 
 import pandas as pd
 from river.datasets import synth
@@ -65,10 +67,12 @@ class HyperplaneDriftDataset(BaseDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "hyperplane_drift"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "Hyperplane Drift"
 
     def _generate(self) -> tuple[pd.DataFrame, pd.Series]:
@@ -96,7 +100,7 @@ class HyperplaneDriftDataset(BaseDataset):
         if self.drift_width < _ABRUPT_BELOW:
             # River's ConceptDriftStream overflows for small widths (its sigmoid is
             # 1 / (1 + exp(-4 * (i - position) / width))), so the two concepts are chained.
-            stream = itertools.chain(
+            stream: Iterable[Any] = itertools.chain(
                 itertools.islice(before, self.n_samples_before), itertools.islice(after, self.n_samples_after)
             )
         else:

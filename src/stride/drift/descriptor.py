@@ -143,9 +143,14 @@ class ErrorRateDriftDescriptor(ModelLayerMixin, StreamAnalyzer):
         self._drift_detected = False
 
         warning = bool(getattr(detector, "warning_detected", False))
-        if self.degradation_only and warning and previous_warning_estimate is not None:
-            if warning_part.estimation < previous_warning_estimate:
-                warning = False
+        if (
+            self.degradation_only
+            and warning
+            and warning_part is not None
+            and previous_warning_estimate is not None
+            and warning_part.estimation < previous_warning_estimate
+        ):
+            warning = False
 
         if warning:
             self._grace_left = self.warning_grace_period

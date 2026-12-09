@@ -17,11 +17,11 @@ DATA_DIR_VARIABLE = "STRIDE_DATA_DIR"
 
 
 def default_data_dir() -> Path:
-    """Return the directory in which saved datasets are kept by default.
+    r"""Return the directory in which saved datasets are kept by default.
 
     The environment variable `STRIDE_DATA_DIR` names it. Without the variable it is the data
     directory of the user: `~/Library/Application Support/stride/datasets` on macOS,
-    `%LOCALAPPDATA%\\stride\\datasets` on Windows, and `$XDG_DATA_HOME/stride/datasets`
+    `%LOCALAPPDATA%\stride\datasets` on Windows, and `$XDG_DATA_HOME/stride/datasets`
     (`~/.local/share/stride/datasets`) elsewhere.
 
     Returns:
@@ -60,7 +60,7 @@ class DatasetRegistry:
 
     def _load_registry(self) -> None:
         if os.path.exists(self.registry_path):
-            with open(self.registry_path, "r") as f:
+            with open(self.registry_path) as f:
                 self.registry = json.load(f)
         else:
             self.registry = {}
@@ -77,9 +77,13 @@ class DatasetRegistry:
         target_column: str,
         selected_features: list[str] | None = None,
     ) -> None:
-        """
-        Save a new imported CSV dataset.
-        file_obj: file-like object (e.g. from st.file_uploader) or bytes
+        """Save an uploaded CSV file as a dataset.
+
+        Args:
+            name: Name under which the dataset is registered.
+            file_obj: Content of the file: a file-like object or bytes.
+            target_column: Name of the column that holds the labels.
+            selected_features: Names of the feature columns to use; by default all but the target.
         """
         safe_filename = f"{name.replace(' ', '_')}.csv"
         file_path = os.path.join(self.data_dir, safe_filename)
@@ -112,9 +116,7 @@ class DatasetRegistry:
         recipe: dict,
         selected_features: list[str] | None = None,
     ) -> None:
-        """
-        Save a semi-synthetic dataset synthesized from two empirical concepts.
-        """
+        """Save a semi-synthetic dataset synthesized from two empirical concepts."""
         safe_filename = f"{name.replace(' ', '_')}.csv"
         file_path = os.path.join(self.data_dir, safe_filename)
         self._ensure_data_dir()
@@ -142,9 +144,15 @@ class DatasetRegistry:
         self._save_registry()
 
     def list_datasets(self) -> dict[str, dict]:
+        """Return the description of every saved dataset, by its name."""
         return self.registry
 
     def delete_dataset(self, name: str) -> None:
+        """Remove a saved dataset and its file; an unknown name is ignored.
+
+        Args:
+            name: Name of the dataset.
+        """
         if name in self.registry:
             dataset_info = self.registry[name]
             file_path = os.path.join(self.data_dir, dataset_info["filename"])
@@ -156,9 +164,19 @@ class DatasetRegistry:
             self._save_registry()
 
     def get_dataset_info(self, name: str) -> dict | None:
+        """Return the description of a saved dataset, or None for an unknown name.
+
+        Args:
+            name: Name of the dataset.
+        """
         return self.registry.get(name)
 
     def get_dataset_path(self, name: str) -> str | None:
+        """Return the path of the file of a saved dataset, or None for an unknown name.
+
+        Args:
+            name: Name of the dataset.
+        """
         info = self.get_dataset_info(name)
         if info:
             return os.path.join(self.data_dir, info["filename"])

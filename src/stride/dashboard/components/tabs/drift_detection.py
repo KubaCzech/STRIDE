@@ -1,10 +1,13 @@
 """Drift Detection tab: detectors on the errors of an online model."""
 
 import traceback
+from typing import Any
 
 import numpy as np
+import pandas as pd
 import streamlit as st
 
+from stride.datasets import BaseDataset
 from stride.drift import (
     compare_with_ground_truth,
     generate_error_stream,
@@ -13,7 +16,7 @@ from stride.drift import (
     run_drift_detection,
     summarize_drifts,
 )
-from stride.models import MODELS, build_online_estimator
+from stride.models import MODELS, BaseModel, build_online_estimator
 
 _STATE_KEYS = (
     "ddm_error_stream",
@@ -25,7 +28,7 @@ _STATE_KEYS = (
 )
 
 
-def _render_model_note(model_class, model_params) -> None:
+def _render_model_note(model_class: type[BaseModel], model_params: dict[str, Any] | None) -> None:
     """Say which model learns the stream, and stop when it cannot learn one sample at a time."""
     model_name = model_class(**(model_params or {})).display_name
     estimator, scaling_left_out = build_online_estimator(model_class, model_params)
@@ -154,7 +157,10 @@ def _render_settings() -> dict:
             max_value=500,
             value=0,
             step=50,
-            help="Number of initial samples to skip before evaluating drift. Helps avoid false alarms during online model initialization.",
+            help=(
+                "Number of initial samples to skip before evaluating drift. "
+                "Helps avoid false alarms during online model initialization."
+            ),
             key="ddm_burn_in",
         )
 
@@ -175,7 +181,9 @@ def _clear_results() -> None:
         st.session_state.pop(key, None)
 
 
-def _render_error_stream_controls(X, y, model_class, model_params, sample_size: int) -> None:
+def _render_error_stream_controls(
+    X: pd.DataFrame, y: pd.Series, model_class: type[BaseModel], model_params: dict[str, Any] | None, sample_size: int
+) -> None:
     """Render the button that runs the model over the stream once, or the one that discards its errors."""
     if "ddm_error_stream" in st.session_state:
         st.info("✓ Error stream already generated. You can now run drift detection with different parameters.")
@@ -237,7 +245,7 @@ def _render_detection_button(settings: dict) -> None:
         st.code(traceback.format_exc())
 
 
-def _render_statistics(error_stream, drift_summary) -> None:
+def _render_statistics(error_stream: np.ndarray, drift_summary: pd.DataFrame) -> None:
     st.markdown("---")
     st.subheader("Detection Statistics")
     col1, col2, col3 = st.columns(3)
@@ -259,7 +267,7 @@ def _render_statistics(error_stream, drift_summary) -> None:
             st.metric("Min/Max Duration", "N/A")
 
 
-def _render_drift_details(drift_summary, ground_truth) -> None:
+def _render_drift_details(drift_summary: pd.DataFrame, ground_truth: pd.DataFrame) -> None:
     """Render one expander per drift, with its distance from the known change points when there are any."""
     if drift_summary.empty:
         st.info("No drifts detected with current configuration. Try adjusting the parameters.")
@@ -296,7 +304,7 @@ def _render_drift_details(drift_summary, ground_truth) -> None:
                 )
 
 
-def _render_results(settings: dict, dataset) -> None:
+def _render_results(settings: dict, dataset: BaseDataset | None) -> None:
     st.markdown("---")
     error_rate = st.session_state.ddm_error_rate
     drift_descriptions = st.session_state.ddm_drift_descriptions
@@ -327,7 +335,14 @@ def _render_results(settings: dict, dataset) -> None:
     _render_drift_details(drift_summary, compare_with_ground_truth(drift_summary, gt_points, gt_intervals))
 
 
-def render_drift_detection_tab(X, y, window_length, model_class=None, model_params=None, dataset=None):
+def render_drift_detection_tab(
+    X: pd.DataFrame,
+    y: pd.Series,
+    window_length: int,
+    model_class: type[BaseModel] | None = None,
+    model_params: dict[str, Any] | None = None,
+    dataset: BaseDataset | None = None,
+) -> None:
     """Main entry point for DDM (Drift Detection Method) Analysis tab.
 
     Uses online learning with the selected model to track prediction errors

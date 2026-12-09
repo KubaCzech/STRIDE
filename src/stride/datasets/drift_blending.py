@@ -2,12 +2,12 @@
 
 from dataclasses import dataclass
 from enum import Enum
+
 import numpy as np
 import pandas as pd
 from sklearn.neighbors import NearestNeighbors
 
 from stride.exceptions import ConfigurationError, DataValidationError
-
 
 __all__ = [
     "DriftBlendResult",
@@ -38,8 +38,7 @@ class DriftBlendResult:
 
 
 class DriftBlender:
-    """
-    Blends two concept datasets into a continuous non-stationary stream.
+    """Blends two concept datasets into a continuous non-stationary stream.
 
     Supports abrupt, gradual (Shaker sigmoidal Bernoulli schedule),
     incremental (nearest-neighbor linear interpolation), and recurring

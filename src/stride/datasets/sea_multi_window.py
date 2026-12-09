@@ -1,7 +1,5 @@
 """The dataset `sea_multi_window`."""
 
-from collections.abc import Sequence
-
 from ._multi_window import MultiWindowDataset
 from .protree_data.river_generators import Sea
 
@@ -25,11 +23,13 @@ class SeaMultiWindowDataset(MultiWindowDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "sea_multi_window"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "SEA Multi-Window"
 
-    def _make_generator(self, drift_position: Sequence[int] | int) -> Sea:
+    def _make_generator(self, drift_position: list[int] | int) -> Sea:
         return Sea(drift_position=drift_position, drift_duration=self.drift_duration, seed=self.random_seed)

@@ -102,8 +102,16 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 | `dashboard.components.tabs.drift_detection.build_online_estimator` | `stride.models.build_online_estimator` |
 | `dashboard.components.tabs.drift_detection.generate_error_stream` (with a Streamlit progress bar) | `stride.drift.generate_error_stream(X, y, model, progress=callback)` |
 | Session keys `prototype_storage`, `prototype_matrix`, `prototype_labels`, `prototype_drift_locations` of the dashboard | `prototype_explanation`, the `Explanation` of `RecurringConceptAnalyzer` |
+| Progress of `create_prototypes_for_stream(..., verbose=True)` and `FullWindowStorage.compute_distance_matrix(verbose=True)` printed to the standard output | The same messages through `logging` at level `INFO` (loggers `stride.recurrence.methods`, `stride.recurrence.full_window_storage`); call `logging.basicConfig(level=logging.INFO)` to see them |
 
 ### Changed
+- **The library reports through `logging` and does not print** (see the migration table). `import stride` adds a `NullHandler` to the logger `stride`, so nothing is shown until the application configures logging.
+- **Every function of `stride` carries complete type annotations**, checked by `mypy` in CI. Annotations that were wrong or too narrow were corrected; no behaviour depends on them:
+    - the plots of `stride.clustering` and `summarize_drifts`/`plot_drift_detection` annotate labels and error rates as `ArrayLike` (they were `Sequence[...]`, which excludes the arrays they are called with); `plot_drift_clustered` and `plot_centers_shift` now also accept plain lists of cluster labels;
+    - `FullWindowStorage` annotates `measure`, `strategy` and `distance` as `str` (the values are checked when a comparison runs), its prototypes as `stride.recurrence.full_window_storage.Prototypes` and the explainer of a window as optional, which is how `create_prototypes_for_stream` stores it;
+    - `MODELS` is annotated `dict[str, type[BaseModel]]`; `resolve_measures` returns members of the enum it was given.
+- `plot_permutation_strengths` and `plot_permutation_histogram` raise `DataValidationError` for a result without a drift strength instead of failing inside Matplotlib.
+- `SSNP.transform`, `inverse_transform` and `predict` are annotated and documented; `SSNP` has a class docstring with all its parameters.
 - **Data-layer detectors follow the core contracts** (breaking; see the migration table). `DescriptiveStatisticsDriftDetector` is now `DescriptiveStatisticsDetector` and `StatisticalTestsDriftDetector` is `StatisticalTestsDetector`:
     - The statistics or tests to evaluate and all thresholds are constructor parameters (`get_params`, `set_params`, `clone`, `default_params`); `detect(X_before, y_before, X_after, y_after)` takes the windows as data frames, arrays or lists and returns a `DetectionResult`, also kept as `result_`.
     - Statistics and tests are given as enum members or as their text values (`"mean"`, `"kolmogorov_smirnov"`), one or several.
@@ -199,6 +207,11 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `DriftBlender.blend` takes its probabilities and change points from the new `schedule_probabilities` and `ground_truth`; the 92 recorded streams are unchanged.
 
 ### Added
+- **Quality tooling** (stage 5 of the roadmap):
+    - `ruff` checks imports (`I`), likely bugs (`B`), outdated syntax (`UP`), simplifications (`SIM`), the complete Google docstring convention (`D`) and `print` calls (`T20`), in addition to `E`, `W` and `F`. The global exceptions for long lines, unused imports and unused variables are gone; what is switched off is listed with its reason in `pyproject.toml`.
+    - `mypy` checks `src/stride` in a new CI job, against the versions of `uv.lock`, with `disallow_untyped_defs`: a function without complete annotations fails the build.
+    - `.pre-commit-config.yaml` runs the same three checks (`ruff check`, `ruff format --check`, `mypy`) before a commit; `pre-commit install` enables it.
+    - Docstrings for every public module, class, function and method that had none (`SSNP`, the model wrappers, `DatasetRegistry`, the `name` and `display_name` of the datasets, the modules of the dashboard).
 - **Core contracts for the analyzers** (first step of the unified API for 1.0.0):
     - `stride.base`: `DriftAnalyzer` (name, layers, and parameters as in scikit-learn: `get_params`, `set_params`, `clone`, `default_params`), one base class per shape of input (`WindowPairAnalyzer`, `StreamAnalyzer`, `WindowSequenceAnalyzer`) and one mixin per layer (`DataLayerMixin` with `detect`, `ModelLayerMixin` with `drift_detected`, `warning_detected` and `describe`, `ExplanationLayerMixin` with `explain`).
     - `stride.results`: `DetectionResult` (decision, strength, p-value and one evidence table with the columns class, feature, measure, value, flagged) and `Explanation` (named tables, figures drawn on request with `plot`); both convert to a data frame with `to_frame()`.
@@ -245,6 +258,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - Tests: `tests/test_cluster_summary.py`, `tests/test_recurrence_summary.py`, `tests/test_dashboard_dialogs.py` (the dataset stitcher dialog opens, previews every schedule and registers a stream), and three rules of the thin client in `tests/test_dashboard_package.py`.
 
 ### Removed
+- The check for a missing Matplotlib in `stride.plotting.stream` (`OptionalDependencyError` naming the extra `vis`): Matplotlib is a core dependency, so the branch could not be reached.
 - **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.
 - The `features` argument of the descriptive statistics detector; pass the columns to compare instead.
 - `stride.clustering`: `compute_desc_stats_for_clusters` and `compare_desc_stats_for_clusters` (replaced by `cluster_statistics`), the unused `show` argument of `plot_clustering_heatmap`, and the helpers of `stride.clustering.statistics` that only the detector used (`assess_statistics_shifts`, `calculate_centroid_shifts`, `calculate_avg_distances`, `calculate_avg_distance_from_centroid`).

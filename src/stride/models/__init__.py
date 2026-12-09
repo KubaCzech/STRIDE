@@ -5,6 +5,6 @@ from .mlp import MLPModel
 from .online import build_online_estimator
 from .random_forest import RandomForestModel
 
-MODELS = {"mlp": MLPModel, "random_forest": RandomForestModel}
+MODELS: dict[str, type[BaseModel]] = {"mlp": MLPModel, "random_forest": RandomForestModel}
 
 __all__ = ["BaseModel", "MLPModel", "RandomForestModel", "MODELS", "build_online_estimator"]

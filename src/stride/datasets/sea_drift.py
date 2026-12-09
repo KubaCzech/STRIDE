@@ -1,6 +1,8 @@
 """The dataset `sea_drift`."""
 
 import itertools
+from collections.abc import Iterable
+from typing import Any
 
 import pandas as pd
 from river.datasets import synth
@@ -51,10 +53,12 @@ class SeaDriftDataset(BaseDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "sea_drift"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "SEA Drift"
 
     def _generate(self) -> tuple[pd.DataFrame, pd.Series]:
@@ -63,7 +67,7 @@ class SeaDriftDataset(BaseDataset):
 
         if self.drift_width < _ABRUPT_BELOW:
             # River's ConceptDriftStream overflows for small widths, so the two concepts are chained.
-            stream = itertools.chain(
+            stream: Iterable[Any] = itertools.chain(
                 itertools.islice(synth.SEA(seed=self.random_seed, variant=0), self.n_samples_before),
                 itertools.islice(synth.SEA(seed=self.random_seed, variant=3), self.n_samples_after),
             )

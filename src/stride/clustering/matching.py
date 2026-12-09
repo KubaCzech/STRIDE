@@ -5,7 +5,8 @@ applied independently to two data blocks: the resulting cluster IDs are
 arbitrary and must be aligned before any shift comparison can be made.
 """
 
-from typing import Sequence
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -15,12 +16,14 @@ from stride.exceptions import DataValidationError
 
 from .xmeans import reshape_clusters
 
-
 __all__ = [
     "assign_to_reference",
     "map_new_clusters_to_old",
     "merge_clusters",
 ]
+
+ClusterMapping = dict[int, Any]
+"""New cluster ID to the ID it takes: an old cluster ID, or the text `"new_<id>"` for an appeared cluster."""
 
 
 def map_new_clusters_to_old(
@@ -76,7 +79,7 @@ def map_new_clusters_to_old(
     return mapping, disappeared, appeared
 
 
-def _transform_labels_with_mapping(labels: np.ndarray, mapp: dict[int, int | str]) -> np.ndarray:
+def _transform_labels_with_mapping(labels: np.ndarray, mapp: ClusterMapping) -> np.ndarray:
     """Apply a cluster-ID mapping to a flat label array.
 
     Args:
@@ -94,8 +97,8 @@ def _transform_labels_with_mapping(labels: np.ndarray, mapp: dict[int, int | str
 
 
 def _get_final_labels(
-    transformed_labels: list[list[int | str]],
-    maps: list[tuple[dict[int, int | str], list[int], list[int]]],
+    transformed_labels: list[np.ndarray],
+    maps: list[tuple[ClusterMapping, list[int], list[int]]],
 ) -> list:
     """Assign globally unique integer labels across all classes.
 
@@ -133,7 +136,7 @@ def merge_clusters(
     clusters: list[list[list[int]]],
     y: np.ndarray,
     classes: Sequence,
-    maps: list[tuple[dict[int, int | str], list[int], list[int]]] | None = None,
+    maps: list[tuple[ClusterMapping, list[int], list[int]]] | None = None,
 ) -> np.ndarray:
     """Flatten per-class X-Means results into a single global label array.
 
@@ -244,9 +247,9 @@ def assign_to_reference(
     novel = dist[np.arange(n_new), nearest] > radius[nearest]
 
     labels_new = nearest.copy()
-    appeared = []
-    for members in clusters_new:
-        members = np.asarray(members)
+    appeared: list[int] = []
+    for cluster in clusters_new:
+        members = np.asarray(cluster)
         if len(members) and novel[members].mean() > 0.5:
             appeared.append(k + len(appeared))
             labels_new[members] = appeared[-1]

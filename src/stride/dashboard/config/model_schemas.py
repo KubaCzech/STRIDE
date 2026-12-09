@@ -1,6 +1,6 @@
 """UI Schemas and default presets for models in the Streamlit dashboard."""
 
-MODEL_SETTINGS_SCHEMAS = {
+MODEL_SETTINGS_SCHEMAS: dict[str, list[dict]] = {
     "mlp": [
         {
             "name": "hidden_layer_sizes",
@@ -67,7 +67,7 @@ MODEL_SETTINGS_SCHEMAS = {
     ],
 }
 
-MODEL_PRESETS = {
+MODEL_PRESETS: dict[str, dict[str, dict]] = {
     "mlp": {
         "Default": {
             "default": True,

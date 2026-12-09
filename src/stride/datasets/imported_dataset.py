@@ -34,10 +34,12 @@ class ImportedCSVDataset(BaseDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return self._name
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return f"{self._name} (Imported)"
 
     @classmethod
@@ -46,6 +48,7 @@ class ImportedCSVDataset(BaseDataset):
 
     @classmethod
     def default_params(cls) -> dict[str, Any]:
+        """Return the parameters of an imported dataset with their defaults."""
         return {"target_column": "target", "features": None}
 
     def _generate(self) -> tuple[pd.DataFrame, pd.Series]:

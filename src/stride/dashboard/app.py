@@ -1,10 +1,12 @@
 """The Streamlit application of the STRIDE dashboard. Start it with the command `stride-dashboard`."""
 
+import logging
 import os
 import warnings
-import logging
+from typing import Any
 
 import streamlit as st
+
 from stride.dashboard.components.sidebar import render_sidebar_datasource_config, render_sidebar_window_selection
 
 # Suppress TensorFlow oneDNN custom operations logs
@@ -15,20 +17,19 @@ logging.getLogger("tensorflow").setLevel(logging.ERROR)
 warnings.filterwarnings("ignore", category=UserWarning, module="tensorflow")
 warnings.filterwarnings("ignore", message=".*reset_default_graph.*")
 
-from stride.datasets import DATASETS
+from stride.dashboard.components.modals.info import show_info_modal  # noqa: E402
 from stride.dashboard.components.tabs import (  # noqa: E402
-    render_dataset_overview_tab,
+    render_clustering_analysis_tab,
     render_data_visualization_tab,
+    render_dataset_overview_tab,
+    render_decision_boundary_tab,
     render_drift_detection_tab,
+    render_feature_importance_analysis_tab,
     render_prototype_analysis_tab,
     render_statistical_tests_tab,
-    render_clustering_analysis_tab,
-    render_feature_importance_analysis_tab,
-    render_decision_boundary_tab,
 )
-from stride.dashboard.components.modals.info import show_info_modal  # noqa: E402
 from stride.dashboard.utils import generation_params  # noqa: E402
-
+from stride.datasets import DATASETS  # noqa: E402
 
 # --- App Configuration ---
 st.set_page_config(
@@ -66,7 +67,7 @@ model_params = datasource_config["model_params"]
 
 # --- Data Generation ---
 @st.cache_data
-def generate_data(dataset_name, window_length_val, **kwargs):
+def generate_data(dataset_name: str, window_length_val: int, **kwargs: Any) -> tuple[Any, Any]:
     """Cached function to generate data."""
     dataset = DATASETS.get(dataset_name)
     if not dataset:
@@ -154,7 +155,8 @@ if "active_tab" not in st.session_state or st.session_state.active_tab not in ta
 
 
 # Custom CSS to style radio buttons as tabs
-def load_css(file_name):
+def load_css(file_name: str) -> None:
+    """Add the style sheet of the dashboard to the page."""
     with open(file_name) as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 

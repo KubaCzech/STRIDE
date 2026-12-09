@@ -1,7 +1,5 @@
 """The dataset `plane_multi_window`."""
 
-from collections.abc import Sequence
-
 from ._multi_window import MultiWindowDataset
 from .protree_data.stream_generators import Plane
 
@@ -27,11 +25,13 @@ class PlaneMultiWindowDataset(MultiWindowDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "plane_multi_window"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "Plane Multi-Window"
 
-    def _make_generator(self, drift_position: Sequence[int] | int) -> Plane:
+    def _make_generator(self, drift_position: list[int] | int) -> Plane:
         return Plane(drift_position=drift_position, drift_duration=self.drift_duration, seed=self.random_seed)

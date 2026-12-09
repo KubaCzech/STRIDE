@@ -13,7 +13,7 @@ Baseline: version 0.4.0, commit `77400da` (2026-12-08).
 | 2 | Test and CI safety net | done |
 | 3 | Unified public API | done on the branches `refactor/stage-3-*`; the points left for the owner are under [Open findings](#open-findings) |
 | 4 | Dashboard as a thin client | done on `refactor/stage-4-dashboard-package` and `refactor/stage-4-thin-tabs` (local branches, to be merged in this order after the stage 3 branches) |
-| 5 | Quality tooling | not started |
+| 5 | Quality tooling | done on `refactor/stage-5-quality-tooling` (local branch, to be merged after the stage 4 branches) |
 | 6 | Documentation, README and images | not started |
 | 7 | Release 1.0.0 | not started |
 | 8 | Paper materials | not started |
@@ -348,6 +348,7 @@ Stage 3 recorded behaviour that looks wrong or undecided and did not change it, 
 
 *Dashboard (stage 4)*
 
+- The plots of `stride.stats.visualization` carried two notes that were never done: legends in the histogram, KDE and ECDF plots, and names of the axes. They were removed from the code in stage 5 and are kept here.
 - The dataset and model settings dialogs and the import of a CSV file are not reached by a test; the stitching dialog is (`tests/test_dashboard_dialogs.py`).
 - `compare_with_ground_truth` compares the start of a drift on the axis of the error-rate curve (moved by the sample size of the rate) with change points that are not moved; this is the first finding of this list seen from the dashboard, and both should be decided together.
 
@@ -379,14 +380,16 @@ Branches: `refactor/stage-4-dashboard-<tab>`
 
 Branch: `refactor/stage-5-quality-tooling`, then one branch per rule family if the fixes are large
 
-- [ ] Wider `ruff` rule set (imports, bugbear, pyupgrade, simplify, full pydocstyle with the Google convention); today only `E`, `F`, `W` and seven `D` rules are active.
-- [ ] Static type checking of `stride` in CI. The package ships `py.typed`, but 89 of about 430 functions have no return annotation.
-- [ ] Docstrings for the 102 public names that have none (97 of them in `datasets` and `xai.recurrence`).
-- [ ] Replace the 28 `print` calls in the library with `logging`.
-- [ ] `pre-commit` configuration with the same checks as CI.
-- [ ] Remove debugging helpers (`icecream`) and resolve the remaining `TODO` comments.
+- [x] Wider `ruff` rule set: `E`, `W`, `F`, `I` (imports), `B` (bugbear), `UP` (pyupgrade), `SIM` (simplify), `D` (complete pydocstyle, Google convention) and `T20` (no `print`). Four rules are switched off globally, each with its reason in `pyproject.toml`; the two vendored directories are exempt.
+- [x] Static type checking of `stride` in CI: `mypy` with `disallow_untyped_defs`, in its own job, against the versions of `uv.lock`. 103 type errors were fixed and 109 functions annotated (the dashboard included).
+- [x] Docstrings for the public names that had none (66 after stage 3 and 4).
+- [x] The `print` calls of the library (6 were left, in `stride.recurrence`) replaced with `logging`; `T20` keeps them out.
+- [x] `.pre-commit-config.yaml` with the same checks as CI (`ruff check`, `ruff format --check`, `mypy`), with the same pinned versions.
+- [x] Debugging helpers removed (`icecream` went in stage 1) and the two remaining `TODO` comments moved to [Open findings](#open-findings).
 
 **Done when** CI fails on a missing type annotation, a missing docstring or an unformatted file.
+
+Checked with a throwaway module: `ruff check` reports the missing docstring and the `print`, `ruff format --check` the unformatted file, `mypy` the missing annotation. The type check does not use type information for pandas and scikit-learn (neither ships it), so calls into them are not checked.
 
 ## Stage 6 — Documentation, README and images
 

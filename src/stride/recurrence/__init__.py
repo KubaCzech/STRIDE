@@ -2,15 +2,6 @@
 
 from .analysis import MEASURES, STRATEGIES, RecurringConceptAnalyzer
 from .full_window_storage import WINDOW_MEASURES, FullWindowStorage
-from .summary import (
-    WINDOW_SUMMARY_COLUMNS,
-    class_counts,
-    nearest_prototype_class,
-    prototype_counts,
-    prototype_coverage,
-    prototype_feature_statistics,
-    summarize_windows,
-)
 from .methods import (
     cluster_windows,
     clustered_labels_accuracy,
@@ -20,6 +11,15 @@ from .methods import (
     median_mask_2d,
     prepare_dataset_from_generator,
     threshold_test,
+)
+from .summary import (
+    WINDOW_SUMMARY_COLUMNS,
+    class_counts,
+    nearest_prototype_class,
+    prototype_counts,
+    prototype_coverage,
+    prototype_feature_statistics,
+    summarize_windows,
 )
 
 __all__ = [

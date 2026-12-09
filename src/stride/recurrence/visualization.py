@@ -1,11 +1,13 @@
 """Figures of the recurring concept analysis: distances between windows, concepts over time, prototypes."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 from stride.exceptions import OptionalDependencyError
@@ -33,7 +35,9 @@ __all__ = [
 ]
 
 
-def _compute_global_prototype_range(storage, windows_to_compare, max_prototypes):
+def _compute_global_prototype_range(
+    storage: FullWindowStorage, windows_to_compare: Sequence[int], max_prototypes: int | None
+) -> tuple[float, float]:
     """Compute global min/max across all prototypes for consistent y-axis scaling."""
     global_min = float("inf")
     global_max = -float("inf")
@@ -57,7 +61,9 @@ def _compute_global_prototype_range(storage, windows_to_compare, max_prototypes)
     return global_min - margin, global_max + margin
 
 
-def _plot_class_prototypes(ax, prototypes, class_name, max_prototypes, used_min, used_max):
+def _plot_class_prototypes(
+    ax: Axes, prototypes: Mapping[Any, Any], class_name: Any, max_prototypes: int | None, used_min: float, used_max: float
+) -> None:
     """Plot prototypes for a specific class in a subplot."""
     proto_list = prototypes.get(class_name, [])
     num_prototypes = len(proto_list)
@@ -129,7 +135,9 @@ def plot_prototype_comparison(
     return fig
 
 
-def _plot_counts_over_windows(table: pd.DataFrame, drift_windows, ylabel: str, title: str, ax) -> Figure:
+def _plot_counts_over_windows(
+    table: pd.DataFrame, drift_windows: Sequence[int] | None, ylabel: str, title: str, ax: Axes | None
+) -> Figure:
     """One line per class over the windows, with a dashed line at every window where the concept changes."""
     fig, ax, own_figure = figure_and_axes(ax, (12, 4))
     for label in table.columns:
@@ -256,7 +264,7 @@ def plot_window_prototypes(
 
 
 def plot_cluster_timeline(
-    labels: Sequence[int], drift_windows: Sequence[int] | None = None, title: str = "Cluster Timeline"
+    labels: Sequence[int] | np.ndarray, drift_windows: Sequence[int] | None = None, title: str = "Cluster Timeline"
 ) -> "go.Figure":
     """Plot cluster timeline showing concept changes over time using Plotly.
 
@@ -412,9 +420,9 @@ def plot_distance_to_all_windows(
     return fig
 
 
-def _compute_prototype_feature_statistics(proto_list):
+def _compute_prototype_feature_statistics(proto_list: Sequence[Mapping[Any, Any]]) -> pd.DataFrame:
     """Compute feature statistics across all prototypes in a class."""
-    feature_data = {}
+    feature_data: dict[Any, list[float]] = {}
     for prototype in proto_list:
         for feat, val in prototype.items():
             if feat not in feature_data:
@@ -431,7 +439,9 @@ def _compute_prototype_feature_statistics(proto_list):
     return pd.DataFrame(stats_rows)
 
 
-def _describe_class_prototypes(class_name, prototypes, x_dicts, y_list) -> list[str]:
+def _describe_class_prototypes(
+    class_name: Any, prototypes: Mapping[Any, Any], x_dicts: Sequence[Mapping], y_list: Sequence[Any]
+) -> list[str]:
     """Lines that describe the prototypes of one class."""
     proto_list = prototypes[class_name]
     nearest = _nearest_classes(x_dicts, prototypes)
@@ -447,7 +457,7 @@ def _describe_class_prototypes(class_name, prototypes, x_dicts, y_list) -> list[
     for proto_idx, prototype in enumerate(proto_list):
         closest_samples = _samples_nearest_to(prototype, proto_list, x_dicts, samples_closest_to_this_class)
 
-        class_counts = {}
+        class_counts: dict[Any, int] = {}
         for sample_idx in closest_samples:
             sample_class = y_list[sample_idx]
             class_counts[sample_class] = class_counts.get(sample_class, 0) + 1

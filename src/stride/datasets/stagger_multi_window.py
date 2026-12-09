@@ -1,6 +1,7 @@
 """The dataset `stagger_multi_window`."""
 
 from collections.abc import Sequence
+from typing import Literal, cast
 
 from ._multi_window import MultiWindowDataset
 from .protree_data.river_generators import Stagger
@@ -38,16 +39,18 @@ class StaggerMultiWindowDataset(MultiWindowDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "stagger_multi_window"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "Stagger Multi-Window"
 
-    def _make_generator(self, drift_position: Sequence[int] | int) -> Stagger:
+    def _make_generator(self, drift_position: list[int] | int) -> Stagger:
         return Stagger(
             drift_position=drift_position,
             drift_duration=self.drift_duration,
             seed=self.random_seed,
-            classification_function=self.classification_function % 3,
+            classification_function=cast(Literal[0, 1, 2], self.classification_function % 3),
         )

@@ -1,26 +1,25 @@
 """Plots that compare the feature distributions of two windows per class, and heatmaps of the detectors' evidence."""
 
+from collections.abc import Callable, Sequence
+from enum import Enum
+from typing import TYPE_CHECKING, Any
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-import matplotlib.pyplot as plt
-
-from typing import TYPE_CHECKING, Union, Optional, Sequence, Callable
-from enum import Enum
 from matplotlib.colors import to_rgb
-from matplotlib.patches import Patch
-from matplotlib.lines import Line2D
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 from scipy.stats import gaussian_kde
 
 from stride.exceptions import ConfigurationError, DataValidationError
+from stride.plotting._axes import figure_of
 from stride.plotting._labels import format_class_label
 
 if TYPE_CHECKING:
     from stride.results import DetectionResult
-
-# TODO 2: legendy w histogramie, kde, ecdf
-# TODO 4: nazwy osi
 
 
 __all__ = [
@@ -46,14 +45,14 @@ class PlotOptions(Enum):
 
 def _plot_grid(
     X_before: pd.DataFrame,
-    y_before: Union[pd.Series, np.ndarray],
+    y_before: pd.Series | np.ndarray,
     X_after: pd.DataFrame,
-    y_after: Union[pd.Series, np.ndarray],
+    y_after: pd.Series | np.ndarray,
     draw: Callable[..., None],
     title: str,
     sharey: bool = True,
-    save: Optional[str] = None,
-    **options,
+    save: str | None = None,
+    **options: Any,
 ) -> Figure:
     """Draw one panel per feature (rows) and class (columns) that compares the two windows.
 
@@ -135,12 +134,12 @@ def _draw_boxplot(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors
 
 def plot_boxplot(
     X_before: pd.DataFrame,
-    y_before: Union[pd.Series, np.ndarray],
+    y_before: pd.Series | np.ndarray,
     X_after: pd.DataFrame,
-    y_after: Union[pd.Series, np.ndarray],
+    y_after: pd.Series | np.ndarray,
     show_: PlotOptions = PlotOptions.Median,
     sharey: bool = True,
-    save: Optional[str] = None,
+    save: str | None = None,
 ) -> Figure:
     """Draw box plots of every feature in the two windows, one panel per feature and class.
 
@@ -166,11 +165,12 @@ def plot_boxplot(
 
 def _draw_histogram(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str], bins: int) -> None:
     all_vals = np.concatenate([old_vals, new_vals])
-    bin_edges = np.histogram_bin_edges(all_vals, bins=bins)
+    bin_edges = list(np.histogram_bin_edges(all_vals, bins=bins))
 
     ax.hist(old_vals, bins=bin_edges, alpha=0.6, density=False, label="Before", color=colors[0])
     ax.hist(new_vals, bins=bin_edges, alpha=0.6, density=False, label="After", color=colors[1])
-    both_color = np.mean([to_rgb(colors[0]), to_rgb(colors[1])], axis=0)
+    red, green, blue = np.mean([to_rgb(colors[0]), to_rgb(colors[1])], axis=0)
+    both_color = (float(red), float(green), float(blue))
 
     legend_elements = [
         Patch(facecolor=colors[0], alpha=0.6, label="Before"),
@@ -184,12 +184,12 @@ def _draw_histogram(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colo
 
 def plot_histogram(
     X_before: pd.DataFrame,
-    y_before: Union[pd.Series, np.ndarray],
+    y_before: pd.Series | np.ndarray,
     X_after: pd.DataFrame,
-    y_after: Union[pd.Series, np.ndarray],
+    y_after: pd.Series | np.ndarray,
     bins: int = 30,
     sharey: bool = True,
-    save: Optional[str] = None,
+    save: str | None = None,
 ) -> Figure:
     """Draw overlapping histograms of every feature in the two windows, one panel per feature and class.
 
@@ -225,12 +225,12 @@ def _draw_violin(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors:
 
 def plot_violin(
     X_before: pd.DataFrame,
-    y_before: Union[pd.Series, np.ndarray],
+    y_before: pd.Series | np.ndarray,
     X_after: pd.DataFrame,
-    y_after: Union[pd.Series, np.ndarray],
+    y_after: pd.Series | np.ndarray,
     show_: PlotOptions = PlotOptions.Median,
     sharey: bool = True,
-    save: Optional[str] = None,
+    save: str | None = None,
 ) -> Figure:
     """Draw violin plots of every feature in the two windows, one panel per feature and class.
 
@@ -269,11 +269,11 @@ def _draw_qq(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Seq
 
 def plot_qq(
     X_before: pd.DataFrame,
-    y_before: Union[pd.Series, np.ndarray],
+    y_before: pd.Series | np.ndarray,
     X_after: pd.DataFrame,
-    y_after: Union[pd.Series, np.ndarray],
+    y_after: pd.Series | np.ndarray,
     sharey: bool = True,
-    save: Optional[str] = None,
+    save: str | None = None,
 ) -> Figure:
     """Draw two-sample quantile-quantile plots of every feature, one panel per feature and class.
 
@@ -311,11 +311,11 @@ def _draw_kde(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Se
 
 def plot_kde(
     X_before: pd.DataFrame,
-    y_before: Union[pd.Series, np.ndarray],
+    y_before: pd.Series | np.ndarray,
     X_after: pd.DataFrame,
-    y_after: Union[pd.Series, np.ndarray],
+    y_after: pd.Series | np.ndarray,
     sharey: bool = True,
-    save: Optional[str] = None,
+    save: str | None = None,
 ) -> Figure:
     """Draw kernel density estimates of every feature in the two windows, one panel per feature and class.
 
@@ -335,7 +335,7 @@ def plot_kde(
 
 
 def _draw_ecdf(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str]) -> None:
-    def ecdf(x):
+    def ecdf(x: pd.Series) -> tuple[np.ndarray, np.ndarray]:
         x = np.sort(x)
         y = np.arange(1, len(x) + 1) / len(x)
         return x, y
@@ -347,11 +347,11 @@ def _draw_ecdf(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: S
 
 def plot_ecdf(
     X_before: pd.DataFrame,
-    y_before: Union[pd.Series, np.ndarray],
+    y_before: pd.Series | np.ndarray,
     X_after: pd.DataFrame,
-    y_after: Union[pd.Series, np.ndarray],
+    y_after: pd.Series | np.ndarray,
     sharey: bool = True,
-    save: Optional[str] = None,
+    save: str | None = None,
 ) -> Figure:
     """Draw empirical distribution functions of every feature in the two windows, one panel per feature and class.
 
@@ -391,7 +391,7 @@ def _class_feature_frame(result: "DetectionResult | pd.DataFrame", measure: str,
 
 
 def _draw_class_feature_heatmap(
-    values: pd.DataFrame, ax: plt.Axes | None, annotate: bool | None, fmt: str, title: str, **heatmap_kwargs
+    values: pd.DataFrame, ax: plt.Axes | None, annotate: bool | None, fmt: str, title: str, **heatmap_kwargs: Any
 ) -> Figure:
     """Draw a class x feature heatmap; cells are annotated by default when there are at most 60 of them."""
     if ax is None:
@@ -403,7 +403,7 @@ def _draw_class_feature_heatmap(
     ax.set_ylabel("Class")
     ax.set_title(title)
     ax.tick_params(axis="y", rotation=0)
-    return ax.figure
+    return figure_of(ax)
 
 
 def plot_statistic_shift_heatmap(

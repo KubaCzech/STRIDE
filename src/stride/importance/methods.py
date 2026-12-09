@@ -190,7 +190,7 @@ def _calculate_lime(
     sample = rng.choice(len(X), min(100, len(X)), replace=False)
     explained_label = 0 if len(class_names) == 1 else 1
 
-    weights = []
+    weights: list[list[float]] = []
     for index in sample:
         explanation = explainer.explain_instance(
             X[index], model.predict_proba, num_features=len(feature_names), labels=(explained_label,)
@@ -207,5 +207,7 @@ def _calculate_lime(
             row.append(weight)
         weights.append(row)
 
-    weights = np.array(weights)
-    return ImportanceScores("LIME", feature_names, np.mean(weights, axis=0), np.std(weights, axis=0), weights.T)
+    weight_matrix = np.array(weights)
+    return ImportanceScores(
+        "LIME", feature_names, np.mean(weight_matrix, axis=0), np.std(weight_matrix, axis=0), weight_matrix.T
+    )

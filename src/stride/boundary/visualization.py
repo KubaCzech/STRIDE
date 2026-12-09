@@ -68,7 +68,7 @@ def plot_decision_boundary(explanation: Explanation, title: str = "Decision Boun
         seen.setdefault(label, handle)
     fig.legend(seen.values(), seen.keys(), loc="lower center", ncol=min(n_classes, 5), bbox_to_anchor=(0.5, 0.0))
 
-    fig.tight_layout(rect=[0, 0.05, 1, 0.95])
+    fig.tight_layout(rect=(0, 0.05, 1, 0.95))
     return fig
 
 
@@ -100,7 +100,7 @@ def plot_categorical_drift_map(explanation: Explanation, ax: plt.Axes | None = N
             rule_map,
             cmap=cmap,
             norm=norm,
-            extent=[x_min, x_max, y_min, y_max],
+            extent=(x_min, x_max, y_min, y_max),
             origin="lower",
             aspect="auto",
             interpolation="nearest",

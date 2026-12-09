@@ -55,10 +55,12 @@ class RBFDriftDataset(BaseDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "rbf_drift"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "RBF Drift"
 
     @staticmethod

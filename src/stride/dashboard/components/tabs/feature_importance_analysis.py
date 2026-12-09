@@ -1,19 +1,27 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
+"""Feature Importance tab: which features carry the drift and how their importance shifts."""
+
+from typing import Any
+
 import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import streamlit as st
 
+from stride.datasets import BaseDataset
 from stride.importance import AbstainStrategy, FeatureImportanceExplainer, FeatureImportanceMethod
+from stride.models import BaseModel
 
 
-def _new_model(model_class, model_params):
+def _new_model(model_class: type[BaseModel] | None, model_params: dict[str, Any] | None) -> BaseModel | None:
     """Build the classifier the tab was configured with; None lets the library use its default."""
     if model_class is None:
         return None
     return model_class(**(model_params or {}))
 
 
-def _named_windows(X_before, y_before, X_after, y_after, feature_names):
+def _named_windows(
+    X_before: Any, y_before: Any, X_after: Any, y_after: Any, feature_names: list[str] | None
+) -> tuple[Any, Any, Any, Any]:
     """Give the windows the feature names shown in the tables when they are plain arrays."""
     if feature_names is None or hasattr(X_before, "columns"):
         return X_before, y_before, X_after, y_after
@@ -26,18 +34,23 @@ def _named_windows(X_before, y_before, X_after, y_after, feature_names):
     )
 
 
-def _importance_dataframe(features, mean, std):
+def _importance_dataframe(features: list[str], mean: np.ndarray, std: np.ndarray) -> pd.DataFrame:
     """Table of the importance of the features, the most important first."""
     table = pd.DataFrame({"Feature": list(features), "Mean Importance": mean, "Std Deviation": std})
     return table.sort_values("Mean Importance", ascending=False)
 
 
 def render_feature_importance_analysis_tab(
-    X_before, y_before, X_after, y_after, feature_names, model_class=None, model_params=None, dataset=None
-):
-    """
-    Renders the Feature Importance Analysis tab.
-    """
+    X_before: pd.DataFrame,
+    y_before: pd.Series,
+    X_after: pd.DataFrame,
+    y_after: pd.Series,
+    feature_names: list[str],
+    model_class: type[BaseModel] | None = None,
+    model_params: dict[str, Any] | None = None,
+    dataset: BaseDataset | None = None,
+) -> None:
+    """Renders the Feature Importance Analysis tab."""
     st.header("Feature Importance Analysis")
 
     drifting_features = getattr(dataset, "drifting_features", None) or st.session_state.get("drifting_features", [])
@@ -87,7 +100,10 @@ def render_feature_importance_analysis_tab(
             enable_abstain = st.checkbox(
                 "Enable Drift Localization (Abstain Option)",
                 value=True,
-                help="Excludes points where P(T|X) ≈ 0.5 where pre- and post-drift distributions coincide, preventing noise-induced feature importance.",
+                help=(
+                    "Excludes points where P(T|X) ≈ 0.5 where pre- and post-drift distributions coincide, "
+                    "preventing noise-induced feature importance."
+                ),
             )
             if enable_abstain:
                 strategy_options = [
@@ -123,11 +139,14 @@ def render_feature_importance_analysis_tab(
                         max_value=0.20,
                         value=0.05,
                         step=0.01,
-                        help="Significance level for rejecting H0 ('non-drifting'). Points with min_y p_y(x) < α belong to the drift locus.",
+                        help=(
+                            "Significance level for rejecting H0 ('non-drifting'). "
+                            "Points with min_y p_y(x) < α belong to the drift locus."
+                        ),
                     )
 
     windows = _named_windows(X_before, y_before, X_after, y_after, feature_names)
-    settings = {"method": importance_method, "model": _new_model(model_class, model_params)}
+    settings: dict[str, Any] = {"method": importance_method, "model": _new_model(model_class, model_params)}
 
     # --- Analysis Section (Side-by-Side) ---
     col_drift, col_pred = st.columns(2)

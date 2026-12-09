@@ -1,11 +1,18 @@
+"""Data streams: synthetic generators with drift, river datasets, saved files and blends of two concepts.
+
+Every dataset is a `BaseDataset`; `DATASETS` holds one instance of each under its name.
+"""
+
 from stride.exceptions import ConfigurationError
 
 from ._multi_window import MultiWindowDataset
 from .base import BaseDataset
 from .benchmarks import get_sample_wine_quality_data
+from .dataset_registry import DATA_DIR_VARIABLE, DatasetRegistry, default_data_dir
 from .drift_blending import DriftBlender, DriftBlendResult, DriftSchedule
 from .feature_matching import FeatureAlignmentResult, FeatureMatcher
 from .hyperplane_drift import HyperplaneDriftDataset
+from .imported_dataset import ImportedCSVDataset
 from .linear_weight_inversion_drift import LinearWeightInversionDriftDataset
 from .mixed_multi_window import MixedMultiWindowDataset
 from .plane_multi_window import PlaneMultiWindowDataset
@@ -18,9 +25,6 @@ from .sea_multi_window import SeaMultiWindowDataset
 from .semi_synthetic import SemiSyntheticDriftDataset
 from .sine_multi_window import SineMultiWindowDataset
 from .stagger_multi_window import StaggerMultiWindowDataset
-
-from .dataset_registry import DATA_DIR_VARIABLE, DatasetRegistry, default_data_dir
-from .imported_dataset import ImportedCSVDataset
 
 
 def load_datasets() -> dict[str, BaseDataset]:

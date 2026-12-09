@@ -1,4 +1,7 @@
+"""Statistical Tests tab: tests of the feature distributions of the two windows."""
+
 import traceback
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -12,7 +15,7 @@ DRIFT_STYLE = "background-color: rgba(231, 76, 60, 0.25)"
 
 # Tests offered in the dashboard. Kullback-Leibler divergence is left out: it is not symmetric and
 # tells the same story as the Jensen-Shannon divergence.
-TESTS = {
+TESTS: dict[str, dict[str, Any]] = {
     "kolmogorov_smirnov": {
         "name": "Kolmogorov–Smirnov",
         "short": "KS p-value",
@@ -41,12 +44,14 @@ TESTS = {
         "column": "value",
         "hypothesis": False,
         "threshold_attr": "js_thr",
-        "description": "Symmetric divergence between histograms of the feature (0 = identical), corrected for the sample size.",
+        "description": (
+            "Symmetric divergence between histograms of the feature (0 = identical), corrected for the sample size."
+        ),
     },
 }
 
 
-def _display_intro():
+def _display_intro() -> None:
     st.header("Statistical Tests")
     st.markdown(
         """
@@ -97,7 +102,9 @@ def _render_config() -> dict:
 
 
 @st.cache_data(show_spinner=False)
-def _run_tests(X_before, y_before, X_after, y_after, settings: dict) -> tuple[DetectionResult, dict]:
+def _run_tests(
+    X_before: pd.DataFrame, y_before: pd.Series, X_after: pd.DataFrame, y_after: pd.Series, settings: dict
+) -> tuple[DetectionResult, dict]:
     """Run the selected tests once per pair of windows and settings.
 
     Returns the result and the parameters of the detector, from which the criteria are shown.
@@ -148,7 +155,7 @@ def _format_p(v: float) -> str:
     return "< 0.001" if v < 0.001 else f"{v:.3f}"
 
 
-def _display_tests_table(result: DetectionResult, params: dict):
+def _display_tests_table(result: DetectionResult, params: dict) -> None:
     st.subheader("Results by Test")
     st.dataframe(
         _tests_summary_dataframe(result, params),
@@ -173,7 +180,7 @@ def _display_tests_table(result: DetectionResult, params: dict):
     )
 
 
-def _display_feature_table(result: DetectionResult):
+def _display_feature_table(result: DetectionResult) -> None:
     st.subheader("Results by Feature and Class")
     values, flags = _feature_results(result)
 
@@ -203,7 +210,9 @@ def _display_feature_table(result: DetectionResult):
             st.markdown(f"**{TESTS[test]['name']}**: {TESTS[test]['description']}")
 
 
-def render_statistical_tests_tab(X_before, y_before, X_after, y_after, feature_names):
+def render_statistical_tests_tab(
+    X_before: pd.DataFrame, y_before: pd.Series, X_after: pd.DataFrame, y_after: pd.Series, feature_names: list[str]
+) -> None:
     """Renders the Statistical Tests tab.
 
     Args:

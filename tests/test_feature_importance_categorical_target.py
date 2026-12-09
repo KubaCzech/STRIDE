@@ -5,8 +5,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from stride.models import MLPModel, RandomForestModel
 from stride.importance import AbstainStrategy, FeatureImportanceExplainer
+from stride.models import MLPModel, RandomForestModel
 
 FEATURES = ["f0", "f1", "f2", "f3"]
 

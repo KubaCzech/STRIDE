@@ -133,6 +133,23 @@ source = ["stride"]
 # Measured 61.2 % when the threshold was introduced; raise it as tests are added, never lower it.
 fail_under = 78
 
+[tool.mypy]
+files = ["src/stride"]
+# The oldest supported version, so that newer syntax is reported.
+python_version = "3.11"
+# Every function of the package carries complete annotations.
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+# pandas, scikit-learn, river and the other scientific packages ship no type information.
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Vendored code is kept as its authors wrote it.
+module = ["stride.recurrence.protree.*", "stride.datasets.protree_data.*"]
+ignore_errors = true
+
 [tool.ruff]
 target-version = "py311"
 line-length = 127
@@ -144,19 +161,39 @@ exclude = [
 ]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "D405", "D406", "D407", "D411", "D414", "D416", "D417"]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # import order
+    "B",    # likely bugs (flake8-bugbear)
+    "UP",   # syntax of the oldest supported Python
+    "SIM",  # simpler equivalents
+    "D",    # docstrings, Google convention
+    "T20",  # no print in the library: it reports through logging
+]
 ignore = [
-    "E501",  # line length handled flexibly / up to 127 chars
-    "E402",  # module level import not at top of file
-    "E741",  # ambiguous variable name (e.g. l)
-    "F401",  # imported but unused (common in package init files)
-    "F841",  # local variable assigned but never used
+    "B905",   # zip() without strict=: the zipped sequences are built to the same length
+    "D105",   # magic methods need no docstring
+    "D107",   # the constructor is documented in the docstring of its class
+    "SIM108", # an if/else block is kept where a conditional expression would be harder to read
+    "UP042",  # (str, Enum) is kept: StrEnum changes what str() of a member returns
 ]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
+[tool.ruff.lint.isort]
+known-first-party = ["stride"]
+
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["D417"]
+# Tests are named after what they check and need no docstrings.
+"tests/*" = ["D", "T20"]
+# The dashboard is an application: its modules are documented where a function is public.
 "src/stride/dashboard/*" = ["D417"]
-"src/stride/stats/visualization.py" = ["D417"]  # Wrapped by @plot decorator: docstrings document wrapper (X_before, etc.) not inner helper parameters (ax, old_vals, etc.)
+"dashboard/app.py" = ["D"]
+# Wrapped by the @plot decorator: the docstrings document the wrapper (X_before, ...), not the inner helper (ax, old_vals, ...).
+"src/stride/stats/visualization.py" = ["D417"]
+# Copies of third-party code (see THIRD_PARTY_NOTICES.md) are kept as they are.
+"src/stride/recurrence/protree/*" = ["I", "B", "UP", "SIM", "D", "T20", "E501", "E741", "F401", "F841"]
+"src/stride/datasets/protree_data/*" = ["I", "B", "UP", "SIM", "D", "T20", "E501", "E741", "F401", "F841"]

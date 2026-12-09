@@ -51,7 +51,9 @@ def create_detector(
     if detector_type == "EDDM":
         return river_drift.binary.EDDM()
     if detector_type == "FHDDM":
-        return river_drift.binary.FHDDM(**({} if confidence_level is None else {"confidence_level": confidence_level}))
+        if confidence_level is None:
+            return river_drift.binary.FHDDM()
+        return river_drift.binary.FHDDM(confidence_level=confidence_level)
     if detector_type == "HDDM_A":
         return _river_binary_detector("HDDM_A", "HDDMA")()
     if detector_type == "HDDM_W":

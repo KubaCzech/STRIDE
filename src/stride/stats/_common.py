@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 from enum import Enum
-from typing import Any
+from typing import Any, TypeVar
 
 import pandas as pd
 
@@ -10,8 +10,10 @@ from stride.exceptions import ConfigurationError, DriftDetectionError
 from stride.results import DetectionResult
 from stride.validation import check_in_range
 
+_Measure = TypeVar("_Measure", bound=Enum)
 
-def resolve_measures(requested: Any, enum_class: type[Enum], name: str) -> list[Enum]:
+
+def resolve_measures(requested: Any, enum_class: type[_Measure], name: str) -> list[_Measure]:
     """Turn the requested measures into a list of enum members without repetitions.
 
     A measure is given as a member of the enum or as its text value; several are given as a
@@ -28,16 +30,17 @@ def resolve_measures(requested: Any, enum_class: type[Enum], name: str) -> list[
     Raises:
         ConfigurationError: If a measure is unknown or none is requested.
     """
-    every = [member for member in enum_class if member is not enum_class.All]
+    everything = enum_class["All"]
+    every = [member for member in enum_class if member is not everything]
     items = list(requested) if isinstance(requested, Iterable) and not isinstance(requested, str) else [requested]
-    resolved: list[Enum] = []
+    resolved: list[_Measure] = []
     for item in items:
         try:
             member = item if isinstance(item, enum_class) else enum_class(item)
         except ValueError:
             allowed = ", ".join(repr(member.value) for member in enum_class)
             raise ConfigurationError(f"{name} must be chosen from {allowed}; got {item!r}.") from None
-        for measure in every if member is enum_class.All else [member]:
+        for measure in every if member is everything else [member]:
             if measure not in resolved:
                 resolved.append(measure)
     if not resolved:

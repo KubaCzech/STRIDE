@@ -2,15 +2,12 @@
 
 from typing import Any
 
+from stride.dashboard.config.dataset_schemas import DATASET_DEFAULT_PARAMS, get_dataset_schema
 from stride.datasets import BaseDataset
 
-from stride.dashboard.config.dataset_schemas import DATASET_DEFAULT_PARAMS, get_dataset_schema
 
-
-def get_dataset_settings_schema(dataset, window_len):
-    """
-    Get the settings schema for a dataset, adapting it for the dashboard if necessary.
-    """
+def get_dataset_settings_schema(dataset: BaseDataset, window_len: int) -> list[dict]:
+    """Get the settings schema for a dataset, adapting it for the dashboard if necessary."""
     name = dataset.name if hasattr(dataset, "name") else str(dataset)
     return get_dataset_schema(name, window_len=window_len)
 

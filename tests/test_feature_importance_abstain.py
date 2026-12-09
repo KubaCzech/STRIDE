@@ -6,8 +6,8 @@ import warnings
 import numpy as np
 
 from stride.exceptions import ConfigurationError
-from stride.models import MLPModel, RandomForestModel
 from stride.importance import AbstainStrategy, FeatureImportanceExplainer, confidence_locus, conformal_locus
+from stride.models import MLPModel, RandomForestModel
 
 FEATURES = ["f_drift", "f_cluster", "f_noise1", "f_noise2"]
 

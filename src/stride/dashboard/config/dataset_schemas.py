@@ -1,6 +1,6 @@
 """UI Schemas and default presets for datasets in the Streamlit dashboard."""
 
-DATASET_PRESETS = {
+DATASET_PRESETS: dict[str, dict[str, dict]] = {
     "hyperplane_drift": {
         "Default": {
             "default": True,

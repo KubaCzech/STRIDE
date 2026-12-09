@@ -1,18 +1,23 @@
+"""Sidebar: global settings, dataset, model and the two analysis windows."""
+
 import inspect
-import streamlit as st
+from typing import Any
+
 import pandas as pd
-from stride.datasets import DATASETS, reload_datasets, DatasetRegistry
-from stride.models import MODELS
+import streamlit as st
+
 from stride.dashboard.components.modals.dataset_settings import open_dataset_settings_modal
 from stride.dashboard.components.modals.dataset_stitcher import open_dataset_stitcher_modal
 from stride.dashboard.components.modals.model_settings import open_model_settings_modal
+from stride.datasets import DATASETS, BaseDataset, DatasetRegistry, reload_datasets
+from stride.models import MODELS, BaseModel
 
 
-def _render_import_dataset_modal(dataset_key):
+def _render_import_dataset_modal(dataset_key: str) -> None:
     if dataset_key == "➕ Import dataset...":
 
         @st.dialog("Import Dataset")
-        def open_import_dataset_modal():
+        def open_import_dataset_modal() -> None:
             st.write("Upload a CSV file to import a new dataset.")
             uploaded_file = st.file_uploader("Choose a CSV file", type="csv")
 
@@ -72,7 +77,7 @@ def _render_import_dataset_modal(dataset_key):
         st.stop()
 
 
-def _render_dataset_selection():
+def _render_dataset_selection() -> tuple[str, BaseDataset, dict[str, Any]]:
     st.subheader("Dataset Selection")
 
     # 2. Select Dataset
@@ -112,12 +117,13 @@ def _render_dataset_selection():
 
     # Add delete option for imported datasets
     registry = DatasetRegistry()
-    if registry.get_dataset_info(dataset_key):
-        if st.sidebar.button("🗑️ Delete Dataset", help="Permanently remove this imported dataset."):
-            registry.delete_dataset(dataset_key)
-            reload_datasets()
-            st.session_state.selected_dataset_key = list(DATASETS.keys())[0]
-            st.rerun()
+    if registry.get_dataset_info(dataset_key) and st.sidebar.button(
+        "🗑️ Delete Dataset", help="Permanently remove this imported dataset."
+    ):
+        registry.delete_dataset(dataset_key)
+        reload_datasets()
+        st.session_state.selected_dataset_key = list(DATASETS.keys())[0]
+        st.rerun()
 
     # Initialize session state for parameters if not exists
     if "dataset_params_by_dataset" not in st.session_state:
@@ -134,7 +140,7 @@ def _render_dataset_selection():
     with col_ds2:
         if st.button("⚙️", key="dataset_settings_btn", help="Configure dataset settings", width="stretch"):
             # Clear temporary settings widgets
-            keys_to_clear = [k for k in st.session_state.keys() if k.startswith("temp_dataset_param_")]
+            keys_to_clear = [k for k in st.session_state if k.startswith("temp_dataset_param_")]
             for k in keys_to_clear:
                 del st.session_state[k]
             open_dataset_settings_modal(selected_dataset, st.session_state.get("window_length", 1000), dataset_key)
@@ -142,7 +148,7 @@ def _render_dataset_selection():
     return dataset_key, selected_dataset, st.session_state.dataset_params
 
 
-def _render_model_selection():
+def _render_model_selection() -> tuple[type[BaseModel], dict[str, Any]]:
     # 5. Model Selection
     st.subheader("Model Configuration")
 
@@ -179,7 +185,7 @@ def _render_model_selection():
     with col_m2:
         if st.button("⚙️", key="model_settings_btn", help="Configure model settings", width="stretch"):
             # Clear temporary settings widgets
-            keys_to_clear = [k for k in st.session_state.keys() if k.startswith("temp_model_")]
+            keys_to_clear = [k for k in st.session_state if k.startswith("temp_model_")]
             for k in keys_to_clear:
                 del st.session_state[k]
             open_model_settings_modal(selected_model_class)
@@ -187,9 +193,9 @@ def _render_model_selection():
     return selected_model_class, st.session_state.model_params
 
 
-def render_sidebar_datasource_config():
-    """
-    Renders the configuration sidebar (Dataset, Model, Global Settings).
+def render_sidebar_datasource_config() -> dict[str, Any]:
+    """Renders the configuration sidebar (Dataset, Model, Global Settings).
+
     Does NOT render window selection (requires data length).
 
     Returns a dictionary containing the configuration.
@@ -221,9 +227,9 @@ def render_sidebar_datasource_config():
     }
 
 
-def render_sidebar_window_selection(max_samples, window_length):
-    """
-    Renders the Analysis Window Selection controls in the sidebar.
+def render_sidebar_window_selection(max_samples: int, window_length: int) -> tuple[int, int]:
+    """Renders the Analysis Window Selection controls in the sidebar.
+
     Uses actual max_samples to enforce constraints.
     """
     with st.sidebar:

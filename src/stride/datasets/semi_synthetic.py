@@ -11,7 +11,6 @@ from .base import BaseDataset
 from .drift_blending import DriftBlender
 from .feature_matching import FeatureMatcher
 
-
 __all__ = [
     "SemiSyntheticDriftDataset",
 ]
@@ -109,10 +108,12 @@ class SemiSyntheticDriftDataset(BaseDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return self._name
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return self._display_name
 
     @property

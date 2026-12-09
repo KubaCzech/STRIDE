@@ -9,27 +9,20 @@ Public API:
     - :func:`plot_feature_over_time`
 """
 
-from typing import Any, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
 from sklearn.decomposition import PCA
 
-from stride.exceptions import ConfigurationError, DataValidationError, OptionalDependencyError
+from stride.exceptions import ConfigurationError, DataValidationError
 
-try:
-    import matplotlib.pyplot as plt
-    from matplotlib.axes import Axes
-    from matplotlib.figure import Figure
-
-    _HAS_MATPLOTLIB = True
-except ImportError:
-    plt = None
-    Axes = Any  # type: ignore
-    Figure = Any  # type: ignore
-    _HAS_MATPLOTLIB = False
-
+from ._axes import figure_of
 from ._renderers import _plot_distribution_comparison
-
 
 __all__ = [
     "plot_class_distribution",
@@ -42,16 +35,7 @@ __all__ = [
 ]
 
 
-def _ensure_matplotlib() -> None:
-    if not _HAS_MATPLOTLIB:
-        raise OptionalDependencyError(
-            package_name="matplotlib",
-            feature_name="Stream plotting",
-            extra_name="vis",
-        )
-
-
-def _default_class_colors(classes: Sequence) -> dict:
+def _default_class_colors(classes: Sequence | np.ndarray) -> dict:
     """Default colour per class: the two-class dashboard colours, otherwise the `tab10` cycle."""
     cmap = plt.get_cmap("tab10")
     if len(classes) <= 2:
@@ -75,7 +59,9 @@ def _mark_change_points(
     ax.set_xlim(0, n_samples)
 
 
-def _as_windows(X_before: Any, y_before: Any, X_after: Any, y_after: Any, feature_names: Sequence[str] | None):
+def _as_windows(
+    X_before: Any, y_before: Any, X_after: Any, y_after: Any, feature_names: Sequence[str] | None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[str]]:
     """Arrays of the two windows and the names of their features (those of a data frame, or `x0, x1, ...`)."""
     if feature_names is None:
         columns = getattr(X_before, "columns", None)
@@ -121,7 +107,6 @@ def plot_feature_target_relationship(
     Raises:
         OptionalDependencyError: If Matplotlib is not installed.
     """
-    _ensure_matplotlib()
     X_before, y_before, X_after, y_after, feature_names = _as_windows(X_before, y_before, X_after, y_after, feature_names)
     unique_classes = sorted(np.unique(np.concatenate([y_before, y_after])))
     if class_colors is None:
@@ -188,7 +173,6 @@ def plot_class_distribution(
     Raises:
         OptionalDependencyError: If Matplotlib is not installed.
     """
-    _ensure_matplotlib()
     y_before, y_after = np.asarray(y_before), np.asarray(y_after)
     if class_colors is None:
         class_colors = _default_class_colors(np.unique(np.concatenate([y_before, y_after])))
@@ -249,7 +233,6 @@ def plot_feature_space(
     Raises:
         OptionalDependencyError: If Matplotlib is not installed.
     """
-    _ensure_matplotlib()
     X_before, y_before, X_after, y_after, feature_names = _as_windows(X_before, y_before, X_after, y_after, feature_names)
     if class_colors is None:
         class_colors = _default_class_colors(np.unique(np.concatenate([y_before, y_after])))
@@ -335,7 +318,6 @@ def plot_data_stream(
     Raises:
         OptionalDependencyError: If Matplotlib is not installed.
     """
-    _ensure_matplotlib()
     if feature_names is None and hasattr(X, "columns"):
         feature_names = [str(c) for c in X.columns]
     X, y = np.asarray(X), np.asarray(y)
@@ -388,7 +370,6 @@ def plot_class_share_over_time(
     Raises:
         ConfigurationError: If the number of `segment_labels` does not match the number of segments.
     """
-    _ensure_matplotlib()
     labels = pd.Series(np.asarray(y))
     classes = sorted(labels.unique())
     colors = class_colors or _default_class_colors(classes)
@@ -415,7 +396,7 @@ def plot_class_share_over_time(
         ax.set_title(title, pad=16 if segment_labels is not None else None)
     if legend:
         ax.legend(ncol=min(len(classes), 6), loc="upper center", bbox_to_anchor=(0.5, -0.25), fontsize=8, frameon=False)
-    return ax.figure
+    return figure_of(ax)
 
 
 def plot_drift_schedule(
@@ -439,7 +420,6 @@ def plot_drift_schedule(
     Returns:
         The Matplotlib Figure holding the chart.
     """
-    _ensure_matplotlib()
     values = np.asarray(probabilities, dtype=float)
     if ax is None:
         _, ax = plt.subplots(figsize=(12, 2.8))
@@ -456,7 +436,7 @@ def plot_drift_schedule(
     ax.grid(True, alpha=0.3)
     if title:
         ax.set_title(title)
-    return ax.figure
+    return figure_of(ax)
 
 
 def plot_feature_over_time(
@@ -470,12 +450,12 @@ def plot_feature_over_time(
     title: str | None = None,
     figsize: tuple[float, float] | None = None,
 ) -> Figure:
-    """Plot the class-wise mean of one feature along a stream, one panel per class.
+    r"""Plot the class-wise mean of one feature along a stream, one panel per class.
 
     The stream is cut into `n_bins` consecutive bins; the coloured line is the mean of
     the feature per bin and class, and the black segments are the class-wise mean of
     every segment between two change points. A level shift at a change point is drift
-    of $P(X \\mid Y)$; movement inside a segment is drift that was not annotated.
+    of $P(X \mid Y)$; movement inside a segment is drift that was not annotated.
 
     Args:
         values: Values of one feature in stream order. The name of a Series is used as the feature name.
@@ -495,7 +475,6 @@ def plot_feature_over_time(
         DataValidationError: If `values` and `y` differ in length.
         ConfigurationError: If the number of `segment_labels` does not match the number of segments.
     """
-    _ensure_matplotlib()
     feature = str(getattr(values, "name", None) or "feature")
     if len(values) != len(y):
         raise DataValidationError("`values` and `y` must have the same length.")

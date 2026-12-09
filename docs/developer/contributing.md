@@ -104,20 +104,42 @@ Commit messages must strictly follow the [Conventional Commits](https://www.conv
 Before submitting code or pushing branches, all local quality gates must pass cleanly:
 
 ```bash
-# 1. Lint code with Ruff (Google docstrings, D417 parameter completeness)
+# 1. Lint code with Ruff (imports, bugbear, pyupgrade, simplify, Google docstrings, no print)
 ruff check .
 
 # 2. Check code formatting with Ruff
 ruff format --check .
 
-# 3. Execute automated test suite (add --cov to measure coverage)
+# 3. Check the types of the package with mypy, against the locked dependencies
+uv run --isolated --frozen --python 3.12 --extra dashboard --extra dev --with mypy==2.4.1 mypy
+
+# 4. Execute automated test suite (add --cov to measure coverage)
 pytest
 
-# 4. Validate documentation builds in strict mode (zero warnings)
+# 5. Validate documentation builds in strict mode (zero warnings)
 mkdocs build --strict
 ```
 
 Ensure there are **0 errors, 0 warnings, and 0 test failures** before creating a pull request.
+
+The first three checks also run before every commit once the hooks are installed:
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+### What the Checks Enforce
+
+| Check | Fails on |
+| :--- | :--- |
+| `ruff check` | A public module, class, function or method without a docstring; a docstring that does not follow the Google convention; unsorted imports; a `print` call in the library; the rules listed under `[tool.ruff.lint]` in `pyproject.toml`. |
+| `ruff format --check` | A file that is not formatted. |
+| `mypy` | A function of `stride` without complete type annotations, and every type error. |
+
+The two directories of vendored code (`src/stride/recurrence/protree/`, `src/stride/datasets/protree_data/`) are kept as their authors wrote them and are exempt. Tests need neither docstrings nor annotations.
+
+The library does not print. A message for the user goes through `logging`, to a logger named after the module (`logging.getLogger(__name__)`).
 
 ---
 

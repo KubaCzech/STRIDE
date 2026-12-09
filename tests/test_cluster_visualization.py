@@ -10,7 +10,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from stride.results import DetectionResult, Explanation, evidence_frame
 from stride.clustering.visualization import (
     cluster_color,
     colors,
@@ -23,6 +22,7 @@ from stride.clustering.visualization import (
     plot_feature_shift_heatmap,
     plot_permutation_tests,
 )
+from stride.results import DetectionResult, Explanation, evidence_frame
 
 
 def _draw(plot, X_before, X_after, y, labels_before, labels_after):
@@ -99,7 +99,7 @@ class TestClusterPlots(unittest.TestCase):
                 self.assertEqual({(ax.get_xlabel(), ax.get_ylabel()) for ax in fig.axes}, {("a", "b")})
 
     def test_axes_name_principal_components_of_reduced_data(self):
-        labels, y = np.arange(120) % 3, np.zeros(120, dtype=int)
+        labels = np.arange(120) % 3
 
         fig = plot_drift_clustered(self.X_before, self.X_after, labels, labels)
 

@@ -9,10 +9,10 @@ from sklearn.base import clone
 from sklearn.preprocessing import MinMaxScaler
 
 from stride.base import ExplanationLayerMixin, WindowPairAnalyzer
+from stride.boundary.disagreement import compute_disagreement_analysis
 from stride.exceptions import ConfigurationError, OptionalDependencyError
 from stride.results import Explanation
 from stride.validation import check_in_range
-from stride.boundary.disagreement import compute_disagreement_analysis
 
 __all__ = ["DecisionBoundaryExplainer", "DecisionMap", "IdentityProjector"]
 

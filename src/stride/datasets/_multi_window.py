@@ -50,7 +50,7 @@ class MultiWindowDataset(BaseDataset):
         self.random_seed = random_seed
 
     @abstractmethod
-    def _make_generator(self, drift_position: Sequence[int] | int) -> Any:
+    def _make_generator(self, drift_position: list[int] | int) -> Any:
         """Build the generator of `protree` for the drift positions and the parameters of the object."""
 
     def _drift_positions(self) -> list[int]:

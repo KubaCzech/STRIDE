@@ -1,14 +1,20 @@
+"""Decision Boundary tab: the boundaries of the classifiers of the two windows."""
+
 import hashlib
 import traceback
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
+
 from stride.boundary import DecisionBoundaryExplainer
+from stride.models import BaseModel
+from stride.results import Explanation
 
 
-def data_fingerprint(*windows) -> str:
+def data_fingerprint(*windows: Any) -> str:
     """Return a digest of the given windows, to tell whether the analysed data have changed."""
     digest = hashlib.sha256()
     for window in windows:
@@ -18,14 +24,16 @@ def data_fingerprint(*windows) -> str:
     return digest.hexdigest()
 
 
-def _new_model(model_class, model_params):
+def _new_model(model_class: type[BaseModel] | None, model_params: dict[str, Any] | None) -> BaseModel | None:
     """Build the classifier the tab was configured with; None lets the library use its default."""
     if model_class is None:
         return None
     return model_class(**(model_params or {}))
 
 
-def _named_windows(X_before, y_before, X_after, y_after, feature_names):
+def _named_windows(
+    X_before: Any, y_before: Any, X_after: Any, y_after: Any, feature_names: list[str] | None
+) -> tuple[Any, Any, Any, Any]:
     """Give the windows the feature names shown in the rules when they are plain arrays."""
     if feature_names is None or hasattr(X_before, "columns"):
         return X_before, y_before, X_after, y_after
@@ -38,7 +46,7 @@ def _named_windows(X_before, y_before, X_after, y_after, feature_names):
     )
 
 
-def _render_ssnp_config(X_before):
+def _render_ssnp_config(X_before: pd.DataFrame) -> tuple[int, int]:
     is_2d = X_before.shape[1] == 2 if hasattr(X_before, "shape") and len(X_before.shape) > 1 else False
     with st.expander("SSNP Configuration", expanded=False):
         col1, col2 = st.columns(2)
@@ -67,8 +75,16 @@ def _render_ssnp_config(X_before):
 
 
 def _run_analysis_if_needed(
-    X_before, y_before, X_after, y_after, model_class, model_params, ssnp_epochs, grid_size, feature_names=None
-):
+    X_before: pd.DataFrame,
+    y_before: pd.Series,
+    X_after: pd.DataFrame,
+    y_after: pd.Series,
+    model_class: type[BaseModel] | None,
+    model_params: dict[str, Any] | None,
+    ssnp_epochs: int,
+    grid_size: int,
+    feature_names: list[str] | None = None,
+) -> None:
     # Initialize session state for results if not exists
     if "decision_boundary_results" not in st.session_state:
         st.session_state.decision_boundary_results = None
@@ -86,11 +102,11 @@ def _run_analysis_if_needed(
 
     # Determine if analysis needs to be run
     should_run = False
-    if st.session_state.decision_boundary_results is None:
-        should_run = True
-    elif "decision_boundary_last_params" not in st.session_state:
-        should_run = True
-    elif st.session_state.decision_boundary_last_params != current_run_params:
+    if (
+        st.session_state.decision_boundary_results is None
+        or "decision_boundary_last_params" not in st.session_state
+        or st.session_state.decision_boundary_last_params != current_run_params
+    ):
         should_run = True
 
     if should_run:
@@ -111,7 +127,7 @@ def _run_analysis_if_needed(
                 st.session_state.decision_boundary_results = None
 
 
-def _rules_dataframe(explanation):
+def _rules_dataframe(explanation: Explanation) -> pd.DataFrame:
     """Format the rules of an explanation for display: shares as percentages, readable headers."""
     rules = explanation.to_frame("rules")
     table = pd.DataFrame(
@@ -129,7 +145,7 @@ def _rules_dataframe(explanation):
     return table
 
 
-def _display_results():
+def _display_results() -> None:
     if st.session_state.decision_boundary_results is not None:
         try:
             st.markdown("### Decision Boundaries (Pre vs Post)")
@@ -168,7 +184,15 @@ def _display_results():
                 st.rerun()
 
 
-def _render_decision_boundary_tab_content(X_before, y_before, X_after, y_after, model_class, model_params, feature_names=None):
+def _render_decision_boundary_tab_content(
+    X_before: pd.DataFrame,
+    y_before: pd.Series,
+    X_after: pd.DataFrame,
+    y_after: pd.Series,
+    model_class: type[BaseModel] | None,
+    model_params: dict[str, Any] | None,
+    feature_names: list[str] | None = None,
+) -> None:
     ssnp_epochs, grid_size = _render_ssnp_config(X_before)
     _run_analysis_if_needed(
         X_before, y_before, X_after, y_after, model_class, model_params, ssnp_epochs, grid_size, feature_names
@@ -177,8 +201,14 @@ def _render_decision_boundary_tab_content(X_before, y_before, X_after, y_after, 
 
 
 def render_decision_boundary_tab(
-    X_before, y_before, X_after, y_after, model_class=None, model_params=None, feature_names=None
-):
+    X_before: pd.DataFrame,
+    y_before: pd.Series,
+    X_after: pd.DataFrame,
+    y_after: pd.Series,
+    model_class: type[BaseModel] | None = None,
+    model_params: dict[str, Any] | None = None,
+    feature_names: list[str] | None = None,
+) -> None:
     """Renders the Decision Boundary Analysis tab.
 
     Args:

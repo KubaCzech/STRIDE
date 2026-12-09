@@ -2,6 +2,7 @@
 
 import itertools
 from enum import Enum
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -54,7 +55,7 @@ class RiverDataset(BaseDataset):
     ) -> None:
         self.dataset_name = name
         if self.dataset_name == RiverDatasetType.ELECTRICITY.value:
-            self.dataset = datasets.Elec2()
+            self.dataset: Any = datasets.Elec2()
         elif self.dataset_name == RiverDatasetType.AIRLINES.value:
             self.dataset = datasets.AirlinePassengers()
         elif self.dataset_name == RiverDatasetType.BIKES.value:
@@ -68,10 +69,12 @@ class RiverDataset(BaseDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return f"{self.dataset_name.lower()}_drift"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return f"{self.dataset_name} Drift"
 
     def _generate(self) -> tuple[pd.DataFrame, pd.Series]:

@@ -1,9 +1,10 @@
-"""
-STRIDE: Explainable AI and Drift Detection Framework.
+"""STRIDE: Explainable AI and Drift Detection Framework.
 
 A comprehensive research framework for detecting, characterizing, and explaining
 concept drift in machine learning pipelines.
 """
+
+import logging
 
 from . import (
     base,
@@ -20,6 +21,12 @@ from . import (
     stats,
     validation,
 )
+from .boundary import DecisionBoundaryExplainer
+from .clustering import ClusterDriftDetector
+
+# Top-level convenient access to core estimators and analyzers
+from .datasets import DriftBlender, FeatureMatcher, SemiSyntheticDriftDataset
+from .drift import ErrorRateDriftDescriptor
 from .exceptions import (
     ConfigurationError,
     DataValidationError,
@@ -28,19 +35,16 @@ from .exceptions import (
     OptionalDependencyError,
     StrideError,
 )
-
-# Top-level convenient access to core estimators and analyzers
-from .datasets import DriftBlender, FeatureMatcher, SemiSyntheticDriftDataset
-from .drift import ErrorRateDriftDescriptor
-from .models import MODELS, BaseModel, MLPModel, RandomForestModel
-from .results import DetectionResult, DriftDescription, Explanation
-from .boundary import DecisionBoundaryExplainer
-from .clustering import ClusterDriftDetector
 from .importance import FeatureImportanceExplainer
+from .models import MODELS, BaseModel, MLPModel, RandomForestModel
 from .recurrence import RecurringConceptAnalyzer
+from .results import DetectionResult, DriftDescription, Explanation
 from .stats import DescriptiveStatisticsDetector, StatisticalTestsDetector
 
 __version__ = "0.4.0"
+
+# The library reports through `logging` and stays silent until the application configures it.
+logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 __all__ = [
     "__version__",

@@ -4,28 +4,28 @@ import subprocess
 import sys
 import unittest
 from unittest.mock import patch
+
 import numpy as np
 import pandas as pd
 
+from stride.boundary.analysis import DecisionBoundaryExplainer
+from stride.boundary.ssnp import SSNP
+from stride.clustering.xmeans import run_xmeans
 from stride.common import DataDimensionsReducer, ReducerType
 from stride.datasets.sea_drift import SeaDriftDataset
 from stride.drift import ErrorRateDriftDescriptor
 from stride.exceptions import OptionalDependencyError
-from stride.models import MLPModel, RandomForestModel
-from stride.plotting.stream import plot_feature_space, plot_data_stream
-from stride.boundary.analysis import DecisionBoundaryExplainer
-from stride.boundary.ssnp import SSNP
-from stride.clustering.xmeans import run_xmeans
 from stride.importance.analysis import FeatureImportanceExplainer
 from stride.importance.methods import calculate_feature_importance
+from stride.models import MLPModel, RandomForestModel
+from stride.plotting.stream import plot_data_stream, plot_feature_space
 from stride.recurrence.methods import cluster_windows
 from stride.stats import (
     DescriptiveStatisticsDetector,
-    StatisticalTestType,
     StatisticalTestsDetector,
+    StatisticalTestType,
     StatisticsType,
 )
-
 
 # Mapping of optional third-party modules to mock as absent
 MOCKED_ABSENT_OPTIONAL_MODULES = {
@@ -263,34 +263,6 @@ class TestOptionalDependencyGuardrails(unittest.TestCase):
             self.assertEqual(ctx.exception.package_name, "tensorflow")
             self.assertEqual(ctx.exception.extra_name, "deeplearning")
             self.assertIn("pip install stride-xai[deeplearning]", str(ctx.exception))
-
-    def test_matplotlib_stream_plotting_missing_raises_optional_dependency_error(self):
-        with patch("stride.plotting.stream._HAS_MATPLOTLIB", False):
-            with self.assertRaises(OptionalDependencyError) as ctx:
-                plot_feature_space(
-                    feature_names=["f1", "f2"],
-                    X_before=self.X[:20, :2],
-                    X_after=self.X[20:, :2],
-                    y_before=self.y[:20],
-                    y_after=self.y[20:],
-                    class_colors={0: "red", 1: "blue"},
-                )
-            self.assertEqual(ctx.exception.package_name, "matplotlib")
-            self.assertEqual(ctx.exception.extra_name, "vis")
-            self.assertIn("pip install stride-xai[vis]", str(ctx.exception))
-
-            with self.assertRaises(OptionalDependencyError) as ctx:
-                plot_data_stream(
-                    X=self.X,
-                    y=self.y,
-                    window_before_start=0,
-                    window_after_start=20,
-                    window_length=20,
-                    feature_names=["f1", "f2", "f3", "f4"],
-                )
-            self.assertEqual(ctx.exception.package_name, "matplotlib")
-            self.assertEqual(ctx.exception.extra_name, "vis")
-            self.assertIn("pip install stride-xai[vis]", str(ctx.exception))
 
 
 if __name__ == "__main__":

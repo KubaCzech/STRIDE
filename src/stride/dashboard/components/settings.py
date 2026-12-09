@@ -1,7 +1,14 @@
+"""Widgets built from a settings schema."""
+
+from collections.abc import Callable
+from typing import Any
+
 import streamlit as st
 
 
-def _render_list_of_int_input(setting, key, value, default, on_change):
+def _render_list_of_int_input(
+    setting: dict[str, Any], key: str, value: Any, default: Any, on_change: Callable[[], None] | None
+) -> list[int]:
     label = setting["label"]
     # Ensure value is a list
     current_list = value if isinstance(value, list) else list(value) if isinstance(value, tuple) else []
@@ -41,7 +48,7 @@ def _render_list_of_int_input(setting, key, value, default, on_change):
     return new_list
 
 
-def _render_simple_input(setting, key, on_change):
+def _render_simple_input(setting: dict[str, Any], key: str, on_change: Callable[[], None] | None) -> Any:
     label = setting["label"]
     help_text = setting.get("help", "")
     st_type = setting["type"]
@@ -76,7 +83,11 @@ def _render_simple_input(setting, key, on_change):
 
 
 def render_settings_from_schema(
-    schema: list[dict], on_change=None, initial_values=None, force_update=False, key_prefix=""
+    schema: list[dict],
+    on_change: Callable[[], None] | None = None,
+    initial_values: dict[str, Any] | None = None,
+    force_update: bool = False,
+    key_prefix: str = "",
 ) -> dict:
     """Render Streamlit widgets based on a settings schema.
 
@@ -90,7 +101,7 @@ def render_settings_from_schema(
     Returns:
         A dictionary of selected parameter values.
     """
-    params = {}
+    params: dict[str, Any] = {}
 
     if not schema:
         return params

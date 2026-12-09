@@ -44,13 +44,15 @@ class SineMultiWindowDataset(MultiWindowDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "sine_multi_window"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "Sine Multi-Window"
 
-    def _make_generator(self, drift_position: Sequence[int] | int) -> Sine:
+    def _make_generator(self, drift_position: list[int] | int) -> Sine:
         return Sine(
             drift_position=drift_position,
             drift_duration=self.drift_duration,

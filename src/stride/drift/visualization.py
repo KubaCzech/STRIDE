@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike
 
 from stride.exceptions import OptionalDependencyError
 from stride.results import DriftDescription
@@ -49,7 +50,7 @@ PLOT_STYLES: tuple[str, ...] = ("paper", "plain")
 
 def summarize_drifts(
     drift_descriptions: Sequence[DriftDescription],
-    error_rate: Sequence[float],
+    error_rate: ArrayLike,
     rate_calculation_sample_size: int,
     take_max_for_end: bool = True,
 ) -> pd.DataFrame:
@@ -164,7 +165,7 @@ def compare_with_ground_truth(
 
 def plot_drift_detection(
     drift_descriptions: Sequence[DriftDescription],
-    error_rate: Sequence[float],
+    error_rate: ArrayLike,
     rate_calculation_sample_size: int,
     take_max_for_end: bool = True,
     start_index: int | None = None,

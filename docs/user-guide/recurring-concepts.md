@@ -154,3 +154,12 @@ print(storage.compare_window_to_all(0).round(3).tolist())
 ```
 
 `prepare_dataset_from_generator` cuts a stream into windows in the format of river and `create_prototypes_for_stream` fills a `FullWindowStorage` with the prototypes of every window; `threshold_test` and `clustered_labels_accuracy` evaluate distances and clusters against known concepts.
+
+Both long steps report their progress when called with `verbose=True`. The messages go through `logging`, at level `INFO`, to loggers below `stride.recurrence`; they appear once the application configures logging:
+
+```python
+import logging
+
+logging.basicConfig(level=logging.INFO)
+distances = storage.compute_distance_matrix(verbose=True)
+```

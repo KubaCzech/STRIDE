@@ -5,7 +5,6 @@ from river.drift import ADWIN
 from stride.base import ModelLayerMixin, StreamAnalyzer
 from stride.results import DriftDescription
 
-
 __all__ = [
     "DualADWIN",
 ]

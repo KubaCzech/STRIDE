@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from typing import Any
+
 import numpy as np
 import pandas as pd
 from scipy.optimize import linear_sum_assignment
@@ -10,7 +11,6 @@ from sklearn.decomposition import PCA
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
 from stride.exceptions import ConfigurationError, DataValidationError
-
 
 __all__ = [
     "FeatureAlignmentResult",
@@ -31,8 +31,7 @@ class FeatureAlignmentResult:
 
 
 class FeatureMatcher:
-    """
-    Aligns and matches feature spaces between two distinct datasets or cohorts.
+    """Aligns and matches feature spaces between two distinct datasets or cohorts.
 
     Supports exact column matching, user-specified manual dictionary mapping,
     statistical distribution matching (Wasserstein/KS bipartite assignment),

@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from scipy.spatial.distance import jensenshannon
 from scipy.special import rel_entr
 from scipy.stats import anderson_ksamp, ks_2samp, wasserstein_distance
@@ -190,8 +191,9 @@ class StatisticalTestsDetector(DataLayerMixin, WindowPairAnalyzer):
         windows = self._validate_windows(X_before, y_before, X_after, y_after)
 
         scaler = DataScaler(ScalingType.MinMax)
-        scaled_before = scaler.fit_transform(windows.X_before, return_df=True)
-        scaled_after = scaler.transform(windows.X_after, return_df=True)
+        # The windows are data frames, so the scaler returns data frames.
+        scaled_before: pd.DataFrame = scaler.fit_transform(windows.X_before, return_df=True)
+        scaled_after: pd.DataFrame = scaler.transform(windows.X_after, return_df=True)
 
         thresholds = {
             StatisticalTestType.KolmogorovSmirnov: self.alpha,
@@ -201,7 +203,7 @@ class StatisticalTestsDetector(DataLayerMixin, WindowPairAnalyzer):
             StatisticalTestType.KullbackLeibler: self.kl_thr,
         }
         skipped = [label for label in windows.classes if label not in windows.common_classes]
-        rows = []
+        rows: list[dict[str, Any]] = []
         for label in windows.classes:
             in_before, in_after = windows.y_before == label, windows.y_after == label
             for feature in windows.feature_names:
@@ -278,6 +280,7 @@ class StatisticalTestsDetector(DataLayerMixin, WindowPairAnalyzer):
             return float(result.statistic), float(result.pvalue)
         if test is StatisticalTestType.Wasserstein:
             return float(wasserstein_distance(*scaled)), float("nan")
+        assert divergences is not None  # the caller computes them for the two divergences
         if test is StatisticalTestType.JensenShannon:
             return divergences[0], float("nan")
         return divergences[1], float("nan")

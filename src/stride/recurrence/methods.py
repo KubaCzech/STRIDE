@@ -1,5 +1,6 @@
 """Steps of the recurring concept analysis: prototypes per window, clusters of windows, and their evaluation."""
 
+import logging
 from collections.abc import Sequence
 from typing import Any
 
@@ -23,6 +24,8 @@ __all__ = [
     "require_hdbscan",
     "threshold_test",
 ]
+
+logger = logging.getLogger(__name__)
 
 _MIN_PROTOTYPES = 3
 """A class with fewer prototypes than this gets its prototypes selected again, on its samples alone."""
@@ -121,7 +124,7 @@ def cluster_windows(
     return labels
 
 
-def get_drift_from_clusters(labels: Sequence[int]) -> list[int]:
+def get_drift_from_clusters(labels: Sequence[int] | np.ndarray) -> list[int]:
     """Find the windows at which the concept changes.
 
     Args:
@@ -265,14 +268,14 @@ def create_prototypes_for_stream(
         storage: Storage that receives every window with its prototypes.
         dataset: The windows as pairs of samples (dictionaries of feature values) and labels, as
             returned by `prepare_dataset_from_generator`.
-        verbose: Whether progress is printed.
+        verbose: Whether progress is logged at level INFO, to the logger `stride.recurrence.methods`.
         alpha: Stopping threshold of A-PETE: the selection ends when a new prototype improves the
             coverage by less than this share.
         fallback_alpha: Threshold of the second selection for a class with too few prototypes.
     """
     for i in range(len(dataset)):
         if verbose and i % 10 == 0:
-            print(f"{i}/{len(dataset)}")
+            logger.info("Window %d/%d", i, len(dataset))
 
         x_block, y_block = dataset[i]
 
@@ -285,7 +288,9 @@ def create_prototypes_for_stream(
         for class_name in set(y_block):
             if len(current_prototypes[class_name]) < _MIN_PROTOTYPES:
                 if verbose:
-                    print("Anomaly detected. Window:", i, "class:", class_name)
+                    logger.info(
+                        "Window %d: fewer than %d prototypes of class %s, selecting again.", i, _MIN_PROTOTYPES, class_name
+                    )
 
                 x_block_class = tuple(x for x, y in zip(x_block, y_block) if y == class_name)
                 y_block_class = tuple([class_name] * len(x_block_class))
@@ -295,7 +300,7 @@ def create_prototypes_for_stream(
         storage.store_window(iteration=i, x=x_block, y=y_block, prototypes=current_prototypes, explainer=None, drift=False)
 
     if verbose:
-        print(f"\nStored {len(storage.get_all_iterations())} windows")
+        logger.info("Stored %d windows", len(storage.get_all_iterations()))
 
 
 def prepare_dataset_from_generator(X: Any, y: Any, window_size: int) -> list[list[tuple]]:

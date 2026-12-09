@@ -12,8 +12,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from stride.plotting import plot_class_share_over_time, plot_feature_target_relationship
 from stride.clustering.visualization import plot_centers_shift
+from stride.plotting import plot_class_share_over_time, plot_feature_target_relationship
 from stride.recurrence.visualization import (
     plot_distance_matrix,
     plot_distance_to_all_windows,

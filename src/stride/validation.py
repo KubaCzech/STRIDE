@@ -314,7 +314,7 @@ def check_window_pair(
         DataValidationError: If a window has wrong content, or two data frames have different
             column names.
     """
-    options = {"min_samples": min_samples, "min_features": min_features, "allow_nan": allow_nan}
+    options: dict[str, Any] = {"min_samples": min_samples, "min_features": min_features, "allow_nan": allow_nan}
     before = check_features(X_before, name="X_before", feature_names=feature_names, **options)
     after = check_features(X_after, name="X_after", feature_names=feature_names, **options)
 

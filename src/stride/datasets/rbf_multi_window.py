@@ -41,13 +41,15 @@ class RbfMultiWindowDataset(MultiWindowDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "rbf_multi_window"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "RBF Multi-Window"
 
-    def _make_generator(self, drift_position: Sequence[int] | int) -> Rbf:
+    def _make_generator(self, drift_position: list[int] | int) -> Rbf:
         return Rbf(
             drift_position=drift_position,
             drift_duration=self.drift_duration,

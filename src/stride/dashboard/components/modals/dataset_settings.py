@@ -1,14 +1,19 @@
+"""Dialog with the parameters of the selected dataset and a preview of its stream."""
+
+from typing import Any
+
 import streamlit as st
-from stride.datasets import DatasetRegistry
+
 from stride.dashboard.components.settings import render_settings_from_schema
-from stride.dashboard.utils import accepted_params, generation_params, get_dataset_settings_schema
 from stride.dashboard.config.dataset_schemas import get_dataset_available_settings
+from stride.dashboard.utils import accepted_params, generation_params, get_dataset_settings_schema
+from stride.datasets import BaseDataset, DatasetRegistry
 
 
-def _get_preview_features(registry, selected_dataset, temp_dataset_params, window_length):
-    """
-    Helper to get available features for preview.
-    """
+def _get_preview_features(
+    registry: DatasetRegistry, selected_dataset: BaseDataset, temp_dataset_params: dict[str, Any], window_length: int
+) -> list[str]:
+    """Helper to get available features for preview."""
     try:
         # Check if imported
         registry_info = registry.get_dataset_info(selected_dataset.name)
@@ -32,10 +37,14 @@ def _get_preview_features(registry, selected_dataset, temp_dataset_params, windo
     return []
 
 
-def _render_feature_selection(selected_dataset, dataset_key, registry, temp_dataset_params, window_length):
-    """
-    Renders feature selection UI.
-    """
+def _render_feature_selection(
+    selected_dataset: BaseDataset,
+    dataset_key: str,
+    registry: DatasetRegistry,
+    temp_dataset_params: dict[str, Any],
+    window_length: int,
+) -> None:
+    """Renders feature selection UI."""
     st.subheader("Feature Selection")
 
     preview_features = _get_preview_features(registry, selected_dataset, temp_dataset_params, window_length)
@@ -72,8 +81,8 @@ def _render_feature_selection(selected_dataset, dataset_key, registry, temp_data
         st.session_state[feature_key] = []
 
 
-def _on_setting_change_handler(available_settings):
-    """Callback when settings dropdown changes"""
+def _on_setting_change_handler(available_settings: dict[str, Any]) -> None:
+    """Callback when settings dropdown changes."""
     selected = st.session_state.setting_selectbox
     if selected == "Not selected":
         st.session_state.selected_setting = None
@@ -86,7 +95,7 @@ def _on_setting_change_handler(available_settings):
         st.session_state.force_update_widgets = True
 
 
-def _get_cleaned_available_settings(selected_dataset):
+def _get_cleaned_available_settings(selected_dataset: BaseDataset) -> tuple[dict[str, Any], str | None]:
     """Retrieves and cleans available settings from the dataset."""
     available_settings = get_dataset_available_settings(selected_dataset.name)
     cleaned_available_settings = {}
@@ -103,11 +112,9 @@ def _get_cleaned_available_settings(selected_dataset):
     return cleaned_available_settings, default_preset_name
 
 
-def _sync_selected_setting_with_params(cleaned_available_settings):
-    """
-    Reverse Lookup: If this is a fresh open (no temp keys), sync selected_setting with current params.
-    """
-    has_temp_keys = any(k.startswith("temp_dataset_param_") for k in st.session_state.keys())
+def _sync_selected_setting_with_params(cleaned_available_settings: dict[str, Any]) -> None:
+    """Reverse Lookup: If this is a fresh open (no temp keys), sync selected_setting with current params."""
+    has_temp_keys = any(k.startswith("temp_dataset_param_") for k in st.session_state)
 
     if not has_temp_keys and st.session_state.dataset_params:
         # Assume "Not selected" unless we find a match
@@ -127,10 +134,8 @@ def _sync_selected_setting_with_params(cleaned_available_settings):
                 break
 
 
-def _check_preset_modification(cleaned_available_settings):
-    """
-    Early detection of modifications to preset.
-    """
+def _check_preset_modification(cleaned_available_settings: dict[str, Any]) -> None:
+    """Early detection of modifications to preset."""
     if (
         st.session_state.selected_setting
         and st.session_state.selected_setting in cleaned_available_settings
@@ -142,17 +147,16 @@ def _check_preset_modification(cleaned_available_settings):
         for k, v in current_preset_params.items():
             widget_key = f"temp_dataset_param_{k}"
             # Only check if the widget key exists in session state
-            if widget_key in st.session_state:
-                if st.session_state[widget_key] != v:
-                    is_modified = True
-                    break
+            if widget_key in st.session_state and st.session_state[widget_key] != v:
+                is_modified = True
+                break
 
         if is_modified:
             st.session_state.selected_setting = None
             st.session_state.setting_selectbox = "Not selected"
 
 
-def _render_preset_selectbox(cleaned_available_settings):
+def _render_preset_selectbox(cleaned_available_settings: dict[str, Any]) -> None:
     """Renders the settings preset dropdown."""
     if not cleaned_available_settings:
         return
@@ -184,7 +188,14 @@ def _render_preset_selectbox(cleaned_available_settings):
 
 
 @st.dialog("Dataset Settings")
-def open_dataset_settings_modal(selected_dataset, window_length, dataset_key):
+def open_dataset_settings_modal(selected_dataset: BaseDataset, window_length: int, dataset_key: str) -> None:
+    """Open the dialog in which the parameters of a dataset are set.
+
+    Args:
+        selected_dataset: Dataset object chosen in the sidebar.
+        window_length: Number of samples per window.
+        dataset_key: Key of the dataset in `DATASETS`.
+    """
     st.write(f"Configure advanced settings for **{selected_dataset.display_name}**.")
 
     # 3. Settings Preset Selection

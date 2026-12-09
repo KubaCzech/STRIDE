@@ -132,7 +132,7 @@ def calculate_shift_significance(
     """
     from scipy.stats import chi2
 
-    def _welch_z(diff, var_a, var_b):
+    def _welch_z(diff: np.ndarray, var_a: np.ndarray, var_b: np.ndarray) -> np.ndarray:
         se = np.sqrt(var_a + var_b)
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.where(se > 0, diff / np.where(se > 0, se, 1.0), np.where(diff == 0, 0.0, np.inf) * np.sign(diff))

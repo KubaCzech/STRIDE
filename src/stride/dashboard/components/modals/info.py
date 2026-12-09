@@ -1,8 +1,10 @@
+"""Dialog that explains the dashboard."""
+
 import streamlit as st
 
 
 @st.dialog("About this Dashboard")
-def show_info_modal():
+def show_info_modal() -> None:
     """Displays the general information modal for the dashboard."""
     st.markdown("""
     Welcome to the Concept Drift Analysis Dashboard. This tool allows you to:

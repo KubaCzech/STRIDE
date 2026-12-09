@@ -43,13 +43,15 @@ class RandomTreeMultiWindowDataset(MultiWindowDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "random_tree_multi_window"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "Random Tree Multi-Window"
 
-    def _make_generator(self, drift_position: Sequence[int] | int) -> RandomTree:
+    def _make_generator(self, drift_position: list[int] | int) -> RandomTree:
         return RandomTree(
             drift_position=drift_position,
             drift_duration=self.drift_duration,

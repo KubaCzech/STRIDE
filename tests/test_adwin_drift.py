@@ -1,17 +1,17 @@
 import unittest
+
 import numpy as np
-from sklearn.linear_model import SGDClassifier
 from river.drift import ADWIN
+from sklearn.linear_model import SGDClassifier
 
 from stride.datasets import (
     HyperplaneDriftDataset,
     LinearWeightInversionDriftDataset,
-    RBFDriftDataset,
     RandomTreeMultiWindowDataset,
+    RBFDriftDataset,
     SeaDriftDataset,
 )
-from stride.drift import ErrorRateDriftDescriptor
-from stride.drift import DriftDescription
+from stride.drift import DriftDescription, ErrorRateDriftDescriptor
 
 
 class TestADWINSyntheticIntegration(unittest.TestCase):

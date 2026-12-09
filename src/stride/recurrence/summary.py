@@ -57,9 +57,11 @@ def _nearest_classes(samples: Sequence[Mapping], prototypes: Mapping[Any, Sequen
     return nearest
 
 
-def _samples_nearest_to(prototype: Mapping, class_prototypes: Sequence[Mapping], samples: Sequence[Mapping], candidates):
+def _samples_nearest_to(
+    prototype: Mapping, class_prototypes: Sequence[Mapping], samples: Sequence[Mapping], candidates: Sequence[int]
+) -> list[int]:
     """Those of the candidate samples to which no other prototype of the class is closer."""
-    chosen = []
+    chosen: list[int] = []
     for index in candidates:
         sample = samples[index]
         own = _distance(prototype, sample)

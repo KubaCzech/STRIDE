@@ -1,10 +1,16 @@
+"""Dialog with the parameters of the selected model."""
+
+from typing import Any
+
 import streamlit as st
+
 from stride.dashboard.components.settings import render_settings_from_schema
-from stride.dashboard.config.model_schemas import get_model_schema, get_model_available_settings
+from stride.dashboard.config.model_schemas import get_model_available_settings, get_model_schema
+from stride.models import BaseModel
 
 
-def _on_model_setting_change_handler(model_available_settings, model_name):
-    """Callback when model settings dropdown changes"""
+def _on_model_setting_change_handler(model_available_settings: dict[str, Any], model_name: str) -> None:
+    """Callback when model settings dropdown changes."""
     selectbox_key = f"model_setting_selectbox_{model_name}"
     setting_key = f"selected_model_setting_{model_name}"
     force_key = f"force_update_model_widgets_{model_name}"
@@ -23,7 +29,7 @@ def _on_model_setting_change_handler(model_available_settings, model_name):
     st.session_state.model_params_by_model[model_name] = st.session_state.model_params.copy()
 
 
-def _get_cleaned_model_settings(temp_model):
+def _get_cleaned_model_settings(temp_model: BaseModel) -> tuple[dict[str, Any], str | None]:
     """Retrieves and cleans available settings from the model."""
     model_available_settings = get_model_available_settings(temp_model.name)
     cleaned_available_settings = {}
@@ -40,9 +46,9 @@ def _get_cleaned_model_settings(temp_model):
     return cleaned_available_settings, default_preset_name
 
 
-def _sync_selected_model_setting(cleaned_available_settings, model_name):
+def _sync_selected_model_setting(cleaned_available_settings: dict[str, Any], model_name: str) -> None:
     """Syncs selected setting with current params if fresh open."""
-    has_temp_keys = any(k.startswith("temp_model_param_") for k in st.session_state.keys())
+    has_temp_keys = any(k.startswith("temp_model_param_") for k in st.session_state)
     setting_key = f"selected_model_setting_{model_name}"
 
     model_params_by_model = st.session_state.get("model_params_by_model", {})
@@ -61,7 +67,7 @@ def _sync_selected_model_setting(cleaned_available_settings, model_name):
                 break
 
 
-def _check_model_preset_modification(cleaned_available_settings, model_name):
+def _check_model_preset_modification(cleaned_available_settings: dict[str, Any], model_name: str) -> None:
     """Checks if the current preset has been modified."""
     setting_key = f"selected_model_setting_{model_name}"
     selectbox_key = f"model_setting_selectbox_{model_name}"
@@ -74,17 +80,16 @@ def _check_model_preset_modification(cleaned_available_settings, model_name):
 
         for k, v in current_preset_params.items():
             widget_key = f"temp_model_param_{k}"
-            if widget_key in st.session_state:
-                if st.session_state[widget_key] != v:
-                    is_modified = True
-                    break
+            if widget_key in st.session_state and st.session_state[widget_key] != v:
+                is_modified = True
+                break
 
         if is_modified:
             st.session_state[setting_key] = None
             st.session_state[selectbox_key] = "Not selected"
 
 
-def _render_model_preset_selectbox(cleaned_available_settings, model_name):
+def _render_model_preset_selectbox(cleaned_available_settings: dict[str, Any], model_name: str) -> None:
     """Renders the model preset dropdown."""
     if not cleaned_available_settings:
         return
@@ -116,7 +121,7 @@ def _render_model_preset_selectbox(cleaned_available_settings, model_name):
     )
 
 
-def _render_model_preset_selection(temp_model):
+def _render_model_preset_selection(temp_model: BaseModel) -> None:
     """Renders the dropdown for selecting model presets."""
     model_name = temp_model.name
     setting_key = f"selected_model_setting_{model_name}"
@@ -151,7 +156,12 @@ def _render_model_preset_selection(temp_model):
 
 
 @st.dialog("Model Settings")
-def open_model_settings_modal(selected_model_class):
+def open_model_settings_modal(selected_model_class: type[BaseModel]) -> None:
+    """Open the dialog in which the parameters of a model are set.
+
+    Args:
+        selected_model_class: Model wrapper class chosen in the sidebar.
+    """
     # Instantiate temporarily to get schema/settings/display_name
     temp_model = selected_model_class()
     model_name = temp_model.name

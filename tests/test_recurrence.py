@@ -18,10 +18,9 @@ import pandas as pd
 from matplotlib.figure import Figure
 from river import forest
 
+from stride import recurrence
 from stride.base import Layer
 from stride.exceptions import ConfigurationError, DataValidationError, DimensionalityError
-from stride.results import Explanation
-from stride import recurrence
 from stride.recurrence import (
     MEASURES,
     WINDOW_MEASURES,
@@ -41,11 +40,12 @@ from stride.recurrence.methods import (
 from stride.recurrence.visualization import (
     describe_window,
     plot_cluster_timeline,
+    plot_distance_matrix,
     plot_distance_to_all_windows,
     plot_prototype_comparison,
     plot_threshold_analysis_results,
-    plot_distance_matrix,
 )
+from stride.results import Explanation
 
 try:
     import hdbscan  # noqa: F401
@@ -341,15 +341,28 @@ class TestRecurringConceptPipeline(unittest.TestCase):
 
         pd.testing.assert_frame_equal(storage.compute_distance_matrix(), self.storage.compute_distance_matrix())
 
-    def test_progress_is_printed_only_when_verbose(self):
+    def test_progress_is_logged_only_when_verbose(self):
         output = io.StringIO()
-        with contextlib.redirect_stdout(output):
+        with contextlib.redirect_stdout(output), self.assertNoLogs("stride.recurrence", level="INFO"):
             self.storage.compute_distance_matrix()
+
+        with (
+            contextlib.redirect_stdout(output),
+            self.assertLogs("stride.recurrence.full_window_storage", level="INFO") as logs,
+        ):
+            self.storage.compute_distance_matrix(verbose=True)
+
+        self.assertIn("12x12", logs.output[0])
+        # Nothing is printed: the library reports through `logging`.
         self.assertEqual(output.getvalue(), "")
 
-        with contextlib.redirect_stdout(output):
-            self.storage.compute_distance_matrix(verbose=True)
-        self.assertIn("12x12", output.getvalue())
+    def test_the_selection_of_prototypes_logs_its_progress(self):
+        storage = FullWindowStorage()
+        with self.assertLogs("stride.recurrence.methods", level="INFO") as logs:
+            create_prototypes_for_stream(forest.ARFClassifier(seed=42, n_models=3), storage, self.dataset[:2], verbose=True)
+
+        self.assertIn("Window 0/2", logs.output[0])
+        self.assertIn("Stored 2 windows", logs.output[-1])
 
     def test_prototype_comparison_plot(self):
         fig = plot_prototype_comparison(self.storage, [0, 5, 9])

@@ -21,8 +21,6 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 
 from stride.base import Layer
-from stride.exceptions import ConfigurationError, DimensionalityError
-from stride.results import Explanation
 from stride.boundary import (
     RULE_COLUMNS,
     DecisionBoundaryExplainer,
@@ -34,6 +32,8 @@ from stride.boundary import (
     plot_categorical_drift_map,
     plot_decision_boundary,
 )
+from stride.exceptions import ConfigurationError, DimensionalityError
+from stride.results import Explanation
 
 try:
     import tensorflow  # noqa: F401

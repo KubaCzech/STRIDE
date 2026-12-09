@@ -292,16 +292,19 @@ def measure_clusters(
 
         for k in sorted(ids_before | ids_after):
             a, b = members[k]
-            is_tracked = len(a) > 0 and len(b) > 0
+            # A centroid is None exactly when the cluster has no samples in that window.
+            center_before, center_after = centroids_before[k], centroids_after[k]
+            is_tracked = center_before is not None and center_after is not None
             tests = significance[k] if significance is not None and is_tracked else None
 
             def row(measure: str, feature: str | None, value: float, flagged: bool, **more: Any) -> dict[str, Any]:
-                base = {"class": label, "feature": feature, "measure": measure, "value": value, "flagged": flagged}
-                return {**base, "cluster": k, "before": np.nan, "after": np.nan, "p_value": np.nan, **more}
+                # The function is called only within this iteration, so it sees the current label and cluster.
+                base = {"class": label, "feature": feature, "measure": measure, "value": value, "flagged": flagged}  # noqa: B023
+                return {**base, "cluster": k, "before": np.nan, "after": np.nan, "p_value": np.nan, **more}  # noqa: B023
 
             distance, centroid_flagged = np.nan, False
-            if is_tracked:
-                distance = float(np.linalg.norm(centroids_after[k] - centroids_before[k]))
+            if center_before is not None and center_after is not None:
+                distance = float(np.linalg.norm(center_after - center_before))
                 centroid_flagged = bool(distance > settings.thr_centroid_shift) and (
                     tests is None or bool(tests["centroid_p"] < settings.alpha)
                 )
@@ -338,8 +341,8 @@ def measure_clusters(
                         )
                     )
 
-            spread_before = _spread(a, centroids_before[k]) if len(a) else np.nan
-            spread_after = _spread(b, centroids_after[k]) if len(b) else np.nan
+            spread_before = _spread(a, center_before) if center_before is not None else np.nan
+            spread_after = _spread(b, center_after) if center_after is not None else np.nan
             spread_change, spread_flagged, z = np.nan, False, np.nan
             if is_tracked:
                 # A cluster of one sample has no spread; its change is then given in absolute terms.

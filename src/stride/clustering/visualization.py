@@ -3,20 +3,23 @@
 Every function returns the Matplotlib figure and does not show it.
 """
 
+from collections.abc import Callable, Mapping, Sequence
+from functools import wraps
+from typing import Any
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-import matplotlib.pyplot as plt
-
-from functools import wraps
+from matplotlib.colors import BoundaryNorm, ListedColormap
+from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
-from matplotlib.figure import Figure
-from typing import Mapping, Sequence, Union, Callable
-from matplotlib.colors import ListedColormap, BoundaryNorm
+from numpy.typing import ArrayLike
+
 from stride.common import DataDimensionsReducer, ReducerType
 from stride.exceptions import DataValidationError
-from stride.plotting._axes import figure_and_axes
+from stride.plotting._axes import figure_and_axes, figure_of
 from stride.plotting._labels import format_class_label
 from stride.results import DetectionResult, Explanation
 
@@ -70,26 +73,32 @@ DRIFT_COLOR = "#e74c3c"
 MISSING_COLOR = "#7f8c8d"
 
 
-def cluster_color(label: int) -> str:
+def cluster_color(label: float) -> str:
     """Colour of a cluster ID; the palette repeats for IDs beyond its length."""
     return colors[int(label) % len(colors)]
 
 
-def _axis_labels(X) -> tuple[str, str]:
+def _strength(result: DetectionResult) -> float:
+    """Strength of a result, which a result with permutation results always has."""
+    if result.strength is None:
+        raise DataValidationError("The result has no drift strength.")
+    return result.strength
+
+
+def _axis_labels(X: Any) -> tuple[str, str]:
     """Names of the two plotted dimensions: feature names, or "Component i" after dimensionality reduction."""
     columns = list(X.columns) if isinstance(X, pd.DataFrame) else ["component_1", "component_2"]
-    return tuple(
+    first, second = (
         str(c).replace("component_", "Component ") if str(c).startswith("component_") else str(c) for c in columns[:2]
     )
+    return first, second
 
 
 def _reduce_dimensions(
     n_components: int = 2,
     reducer: ReducerType = ReducerType.PCA,
-) -> Callable:
-    """
-    Decorator to automatically reduce the dimensionality of pandas DataFrame arguments
-    passed to the decorated function.
+) -> Callable[[Callable[..., Figure]], Callable[..., Figure]]:
+    """Reduce the dimensionality of the DataFrame arguments passed to the decorated function.
 
     The decorator:
     - Detects positional and keyword arguments of type `pd.DataFrame`
@@ -108,12 +117,12 @@ def _reduce_dimensions(
         A decorator that automatically transforms DataFrame arguments before calling the function.
     """
 
-    def decorator(func):
+    def decorator(func: Callable[..., Figure]) -> Callable[..., Figure]:
         @wraps(func)
-        def wrapper(*args, **kwargs):
-            ddr = None  # lazy init
+        def wrapper(*args: Any, **kwargs: Any) -> Figure:
+            ddr: DataDimensionsReducer | None = None  # lazy init
 
-            def reduce_df(X):
+            def reduce_df(X: Any) -> Any:
                 nonlocal ddr
                 if not isinstance(X, pd.DataFrame):
                     return X
@@ -141,7 +150,7 @@ def _reduce_dimensions(
     return decorator
 
 
-def _plot_clusters(X: pd.DataFrame, labels: Sequence[Union[float, int]], title: str) -> None:
+def _plot_clusters(X: pd.DataFrame, labels: ArrayLike, title: str) -> None:
     """Plot clusters with different colors for 2D data.
 
     Args:
@@ -150,10 +159,8 @@ def _plot_clusters(X: pd.DataFrame, labels: Sequence[Union[float, int]], title: 
         title: Title of the plot. Usually indicating before or after drift.
     """
     xlabel, ylabel = _axis_labels(X)
-    if hasattr(X, "values"):
-        X = X.values
-    if hasattr(labels, "values"):
-        labels = labels.values
+    points = np.asarray(X)
+    labels = np.asarray(labels)
 
     # Ensure labels are integers
     if labels.dtype.kind == "f":
@@ -163,7 +170,7 @@ def _plot_clusters(X: pd.DataFrame, labels: Sequence[Union[float, int]], title: 
 
     for ul in unique_labels:
         color = cluster_color(ul)
-        plt.scatter(X[labels == ul, 0], X[labels == ul, 1], color=color, label=f"Cluster {ul}", s=30)
+        plt.scatter(points[labels == ul, 0], points[labels == ul, 1], color=color, label=f"Cluster {ul}", s=30)
 
     plt.title(title)
     plt.xlabel(xlabel)
@@ -175,8 +182,8 @@ def _plot_clusters(X: pd.DataFrame, labels: Sequence[Union[float, int]], title: 
 def plot_drift_clustered(
     X_before: pd.DataFrame,
     X_after: pd.DataFrame,
-    cluster_labels_before: Sequence[Union[int, float]],
-    cluster_labels_after: Sequence[Union[int, float]],
+    cluster_labels_before: ArrayLike,
+    cluster_labels_after: ArrayLike,
     save: str | None = None,
 ) -> Figure:
     """Plot clusters from first and second data block to visualize drift for 2D data.
@@ -192,17 +199,6 @@ def plot_drift_clustered(
         The generated Matplotlib Figure.
     """
     fig = plt.figure(figsize=(12, 5))
-
-    # Normalize inputs
-    if hasattr(cluster_labels_before, "values"):
-        cluster_labels_before = cluster_labels_before.values
-    if hasattr(cluster_labels_after, "values"):
-        cluster_labels_after = cluster_labels_after.values
-
-    if cluster_labels_before.dtype.kind == "f":
-        cluster_labels_before = cluster_labels_before.astype(int)
-    if cluster_labels_after.dtype.kind == "f":
-        cluster_labels_after = cluster_labels_after.astype(int)
 
     # First data block
     plt.subplot(1, 2, 1)
@@ -221,12 +217,12 @@ def plot_drift_clustered(
 @_reduce_dimensions()
 def plot_clusters_by_class(
     X_before: pd.DataFrame,
-    y_before: Sequence[Union[int, float, str]],
+    y_before: ArrayLike,
     X_after: pd.DataFrame,
-    y_after: Sequence[Union[int, float, str]],
-    cluster_labels_before: Sequence[Union[int, float]],
-    cluster_labels_after: Sequence[Union[int, float]],
-    classes: Sequence[Union[int, float, str]] | None = None,
+    y_after: ArrayLike,
+    cluster_labels_before: ArrayLike,
+    cluster_labels_after: ArrayLike,
+    classes: Sequence[int | float | str] | None = None,
     save: str | None = None,
 ) -> Figure:
     """Plot clusters separated by class labels to visualize drift per class for 2D data.
@@ -252,6 +248,7 @@ def plot_clusters_by_class(
     Raises:
         DataValidationError: If one of `classes` occurs in neither data block.
     """
+    y_before, y_after = np.asarray(y_before), np.asarray(y_after)
     present = set(y_before).union(set(y_after))
     if classes is None:
         classes = sorted(present)
@@ -293,8 +290,8 @@ def plot_clusters_by_class(
 def plot_centers_shift(
     X_before: pd.DataFrame,
     X_after: pd.DataFrame,
-    cluster_labels_before: Sequence[Union[int, float]],
-    cluster_labels_after: Sequence[Union[int, float]],
+    cluster_labels_before: ArrayLike,
+    cluster_labels_after: ArrayLike,
     ax: plt.Axes | None = None,
     save: str | None = None,
 ) -> Figure:
@@ -311,6 +308,7 @@ def plot_centers_shift(
     Returns:
         The generated Matplotlib Figure.
     """
+    cluster_labels_before, cluster_labels_after = np.asarray(cluster_labels_before), np.asarray(cluster_labels_after)
     unique_labels_old = set(cluster_labels_before)
     unique_labels_new = set(cluster_labels_after)
 
@@ -344,16 +342,16 @@ def plot_centers_shift(
                 linestyle="--",
                 color=cluster_color(label),
             )
-            ax.scatter(*center_old, marker="x", color=cluster_color(label), s=60)
-            ax.scatter(*center_new, marker="o", color=cluster_color(label), s=60)
+            ax.scatter(center_old[0], center_old[1], marker="x", color=cluster_color(label), s=60)
+            ax.scatter(center_new[0], center_new[1], marker="o", color=cluster_color(label), s=60)
 
         # cluster disappeared (only old)
         elif center_old is not None:
-            ax.scatter(*center_old, marker="x", color=cluster_color(label), s=60)
+            ax.scatter(center_old[0], center_old[1], marker="x", color=cluster_color(label), s=60)
 
         # cluster appeared (only new)
         elif center_new is not None:
-            ax.scatter(*center_new, marker="o", color=cluster_color(label), s=60)
+            ax.scatter(center_new[0], center_new[1], marker="o", color=cluster_color(label), s=60)
 
     xlabel, ylabel = _axis_labels(X_before)
     ax.set_title("Cluster centroid shifts")
@@ -563,7 +561,7 @@ def plot_permutation_tests(
         ax.plot(np.percentile(null, 95), row, marker="|", color="black", markersize=9, markeredgewidth=1.4)
         face = observed if result.drift else "white"
         ax.plot(
-            result.strength,
+            _strength(result),
             row,
             marker="o",
             markersize=7,
@@ -587,7 +585,7 @@ def plot_permutation_tests(
         Line2D([], [], marker="|", linestyle="", markersize=9, markeredgewidth=1.4, color="black", label="95th percentile"),
     ]
     ax.legend(handles=handles, fontsize=8, ncol=2, loc="lower left", bbox_to_anchor=(0, 1.08), frameon=False)
-    fig = ax.figure
+    fig = figure_of(ax)
     if save is not None:
         fig.savefig(save, bbox_inches="tight")
     return fig
@@ -620,7 +618,7 @@ def plot_permutation_histogram(
 
     fig, ax, own_figure = figure_and_axes(ax, (8, 3.5))
     ax.hist(null_strengths, bins=15, color="#95a5a6", edgecolor="white", label="Random re-splits (sampling noise)")
-    ax.axvline(result.strength, color="#c0392b", linewidth=2, label=f"Observed strength (p = {result.p_value:.3f})")
+    ax.axvline(_strength(result), color="#c0392b", linewidth=2, label=f"Observed strength (p = {result.p_value:.3f})")
     ax.set_xlabel("Drift strength")
     ax.set_ylabel("Number of re-splits")
     ax.set_title("Permutation test")
@@ -668,7 +666,7 @@ def plot_cluster_fate(
     ax.grid(axis="x", alpha=0.3)
     ax.set_axisbelow(True)
     ax.legend(fontsize=8, ncol=3, loc="lower right", bbox_to_anchor=(1, 1.08), frameon=False)
-    fig = ax.figure
+    fig = figure_of(ax)
     if save is not None:
         fig.savefig(save, bbox_inches="tight")
     return fig
@@ -677,11 +675,11 @@ def plot_cluster_fate(
 @_reduce_dimensions()
 def plot_cluster_changes_by_class(
     X_before: pd.DataFrame,
-    y_before: Sequence[Union[int, float, str]],
+    y_before: ArrayLike,
     X_after: pd.DataFrame,
-    y_after: Sequence[Union[int, float, str]],
-    cluster_labels_before: Sequence[Union[int, float]],
-    cluster_labels_after: Sequence[Union[int, float]],
+    y_after: ArrayLike,
+    cluster_labels_before: ArrayLike,
+    cluster_labels_after: ArrayLike,
     n_cols: int = 3,
     save: str | None = None,
 ) -> Figure:

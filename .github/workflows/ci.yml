@@ -26,14 +26,34 @@ jobs:
         with:
           python-version: "3.12"
 
+      # The same version as in .pre-commit-config.yaml, so that both give the same verdict.
       - name: Install ruff
-        run: python -m pip install ruff
+        run: python -m pip install ruff==0.17.6
 
+      # Fails on a public name without a docstring, among the other rules of [tool.ruff.lint].
       - name: Lint
         run: ruff check .
 
       - name: Format check
         run: ruff format --check .
+
+  types:
+    name: Type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: python -m pip install uv
+
+      # The dependencies come from uv.lock: a release of a dependency with new type information
+      # cannot change the verdict. Fails on a function without complete annotations.
+      - name: Type check
+        run: uv run --isolated --frozen --python 3.12 --extra dashboard --extra dev --with mypy==2.4.1 mypy
 
   test:
     name: Tests (Python ${{ matrix.python-version }})

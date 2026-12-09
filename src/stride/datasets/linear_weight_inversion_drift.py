@@ -49,10 +49,12 @@ class LinearWeightInversionDriftDataset(BaseDataset):
 
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "linear_weight_inversion_drift"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "Linear Weight Inversion Drift"
 
     def _generate(self) -> tuple[pd.DataFrame, pd.Series]:

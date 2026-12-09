@@ -15,11 +15,11 @@ from sklearn.base import clone
 from sklearn.preprocessing import StandardScaler
 
 from stride.base import Layer
-from stride.exceptions import ConfigurationError, DimensionalityError
-from stride.results import EVIDENCE_COLUMNS, DetectionResult, Explanation
 from stride.clustering import ClusterDriftDetector, cluster_statistics
 from stride.clustering._comparison import CRITERIA, Settings, drift_strength, measure_clusters
 from stride.clustering.matching import merge_clusters
+from stride.exceptions import ConfigurationError, DimensionalityError
+from stride.results import EVIDENCE_COLUMNS, DetectionResult, Explanation
 
 HAS_PYCLUSTERING = importlib.util.find_spec("pyclustering") is not None
 HAS_MATPLOTLIB = importlib.util.find_spec("matplotlib") is not None and importlib.util.find_spec("seaborn") is not None
@@ -356,7 +356,7 @@ class TestClusterDriftDetectorContract(unittest.TestCase):
         self.assertEqual(list(clusters["status"]), ["tracked"] * 5 + ["appeared"])
         self.assertEqual(int(clusters["n_before"].sum()), len(self.data[0]))
         self.assertEqual(int(clusters["n_after"].sum()), len(self.data[2]))
-        for label, rows in clusters.groupby("class"):
+        for _, rows in clusters.groupby("class"):
             self.assertAlmostEqual(rows["share_after"].sum(), 1.0)
         self.assertEqual(list(centroids.columns), ["x0", "x1"])
         self.assertEqual(centroids.index.names, ["cluster", "window"])

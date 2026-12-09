@@ -2,6 +2,7 @@
 
 from enum import Enum
 from typing import Any
+
 import numpy as np
 import pandas as pd
 from sklearn.base import TransformerMixin
@@ -14,11 +15,15 @@ from stride.exceptions import ConfigurationError, DataValidationError, OptionalD
 
 
 class ScalingType(Enum):
+    """Ways to scale features: to the range 0 to 1, or to mean 0 and standard deviation 1."""
+
     MinMax = "min_max"
     Standard = "standard"
 
 
 class ReducerType(Enum):
+    """Methods that reduce the number of features, linear and non-linear. UMAP needs the package `umap-learn`."""
+
     # Linear methods
     PCA = "PCA"
     ICA = "ICA"
@@ -74,8 +79,7 @@ class DataScaler:
 
 
 class DataDimensionsReducer:
-    """
-    Unified interface for dimensionality reduction.
+    """Unified interface for dimensionality reduction.
 
     Provides a single interface to perform both linear and nonlinear
     dimensionality reduction using PCA, ICA, FA, LDA, t-SNE, UMAP, LLE, and MDS.

@@ -1,14 +1,17 @@
 """Prototype Analysis tab: the concepts of the stream, found by the prototypes of its windows."""
 
 import traceback
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
+from matplotlib.figure import Figure
 
 from stride.plotting import format_class_label
 from stride.recurrence import (
+    FullWindowStorage,
     RecurringConceptAnalyzer,
     class_counts,
     nearest_prototype_class,
@@ -25,6 +28,7 @@ from stride.recurrence import (
     prototype_feature_statistics,
     summarize_windows,
 )
+from stride.results import Explanation
 
 # The measures offered in the tab; the analyzer accepts more.
 MEASURES = ["centroid_displacement", "prototype_reassignment_impact"]
@@ -36,25 +40,25 @@ MEASURE_HELP = (
 NOT_PROCESSED = "⚠️ Please process data in the 'Data Processing' tab first."
 
 
-def _show(fig) -> None:
+def _show(fig: Figure) -> None:
     """Render a matplotlib figure and release it."""
     st.pyplot(fig)
     plt.close(fig)
 
 
-def _n_concepts(labels) -> int:
+def _n_concepts(labels: np.ndarray) -> int:
     labels = np.asarray(labels)
     return len(set(labels[labels != -1]))
 
 
-def _explanation():
+def _explanation() -> Explanation | None:
     """The explanation of the processed stream, or None before the stream is processed."""
     if not st.session_state.get("prototype_processing_complete"):
         return None
     return st.session_state.get("prototype_explanation")
 
 
-def _render_processing(X, y, window_length: int) -> None:
+def _render_processing(X: pd.DataFrame, y: pd.Series, window_length: int) -> None:
     """Render the settings and the buttons that find the concepts or cluster the windows again."""
     st.header("Data Processing Configuration")
     col1, col2 = st.columns(2)
@@ -150,7 +154,7 @@ def _render_processing(X, y, window_length: int) -> None:
             st.code(traceback.format_exc())
 
 
-def _render_global_view(explanation) -> None:
+def _render_global_view(explanation: Explanation) -> None:
     """Render the statistics of the whole stream and its concepts over time."""
     storage = explanation.details["storage"]
     labels = np.asarray(explanation.details["labels"])
@@ -191,7 +195,7 @@ def _render_global_view(explanation) -> None:
     st.plotly_chart(plot_cluster_timeline(labels, drift_windows, title="Concept Timeline"), width="stretch")
 
 
-def _window_statistics(storage, selected_windows) -> pd.DataFrame:
+def _window_statistics(storage: FullWindowStorage, selected_windows: list[int]) -> pd.DataFrame:
     """The table below the comparison: size, prototypes and class shares of the selected windows."""
     windows = summarize_windows(storage, selected_windows)
     prototypes = prototype_counts(storage, selected_windows)
@@ -211,7 +215,7 @@ def _window_statistics(storage, selected_windows) -> pd.DataFrame:
     return table
 
 
-def _render_window_comparison(explanation) -> None:
+def _render_window_comparison(explanation: Explanation) -> None:
     """Render the prototypes of several windows side by side."""
     storage = explanation.details["storage"]
     drift_windows = explanation.details["drift_windows"]
@@ -247,7 +251,15 @@ def _render_window_comparison(explanation) -> None:
     st.dataframe(_window_statistics(storage, selected_windows), width="stretch")
 
 
-def _render_class_prototypes(storage, window: int, label, n_prototypes: int, nearest, coverage, statistics) -> None:
+def _render_class_prototypes(
+    storage: FullWindowStorage,
+    window: int,
+    label: Any,
+    n_prototypes: int,
+    nearest: pd.Series,
+    coverage: pd.DataFrame,
+    statistics: pd.DataFrame,
+) -> None:
     """Render the prototypes of one class of a window, the samples they stand for and their features."""
     with st.expander(f"📌 Class {label} - {n_prototypes} prototypes"):
         _show(plot_window_prototypes(storage, window, label))
@@ -266,7 +278,7 @@ def _render_class_prototypes(storage, window: int, label, n_prototypes: int, nea
             st.dataframe(class_statistics.reset_index(drop=True), width="stretch")
 
 
-def _render_local_analysis(explanation) -> None:
+def _render_local_analysis(explanation: Explanation) -> None:
     """Render one window: its concept, its classes, its prototypes and its distance to the other windows."""
     storage = explanation.details["storage"]
     labels = np.asarray(explanation.details["labels"])
@@ -318,7 +330,7 @@ def _render_local_analysis(explanation) -> None:
     _show(plot_distance_to_all_windows(storage, window, drift_windows, measure=measure, k_median=k_median))
 
 
-def _render_distance_matrix(explanation) -> None:
+def _render_distance_matrix(explanation: Explanation) -> None:
     """Render the distances between all pairs of windows."""
     matrix = explanation.to_frame("distances")
     st.write(f"Matrix shape: {matrix.shape}")
@@ -332,7 +344,7 @@ def _render_distance_matrix(explanation) -> None:
     col3.metric("Max Distance", f"{matrix.values.max():.4f}")
 
 
-def render_prototype_analysis_tab(X, y, window_length):
+def render_prototype_analysis_tab(X: pd.DataFrame, y: pd.Series, window_length: int) -> None:
     """Main entry point for Prototype Analysis tab in the dashboard.
 
     Args:

@@ -2,11 +2,11 @@
 
 import random
 import warnings
-from typing import Sequence
+from collections.abc import Sequence
 
 import numpy as np
-from stride.exceptions import ConfigurationError, OptionalDependencyError
 
+from stride.exceptions import ConfigurationError, OptionalDependencyError
 
 __all__ = [
     "bic_score",
@@ -63,7 +63,7 @@ def run_xmeans(
     """
     # pyclustering reads `numpy.warnings`, which NumPy removed in version 1.24.
     if not hasattr(np, "warnings"):
-        np.warnings = warnings
+        np.warnings = warnings  # type: ignore[attr-defined]
     try:
         from pyclustering.cluster.xmeans import kmeans_plusplus_initializer, xmeans
     except ImportError as err:
@@ -104,6 +104,7 @@ def run_xmeans(
     finally:
         random.setstate(rng_state)
 
+    assert best is not None  # `repeat` is at least 1, so one run was scored
     return best[1], best[2]
 
 
@@ -123,7 +124,7 @@ def bic_score(X: np.ndarray, centers: np.ndarray, clusters: Sequence[Sequence[in
     Returns:
         BIC value; `-inf` when the variance cannot be estimated (`N <= K`)
         and `+inf` when every cluster has zero spread.
-    """
+    """  # noqa: E501
     X = np.asarray(X)
     n, d = X.shape
     k = len(clusters)

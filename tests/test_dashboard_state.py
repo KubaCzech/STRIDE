@@ -1,16 +1,15 @@
-import unittest
-import sys
-import os
 import inspect
+import unittest
 
 try:
     import streamlit  # noqa: F401
 except ImportError as error:
     raise unittest.SkipTest("the dashboard tests need the 'dashboard' extra") from error
 
-from stride.models import MLPModel, RandomForestModel
-from stride.datasets.linear_weight_inversion_drift import LinearWeightInversionDriftDataset
 from streamlit.testing.v1 import AppTest
+
+from stride.datasets.linear_weight_inversion_drift import LinearWeightInversionDriftDataset
+from stride.models import MLPModel, RandomForestModel
 
 
 class TestDashboardState(unittest.TestCase):

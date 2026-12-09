@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import logging
 from copy import deepcopy
-from typing import Literal
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from stride.exceptions import ConfigurationError
-from stride.validation import check_option
-from stride.recurrence.protree import TDataBatch, TPrototypes, TTarget
+from stride.recurrence.protree import TDataBatch, TTarget
 from stride.recurrence.protree.explainers import TExplainer
 
 __all__ = ["WINDOW_MEASURES", "FullWindowStorage"]
+
+logger = logging.getLogger(__name__)
+
+Prototypes = dict[Any, Any]
+"""Prototypes of one window: for every class its prototypes, each a dictionary of feature values."""
 
 WINDOW_MEASURES: tuple[str, ...] = (
     "centroid_displacement",
@@ -41,12 +46,18 @@ class FullWindowStorage:
 
     def __init__(self) -> None:
         self.windows: dict[int, tuple[TDataBatch, TTarget]] = {}
-        self.prototypes: dict[int, TPrototypes] = {}
-        self.explainers: dict[int, TExplainer] = {}
+        self.prototypes: dict[int, Prototypes] = {}
+        self.explainers: dict[int, TExplainer | None] = {}
         self.drift_detected: dict[int, bool] = {}
 
     def store_window(
-        self, iteration: int, x: TDataBatch, y: TTarget, prototypes: TPrototypes, explainer: TExplainer, drift: bool
+        self,
+        iteration: int,
+        x: TDataBatch,
+        y: TTarget,
+        prototypes: Prototypes,
+        explainer: TExplainer | None,
+        drift: bool,
     ) -> None:
         """Store window data for a given iteration."""
         self.windows[iteration] = (deepcopy(x), deepcopy(y))
@@ -58,7 +69,7 @@ class FullWindowStorage:
         """Get all stored iteration numbers."""
         return sorted(self.windows.keys())
 
-    def get_window_data(self, iteration: int) -> tuple[TDataBatch, TTarget, TPrototypes, TExplainer]:
+    def get_window_data(self, iteration: int) -> tuple[TDataBatch, TTarget, Prototypes, TExplainer | None]:
         """Get all data for a specific window.
 
         Returns:
@@ -76,17 +87,9 @@ class FullWindowStorage:
         self,
         iter_a: int,
         iter_b: int,
-        measure: Literal[
-            "mutual_information",
-            "rand_index",
-            "completeness",
-            "fowlkes_mallows",
-            "centroid_displacement",
-            "minimal_distance",
-            "prototype_reassignment_impact",
-        ] = "centroid_displacement",
-        strategy: Literal["class", "total"] = "total",
-        distance: Literal["l2", "tree"] = "l2",
+        measure: str = "centroid_displacement",
+        strategy: str = "total",
+        distance: str = "l2",
     ) -> float:
         """Compare two specific windows.
 
@@ -108,17 +111,9 @@ class FullWindowStorage:
     def compare_window_to_all(
         self,
         target_iter: int,
-        measure: Literal[
-            "mutual_information",
-            "rand_index",
-            "completeness",
-            "fowlkes_mallows",
-            "centroid_displacement",
-            "minimal_distance",
-            "prototype_reassignment_impact",
-        ] = "centroid_displacement",
-        strategy: Literal["class", "total"] = "total",
-        distance: Literal["l2", "tree"] = "l2",
+        measure: str = "centroid_displacement",
+        strategy: str = "total",
+        distance: str = "l2",
     ) -> pd.Series:
         """Compare one window against all other stored windows.
 
@@ -146,17 +141,9 @@ class FullWindowStorage:
 
     def compute_distance_matrix(
         self,
-        measure: Literal[
-            "mutual_information",
-            "rand_index",
-            "completeness",
-            "fowlkes_mallows",
-            "centroid_displacement",
-            "minimal_distance",
-            "prototype_reassignment_impact",
-        ] = "centroid_displacement",
-        strategy: Literal["class", "total"] = "total",
-        distance: Literal["l2", "tree"] = "l2",
+        measure: str = "centroid_displacement",
+        strategy: str = "total",
+        distance: str = "l2",
         verbose: bool = False,
     ) -> pd.DataFrame:
         """Compute full distance matrix between all stored windows.
@@ -165,7 +152,7 @@ class FullWindowStorage:
             measure: Comparison metric to use
             strategy: "class" for class-wise, "total" for overall
             distance: "l2" for Euclidean, "tree" for tree-based distance
-            verbose: Whether to print progress during matrix calculation.
+            verbose: Whether progress is logged at level INFO, to the logger `stride.recurrence.full_window_storage`.
 
         Returns:
             DataFrame where rows and columns are iteration numbers, values are distances
@@ -174,13 +161,12 @@ class FullWindowStorage:
         n = len(iterations)
 
         if verbose:
-            print(f"Computing {n}x{n} distance matrix using {measure}...")
+            logger.info("Computing %dx%d distance matrix using %s...", n, n, measure)
         matrix = np.zeros((n, n))
 
         for i, iter_a in enumerate(iterations):
-            if i % 10 == 0:
-                if verbose:
-                    print(f"  Progress: {i}/{n}")
+            if i % 10 == 0 and verbose:
+                logger.info("Progress: %d/%d", i, n)
 
             x_a, y_a, proto_a, exp_a = self.get_window_data(iter_a)
 
@@ -200,14 +186,22 @@ class FullWindowStorage:
                 matrix[i, j] = score
 
         if verbose:
-            print("Complete!")
+            logger.info("Distance matrix complete.")
         return pd.DataFrame(matrix, index=iterations, columns=iterations)
 
     def _compute_metric(
-        self, prototypes_a, prototypes_b, explainer_a, explainer_b, x, y, measure, strategy, distance
+        self,
+        prototypes_a: Prototypes,
+        prototypes_b: Prototypes,
+        explainer_a: TExplainer | None,
+        explainer_b: TExplainer | None,
+        x: TDataBatch,
+        y: TTarget,
+        measure: str,
+        strategy: str,
+        distance: str,
     ) -> float:
         """Compute similarity metric between two prototype sets."""
-
         if measure in ["mutual_information", "rand_index", "completeness", "fowlkes_mallows"]:
             import stride.recurrence.protree.metrics.compare as compare_metrics
 

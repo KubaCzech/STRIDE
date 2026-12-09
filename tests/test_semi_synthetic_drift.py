@@ -2,9 +2,11 @@
 
 import tempfile
 import unittest
+
 import numpy as np
 import pandas as pd
 from river import drift as river_drift
+
 from stride.datasets import (
     DatasetRegistry,
     DriftBlender,

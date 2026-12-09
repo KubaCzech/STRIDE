@@ -1,8 +1,18 @@
-import streamlit as st
+"""Dataset Overview tab: the stream, its classes and its known change points."""
+
 import pandas as pd
+import streamlit as st
+
+from stride.datasets import BaseDataset
 
 
-def render_dataset_overview_tab(X, y, feature_names, dataset_instance=None, window_length=None):
+def render_dataset_overview_tab(
+    X: pd.DataFrame,
+    y: pd.Series,
+    feature_names: list[str],
+    dataset_instance: BaseDataset | None = None,
+    window_length: int | None = None,
+) -> None:
     """Renders the Dataset Overview tab showing full data stream characteristics."""
     st.header("Dataset Overview")
     st.markdown("Global exploratory overview of the data stream prior to drift detection and window segmentation.")

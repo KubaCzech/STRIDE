@@ -5,7 +5,6 @@ import pandas as pd
 import streamlit as st
 
 from stride.dashboard.utils import accepted_params, default_dataset_params
-from stride.plotting import plot_drift_schedule
 from stride.datasets import (
     DATASETS,
     DatasetRegistry,
@@ -14,6 +13,7 @@ from stride.datasets import (
     get_sample_wine_quality_data,
     reload_datasets,
 )
+from stride.plotting import plot_drift_schedule
 
 
 def _load_concept_source(label: str, key_prefix: str) -> tuple[pd.DataFrame | None, pd.Series | None, str]:
@@ -27,7 +27,7 @@ def _load_concept_source(label: str, key_prefix: str) -> tuple[pd.DataFrame | No
     )
 
     if source_type == "Existing Dataset":
-        available_ds = [k for k in DATASETS.keys() if not k.startswith("➕")]
+        available_ds = [k for k in DATASETS if not k.startswith("➕")]
         selected_ds_name = st.selectbox(
             f"Select Dataset for {label}",
             options=available_ds,
@@ -270,7 +270,8 @@ def open_dataset_stitcher_modal() -> None:
             st.dataframe(align_res.drift_diagnostics, width="stretch")
             if align_res.drifting_features:
                 st.success(
-                    f"Detected {len(align_res.drifting_features)} drifting feature(s): {', '.join(align_res.drifting_features)}"
+                    f"Detected {len(align_res.drifting_features)} drifting feature(s): "
+                    f"{', '.join(align_res.drifting_features)}"
                 )
             else:
                 st.info("No statistically significant drifting features detected under KS test.")

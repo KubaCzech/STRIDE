@@ -1,8 +1,9 @@
 import pickle
 import unittest
+
 import matplotlib
-from matplotlib.figure import Figure
 import numpy as np
+from matplotlib.figure import Figure
 
 from stride.plotting import format_class_label, plot_class_share_over_time, plot_drift_schedule, plot_feature_over_time
 from stride.plotting.stream import plot_data_stream

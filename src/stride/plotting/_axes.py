@@ -2,9 +2,15 @@
 
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
-from matplotlib.figure import Figure
+from matplotlib.figure import Figure, SubFigure
 
-__all__ = ["figure_and_axes"]
+__all__ = ["figure_and_axes", "figure_of"]
+
+
+def figure_of(ax: Axes) -> Figure:
+    """Return the figure that holds the axes; for axes of a subfigure, the figure that holds the subfigure."""
+    figure = ax.figure
+    return figure.figure if isinstance(figure, SubFigure) else figure
 
 
 def figure_and_axes(ax: Axes | None, figsize: tuple[float, float]) -> tuple[Figure, Axes, bool]:
@@ -21,4 +27,4 @@ def figure_and_axes(ax: Axes | None, figsize: tuple[float, float]) -> tuple[Figu
     if ax is None:
         fig, ax = plt.subplots(figsize=figsize)
         return fig, ax, True
-    return ax.get_figure(), ax, False
+    return figure_of(ax), ax, False

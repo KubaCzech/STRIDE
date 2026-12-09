@@ -84,7 +84,7 @@ class ClusterDriftDetector(DataLayerMixin, ExplanationLayerMixin, WindowPairAnal
         (True, 0.56, 0.02)
         >>> result.details["clusters"]
         >>> fig = detector.explanation_.plot("changes")
-    """
+    """  # noqa: E501
 
     def __init__(
         self,
@@ -198,6 +198,7 @@ class ClusterDriftDetector(DataLayerMixin, ExplanationLayerMixin, WindowPairAnal
         data = (scaled_before, windows.y_before, scaled_after, windows.y_after, windows.classes, windows.feature_names)
         comparison = compare_windows(*data, settings)
 
+        threshold: float | None
         null_strengths, p_value, threshold = None, None, float(self.decision_thr)
         drift = comparison.strength > self.decision_thr
         if self.n_permutations > 0:

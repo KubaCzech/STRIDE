@@ -1,11 +1,25 @@
-from stride.stats import class_statistics
-from stride.plotting import plot_data_stream
+"""Data Comparison tab: feature space and distributions of the two windows."""
+
+from typing import Any
+
 import pandas as pd
 import streamlit as st
+from matplotlib.figure import Figure
+
+from stride.plotting import plot_data_stream
+from stride.stats import class_statistics
 
 
 @st.cache_data(show_spinner="Generating data stream visualizations...")
-def generate_plots(X, y, window_before_start, window_after_start, window_length, feature_names, viz_type="violin"):
+def generate_plots(
+    X: pd.DataFrame,
+    y: pd.Series,
+    window_before_start: int,
+    window_after_start: int,
+    window_length: int,
+    feature_names: list[str],
+    viz_type: str = "violin",
+) -> list[Figure]:
     """Generates all visualization plots."""
     return plot_data_stream(
         X,
@@ -21,7 +35,7 @@ def generate_plots(X, y, window_before_start, window_after_start, window_length,
     )
 
 
-def _render_metrics(n_before, n_after, class_bal_before, class_bal_after):
+def _render_metrics(n_before: int, n_after: int, class_bal_before: pd.Series, class_bal_after: pd.Series) -> None:
     """Renders the top key metrics."""
     m1, m2, m3, m4 = st.columns(4)
     with m1:
@@ -46,7 +60,7 @@ def _render_metrics(n_before, n_after, class_bal_before, class_bal_after):
             st.metric("Label 1 Frequency (After)", "N/A")
 
 
-def _render_visualization_plots(all_figs):
+def _render_visualization_plots(all_figs: list[Figure]) -> None:
     """Renders the grid of visualization plots."""
     if not all_figs:
         st.error("No visualization plots were generated.")
@@ -84,7 +98,9 @@ def _render_visualization_plots(all_figs):
             st.pyplot(fig)
 
 
-def _calculate_statistics_styled(X_before, y_before, X_after, y_after, feature_names):
+def _calculate_statistics_styled(
+    X_before: pd.DataFrame, y_before: pd.Series, X_after: pd.DataFrame, y_after: pd.Series, feature_names: list[str]
+) -> Any:
     """Descriptive statistics of every feature per class in both windows, as a styled table."""
     table = class_statistics(pd.DataFrame(X_before, columns=feature_names), y_before, X_after[feature_names], y_after)
     table = table.rename(
@@ -94,8 +110,17 @@ def _calculate_statistics_styled(X_before, y_before, X_after, y_after, feature_n
 
 
 def render_data_visualization_tab(
-    X, y, X_before, y_before, X_after, y_after, feature_names, window_before_start, window_after_start, window_length
-):
+    X: pd.DataFrame,
+    y: pd.Series,
+    X_before: pd.DataFrame,
+    y_before: pd.Series,
+    X_after: pd.DataFrame,
+    y_after: pd.Series,
+    feature_names: list[str],
+    window_before_start: int,
+    window_after_start: int,
+    window_length: int,
+) -> None:
     """Renders the Data Stream Visualization tab.
 
     Args:
@@ -112,7 +137,8 @@ def render_data_visualization_tab(
     """
     st.header("Data Comparison")
     st.markdown(
-        "Direct comparison of feature space, distributions, and statistics between the selected Before and After drift windows."
+        "Direct comparison of feature space, distributions, and statistics "
+        "between the selected Before and After drift windows."
     )
 
     # --- Metrics Section ---

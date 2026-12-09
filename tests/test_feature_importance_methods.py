@@ -18,8 +18,6 @@ from sklearn.base import clone
 
 from stride.base import Layer
 from stride.exceptions import ConfigurationError
-from stride.models import MLPModel, RandomForestModel
-from stride.results import Explanation
 from stride.importance import (
     AbstainStrategy,
     FeatureImportanceExplainer,
@@ -29,6 +27,8 @@ from stride.importance import (
     plot_drift_importance,
     plot_predictive_importance_shift,
 )
+from stride.models import MLPModel, RandomForestModel
+from stride.results import Explanation
 
 try:
     import shap  # noqa: F401

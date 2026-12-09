@@ -44,7 +44,7 @@ STRIDE/
 1. **Python 3.10+ Modern Type Annotations**:
    - Use built-in generics (`list[str]`, `dict[str, Any]`, `tuple[int, int]`) instead of `typing.List`, `typing.Dict`, `typing.Tuple`.
    - Use union operator syntax (`int | None`, `float | np.ndarray`) instead of `Optional` or `Union`.
-2. **Explicit Return Types**: All public functions and methods must declare explicit return types (e.g. `-> np.ndarray:`, `-> tuple[pd.DataFrame, pd.Series]:`).
+2. **Complete Annotations**: Every function and method of `stride`, private ones and those of the dashboard included, annotates all parameters and the return type (e.g. `-> np.ndarray:`, `-> tuple[pd.DataFrame, pd.Series]:`). `mypy` enforces it in CI (`disallow_untyped_defs`); an input that may be an array, a list or a pandas object is annotated `ArrayLike` and converted with `np.asarray`.
 3. **Interface Contracts**:
    - **Data Generators**: Must accept `random_state: int | None = 42` and return `(X, y)` tuples where `X` is a 2D DataFrame/array and `y` is a 1D Series/array.
    - **Estimators**: Must implement Scikit-learn estimator interface (`fit(X, y)`, `predict(X)`, `predict_proba(X)`, `score(X, y)`).
@@ -96,4 +96,5 @@ All public classes, methods, functions, and exceptions must adhere strictly to *
 | **Hardcoding file paths** | Fails when invoked from different working directories or installed via pip. | Use caller-provided paths or configurable parameters. |
 | **Unseeded random generators** | Non-reproducible stream data breaks benchmarks and regression tests. | Pass and respect `random_state: int \| None` using `np.random.RandomState`. |
 | **In-place array mutation** | Corrupts data when multiple explainers analyze the same stream window. | Always operate on `.copy()` of input matrices. |
+| **`print` in the library** | Output cannot be silenced or redirected by the application; it corrupts the output of scripts. | `logger = logging.getLogger(__name__)` and `logger.info(...)`; ruff rule `T20` rejects `print`. |
 | **Unconditional heavy imports** | Installing or importing `stride` fails if optional heavy packages (TensorFlow) aren't present. | Use lazy imports or guard with `try/except ImportError` raising `OptionalDependencyError`. |

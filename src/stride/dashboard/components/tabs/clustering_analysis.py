@@ -1,11 +1,13 @@
+"""Clustering tab: what changed between the clusters of the two windows."""
+
 import traceback
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 
-from stride.plotting import format_class_label
-from stride.results import DetectionResult
 from stride.clustering import (
     STATISTICS,
     ClusterDriftDetector,
@@ -18,6 +20,8 @@ from stride.clustering import (
     statistic_shifts,
     summarize_cluster_changes,
 )
+from stride.plotting import format_class_label
+from stride.results import DetectionResult
 
 DRIFT_STYLE = "background-color: rgba(231, 76, 60, 0.25)"
 CHANGE_STYLES = {
@@ -29,6 +33,9 @@ CHANGE_STYLES = {
 # A tracked cluster "grew" / "shrank" when its share of the class at least doubles / halves
 # and changes by at least this many percentage points.
 SHARE_CHANGE_MIN = 0.05
+CLUSTER_NUMBER_HELP = (
+    "Clusters of the Before window are numbered first (0 … n-1); clusters that appear only in the After window follow"
+)
 # Number of features listed per cluster in the findings table.
 TOP_FEATURES = 3
 # The permutation check (whether the changes exceed sampling noise) is hidden for now;
@@ -36,9 +43,8 @@ TOP_FEATURES = 3
 SHOW_PERMUTATION_CHECK = False
 
 
-def _display_intro():
+def _display_intro() -> None:
     """Renders the introductory text for the Clustering Analysis tab."""
-
     st.header("Clustering Analysis")
     st.markdown(
         """
@@ -129,7 +135,7 @@ def _render_detector_config() -> dict:
     }
 
 
-def _display_noise_check(result: DetectionResult, permutation_alpha: float):
+def _display_noise_check(result: DetectionResult, permutation_alpha: float) -> None:
     """States whether the changes found exceed what random re-splits of the windows produce.
 
     Args:
@@ -137,7 +143,7 @@ def _display_noise_check(result: DetectionResult, permutation_alpha: float):
         permutation_alpha: Significance level of the permutation test.
     """
     null_strengths = result.details["null_strengths"]
-    if null_strengths is None:
+    if null_strengths is None or result.strength is None or result.p_value is None:
         st.caption("The permutation check is disabled, so the changes are not compared with sampling noise.")
         return
 
@@ -196,7 +202,7 @@ def _changes_style(changes: str) -> str:
     return "" if changes == "unchanged" else CHANGE_STYLES["changed"]
 
 
-def _display_findings(result: DetectionResult, permutation_alpha: float):
+def _display_findings(result: DetectionResult, permutation_alpha: float) -> None:
     """Displays the summary counts and the table of changes per cluster.
 
     Args:
@@ -225,7 +231,7 @@ def _display_findings(result: DetectionResult, permutation_alpha: float):
             "Class": st.column_config.TextColumn("Class"),
             "Cluster": st.column_config.NumberColumn(
                 "Cluster",
-                help="Clusters of the Before window are numbered first (0 … n-1); clusters that appear only in the After window follow",
+                help=CLUSTER_NUMBER_HELP,
             ),
             "Changes": st.column_config.TextColumn(
                 "Changes",
@@ -295,7 +301,7 @@ def _cluster_overview_dataframe(result: DetectionResult) -> pd.DataFrame:
     )
 
 
-def _display_cluster_overview_table(result: DetectionResult):
+def _display_cluster_overview_table(result: DetectionResult) -> None:
     """Displays the status, size, centroid shift and spread of every cluster.
 
     Args:
@@ -311,7 +317,7 @@ def _display_cluster_overview_table(result: DetectionResult):
         column_config={
             "Cluster": st.column_config.NumberColumn(
                 "Cluster",
-                help="Clusters of the Before window are numbered first (0 … n-1); clusters that appear only in the After window follow",
+                help=CLUSTER_NUMBER_HELP,
             ),
             "Class": st.column_config.TextColumn("Class"),
             "Status": st.column_config.TextColumn(
@@ -348,7 +354,7 @@ def _display_cluster_overview_table(result: DetectionResult):
     )
 
 
-def _display_stats_shift_table(result: DetectionResult):
+def _display_stats_shift_table(result: DetectionResult) -> None:
     """Displays the change of the per-cluster mean, median and standard deviation.
 
     Shifts are absolute changes of standardised features, i.e. expressed in
@@ -380,7 +386,7 @@ def _display_stats_shift_table(result: DetectionResult):
     )
 
 
-def _display_centroids_table(result: DetectionResult):
+def _display_centroids_table(result: DetectionResult) -> None:
     """Displays the centroids of every cluster in both windows (standardised features).
 
     Args:
@@ -410,7 +416,7 @@ def _display_centroids_table(result: DetectionResult):
     )
 
 
-def _show(fig):
+def _show(fig: Figure) -> None:
     """Render a matplotlib figure and release it."""
     st.pyplot(fig)
     plt.close(fig)
@@ -422,7 +428,7 @@ def _display_visualizations(
     y_before: np.ndarray,
     y_after: np.ndarray,
     result: DetectionResult,
-):
+) -> None:
     """Displays the clusters of every class in both windows, the centroid shifts and the feature shift heatmap.
 
     Args:
@@ -462,7 +468,7 @@ def _display_details(
     y_before: np.ndarray,
     y_after: np.ndarray,
     result: DetectionResult,
-):
+) -> None:
     """Displays the detailed tables and plots behind the findings in expanders.
 
     Args:
@@ -488,7 +494,9 @@ def _display_details(
 
 
 @st.cache_data(show_spinner=False)
-def _run_detector(X_before, y_before, X_after, y_after, settings: dict) -> DetectionResult:
+def _run_detector(
+    X_before: pd.DataFrame, y_before: pd.Series, X_after: pd.DataFrame, y_after: pd.Series, settings: dict
+) -> DetectionResult:
     """Run the detector once per pair of windows and settings; switching views reuses the result."""
     # Fixed random_state: identical windows always give identical clusters and p-value.
     # Permutations run sequentially: worker processes would each re-import stride (and
@@ -496,7 +504,9 @@ def _run_detector(X_before, y_before, X_after, y_after, settings: dict) -> Detec
     return ClusterDriftDetector(random_state=42, **settings).detect(X_before, y_before, X_after, y_after)
 
 
-def render_clustering_analysis_tab(X_before: pd.DataFrame, y_before: np.ndarray, X_after: pd.DataFrame, y_after: np.ndarray):
+def render_clustering_analysis_tab(
+    X_before: pd.DataFrame, y_before: np.ndarray, X_after: pd.DataFrame, y_after: np.ndarray
+) -> None:
     """Renders the Clustering Analysis tab.
 
     Args:
