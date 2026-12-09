@@ -34,30 +34,21 @@ print(f"Reference window: {X_ref.shape[0]} samples | Detection window: {X_det.sh
 
 ## 2. Statistical Drift Detection (Data Layer)
 
-Before evaluating predictive models, assess whether the marginal feature distribution $P(X)$ shifted between the two windows using non-parametric two-sample hypothesis testing:
+Before evaluating predictive models, assess whether the distribution of the features within every class changed between the two windows, using non-parametric two-sample hypothesis testing:
 
 ```python
-from stride.xai.stats import StatisticalTestsDriftDetector, StatisticalTestType
+from stride.xai.stats import StatisticalTestsDetector, StatisticalTestType
 
-detector = StatisticalTestsDriftDetector(
-    X_before=X_ref,
-    y_before=y_ref,
-    X_after=X_det,
-    y_after=y_det,
-    alpha=0.05,
-)
+# The configuration goes to the constructor, the two windows go to `detect`
+detector = StatisticalTestsDetector(tests=StatisticalTestType.KolmogorovSmirnov, alpha=0.05)
+result = detector.detect(X_ref, y_ref, X_det, y_det)
 
-# Execute two-sample Kolmogorov-Smirnov tests for every feature within every class
-drift_flag = detector.detect(StatisticalTestType.KolmogorovSmirnov)
-
-print(f"Data layer drift detected: {drift_flag}")
-ks_results = detector.drift_details[StatisticalTestType.KolmogorovSmirnov.value]
-for label, features in ks_results.items():
-    for feature, result in features.items():
-        print(f"  Class {label} | {feature:4s} -> p-value: {result['p_value']:.4e} | Drifting: {result['drift']}")
+print(f"Data layer drift detected: {result.drift}")
+# One row per class and feature: the test statistic, its p-value, and whether the pair is flagged
+print(result.evidence[["class", "feature", "value", "p_value", "flagged"]])
 ```
 
-The detector reports whether the null hypothesis (identical distributions across windows) is rejected for each individual feature at the chosen significance level $\alpha = 0.05$.
+The evidence table reports whether the null hypothesis (identical distributions across windows) is rejected for each feature within each class at the chosen significance level $\alpha = 0.05$. The detector reports drift when more than 20 % of these pairs are flagged (`drift_thr`).
 
 ---
 

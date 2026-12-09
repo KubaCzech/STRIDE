@@ -7,7 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Migration from 0.4.0
+
+Version 1.0.0 moves every analyzer to one contract: the parameters go to the constructor, the data go to the method, and the method returns a result object. The old names have no aliases. This table grows as the analyzers are moved.
+
+| 0.4.0 | Now |
+| :--- | :--- |
+| `DescriptiveStatisticsDriftDetector(X_before, y_before, X_after, y_after, decision_thr)` | `DescriptiveStatisticsDetector(statistics, thr, drift_thr, decision_thr)` |
+| `detector.detect(stat_type, thr=0.2)` returning `(drift_flag, drift_details)` | `detector.detect(X_before, y_before, X_after, y_after)` returning a `DetectionResult` |
+| `detector.detect(..., features=[...])` | Pass the columns to compare: `detector.detect(X_before[features], y_before, X_after[features], y_after)` |
+| `detector.drift_flag` | `result.drift` (the last result is also kept as `detector.result_`) |
+| `detector.stat_shifts[label][feature][stat]` | `result.evidence`: one row per class, feature and statistic, with the relative change in `value` and the statistic in `before` and `after` |
+| `detector.drift_details[label][feature][stat]` | The column `flagged` of `result.evidence`; `result.flagged()` returns the flagged rows |
+| Imbalance ratio under the feature `"__class_ratio__"` | Rows of the measure `"imbalance_ratio"` without a feature |
+| `detector.calculate_stats_before_after()` | `class_statistics(X_before, y_before, X_after, y_after)`: one row per class, feature and statistic |
+| `StatisticalTestsDriftDetector(X_before, y_before, X_after, y_after, alpha=..., ...)` | `StatisticalTestsDetector(tests, alpha=..., ...)` |
+| `detector.detect(test_type)` returning `bool` | `detector.detect(X_before, y_before, X_after, y_after)` returning a `DetectionResult` |
+| `detector.drift_flags[test]` | `result.details["measures"]`: one row per test with the evaluated and flagged pairs and its signal |
+| `detector.drift_details[test][label][feature]` with the keys `stat`, `p_value`, `wd`, `js_div`, `kl_div`, `drift` | `result.evidence`: one row per test, class and feature with the columns `value` (statistic or distance), `p_value`, `threshold` and `flagged` |
+| `StatisticalTestType.AD`, `StatisticalTestType.WassersteinDistance` | `StatisticalTestType.AndersonDarling`, `StatisticalTestType.Wasserstein` |
+| `StatisticalTestType.Spearman`, `spearman_thr` | Removed (see "Removed") |
+| `plot_statistic_shift_heatmap(detector.stat_shifts, statistic="mean")` | `plot_statistic_shift_heatmap(result, statistic="mean")` |
+| `plot_test_heatmap(detector.drift_details["kolmogorov_smirnov"], value="stat")` | `plot_test_heatmap(result, "kolmogorov_smirnov", value="value")` |
+
 ### Changed
+- **Data-layer detectors follow the core contracts** (breaking; see the migration table). `DescriptiveStatisticsDriftDetector` is now `DescriptiveStatisticsDetector` and `StatisticalTestsDriftDetector` is `StatisticalTestsDetector`:
+    - The statistics or tests to evaluate and all thresholds are constructor parameters (`get_params`, `set_params`, `clone`, `default_params`); `detect(X_before, y_before, X_after, y_after)` takes the windows as data frames, arrays or lists and returns a `DetectionResult`, also kept as `result_`.
+    - Statistics and tests are given as enum members or as their text values (`"mean"`, `"kolmogorov_smirnov"`), one or several.
+    - Both detectors decide in the same three steps: a measurement is flagged, a statistic or test signals drift when more than `drift_thr` (0.2) of its measurements are flagged, and the detector reports drift when more than `decision_thr` (0.4) of them signal it. `result.details["measures"]` lists the second step.
+    - Wrong parameters raise `ConfigurationError` and wrong windows `DimensionalityError` or `DataValidationError`; windows without a common class raise `DriftDetectionError`.
+    - A class without samples in one of the windows keeps its rows in the evidence with a missing value; `StatisticalTestsDetector` lists such classes in `result.details["skipped_classes"]`.
+- `plot_statistic_shift_heatmap` and `plot_test_heatmap` take the result of the detector (or its evidence table); `plot_test_heatmap` takes the test as its second argument.
+- `plot_boxplot`, `plot_histogram`, `plot_violin`, `plot_qq`, `plot_kde` and `plot_ecdf` have explicit signatures `(X_before, y_before, X_after, y_after, ..., sharey=True, save=None)`. They were built by a decorator, so `help()` and the API reference showed the arguments of an internal drawing function. `sharey` was accepted and ignored before; it now works.
+- `StatisticalTestsDetector` computes the Jensen-Shannon and Kullback-Leibler divergences on the features as given instead of min-max scaled ones (the new estimate does not depend on the unit) and no longer emits the SciPy warnings of the Anderson-Darling test.
+- Dashboard: the Statistical Tests and Data Comparison tabs use the new detectors; the statistics table of the Data Comparison tab has one row per class, feature and statistic.
 - `DimensionalityError` and `ConfigurationError` are also `ValueError`, so they can replace the plain `ValueError`s of the package without breaking code that catches those.
 - `DriftDescription` is defined in `stride.results`; it is still importable from `stride.drift`.
 - **Cluster-Based Drift Detection** (`ClusterBasedDriftDetector`):
@@ -32,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `stride.validation`: `check_window_pair`, `check_window_sequence`, `check_features`, `check_labels`, `check_option` and `check_in_range`. Inputs may be data frames, arrays or lists and are never changed.
     - `stride.exceptions.DataValidationError` for inputs with wrong content (text features, missing values, different feature names in the two windows).
 - `DualADWIN` follows the new contracts: `process(stream)` returns the positions of the detections, `reset()` starts anew, `describe()` returns the last detection, `n_seen_` counts the observations, and the parameters are available through `get_params`/`set_params`. `update`, `drift_detected`, `warning_detected`, `width` and `estimation` behave as before.
+- `stride.xai.stats`: `class_statistics` (table of the class-wise statistics of both windows), `relative_change` and `binned_divergences` (Jensen-Shannon and Kullback-Leibler divergences that do not depend on the sample size); the subpackage defines `__all__`.
 - `THIRD_PARTY_NOTICES.md`: origin, licence and changes of the adapted third-party code (`ssnp.py`, the `protree` copy).
 - `ClusterBasedDriftDetector`: `p_value`, `null_strengths`, `alpha` (optional size-aware significance tests), `xmeans_repeat`, `novelty_quantile` and `n_jobs` (parallel permutations).
 - `stride.xai.clustering`: `assign_to_reference`, `calculate_shift_significance`, `bic_score`; `run_xmeans(repeat=...)` keeps the run with the best BIC.
@@ -44,6 +78,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard Statistical Tests tab: Kolmogorov-Smirnov, Anderson-Darling, Wasserstein and Jensen-Shannon per feature and class with configurable significance level and thresholds, the share of flagged pairs per test, and a feature table with highlighted flags. The tab explains which features changed; it does not report a drift decision.
 
 ### Removed
+- **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.
+- The `features` argument of the descriptive statistics detector; pass the columns to compare instead.
 - **Imports from the layout before 0.4.0** (breaking): the `src` and `DDM` compatibility packages and the aliases `stride.DDM`, `stride.clustering`, `stride.decision_boundary`, `stride.feature_importance`, `stride.recurrence` and `stride.descriptive_statistics`. Use `stride.drift`, `stride.xai.clustering`, `stride.xai.boundary`, `stride.xai.importance`, `stride.xai.recurrence` and `stride.xai.stats`.
 - `stride.xai.recurrence.visualisation` (alias of `stride.xai.recurrence.visualization`).
 - `RandomRBFDriftDataset` and `CSVDataset`, which were no longer registered in `DATASETS` (`RBFDriftDataset` and imported CSV datasets replace them), and `stride.xai.recurrence.visualization.show_distance_median`.
@@ -51,9 +87,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `drift` extra (`river` is a core dependency). `icecream` is no longer installed by the `dashboard` and `all` extras, and `ruff` only by `dev`.
 
 ### Fixed
+- Descriptive statistics detector (found in the INSECTS analysis):
+    - only increases of a statistic were flagged; a decrease now counts like an increase (the absolute relative change is compared with `thr`);
+    - a statistic signalled drift as soon as a single (class, feature) pair was flagged, so with many classes and features the detector always reported drift; it now needs more than `drift_thr` of the pairs;
+    - the relative change was divided by `|before + 1e-10|`, which gave a meaningless large number for a statistic of exactly 0; it is now 0 for an unchanged value and infinite otherwise;
+    - classes missing from one window were compared against a statistic of 0.
+- Statistical tests detector (found in the INSECTS analysis): the histogram estimates of the Jensen-Shannon and Kullback-Leibler divergences grew as the windows shrank (two samples of 100 values from one distribution gave a Jensen-Shannon divergence of 0.08 on 30 bins, above the threshold of 0.05, and Kullback-Leibler flagged most unchanged pairs). `binned_divergences` limits the number of bins by the sample size, bins both samples on their common range, adds half a count to every bin and subtracts the value expected without a change.
 - `import stride` failed after `pip install stride-xai` without extras: `plotly` was imported unconditionally by `stride.drift` and `stride.xai.recurrence.visualization`, and `typing-extensions`, which `river` imports, was not declared. `visualization_and_correction` and `plot_cluster_timeline` now raise `OptionalDependencyError` when `plotly` is missing.
 - `pip install "stride-xai[deeplearning]"` selected TensorFlow 2.22, which needs NumPy 2 and crashed in `SSNP.fit` with the `numpy<2.0` that the package required; the package now requires NumPy 2.
 - `plot_boxplot` required the `show_` argument although its documentation gave `PlotOptions.Median` as the default.
+- `plot_violin` required the `show_` argument although its documentation gave `PlotOptions.Median` as the default, and rejected `PlotOptions.Both`.
+- Statistical tests detector: a class with a single sample per window made the Anderson-Darling test fail or return `nan` with a warning; such a pair now has a missing value and does not take part in the decision.
 - `run_xmeans` was not reproducible for a given `random_state` and changed the global `random` state (#31).
 - Cluster labels were mixed up between classes when class labels were not sorted in set order (e.g. text labels), and the detector crashed on classes missing from a window or smaller than `k_init` (#32).
 - Dashboard clustering tab: the "average distance to center change" table and the per-class contribution table (3+ classes) raised errors; the centroid-shift plot failed with more than 20 clusters; class-wise plots failed for text labels.
@@ -62,7 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stride.xai.boundary` did not export `visualize_decision_boundary`.
 - Documentation: code examples that did not run with the current API.
 - `notebooks/xai_api_usage.ipynb`: was partly unexecuted and contained a debugging cell, raw NumPy reprs and nested dictionaries in the outputs, and an outdated description of cluster matching; it now runs end to end with tables instead of raw dictionaries and uses only the four dashboard tests; added the class-wise cluster plot of both blocks.
-- `StatisticalTestsDriftDetector`: Wasserstein and Anderson-Darling raised errors and KS/JS/KL returned meaningless values for a class missing from one window (such classes are now skipped and excluded from the share of flagged pairs); Anderson-Darling raised an error for a feature with a single value in both windows.
+- Statistical tests detector: Wasserstein and Anderson-Darling raised errors and KS/JS/KL returned meaningless values for a class missing from one window (such classes are now skipped and excluded from the share of flagged pairs); Anderson-Darling raised an error for a feature with a single value in both windows.
 - `plot_qq` drew both windows against a normal distribution with the y-axis clipped to [0, 1]; it is now a two-sample Q-Q plot. `plot_kde` failed on a constant feature; distribution plots failed for text class labels.
 - Documentation: the dashboard guide described the six-tab layout used before the redesign.
 - `plot_clustering_heatmap` showed changes within the threshold in red and drifted ones in green; cluster plots labelled the axes "Component 1/2" also for 2D data instead of using the feature names.

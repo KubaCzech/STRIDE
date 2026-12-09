@@ -1,19 +1,22 @@
+"""Plots that compare the feature distributions of two windows per class, and heatmaps of the detectors' evidence."""
+
 import numpy as np
 import pandas as pd
 import seaborn as sns
 import matplotlib.pyplot as plt
 
-from typing import Mapping, Union, Optional, Sequence, Callable
+from typing import TYPE_CHECKING, Union, Optional, Sequence, Callable
 from enum import Enum
-from functools import wraps
 from matplotlib.colors import to_rgb
 from matplotlib.patches import Patch
 from matplotlib.lines import Line2D
 from matplotlib.figure import Figure
 from scipy.stats import gaussian_kde
 
+if TYPE_CHECKING:
+    from stride.results import DetectionResult
+
 # TODO 2: legendy w histogramie, kde, ecdf
-# TODO 3: wspólna oś y, jesli nie to zrobic sharey
 # TODO 4: nazwy osi
 
 
@@ -27,128 +30,72 @@ def _class_name(label) -> str:
 
 
 class PlotOptions(Enum):
+    """Central values that a box plot or a violin plot can mark."""
+
     Mean = "mean"
     Median = "median"
     Both = "both"
 
 
-def plot(title: str, sharey: bool = True, palette: Optional[Sequence[str]] = None) -> Callable:
-    """Decorator that wraps a plotting function into a grid of subplots over features and class labels.
-
-    The decorated function is called once per subplot and must accept
-    the following keyword arguments:
-    - ax : matplotlib.axes.Axes
-    - old_vals : pd.Series
-    - new_vals : pd.Series
-    - feature : str
-    - cl : list
-    - colors : sequence of str
-
-    Args:
-        title: Title of the entire figure.
-        sharey: Whether all subplots share the Y axis. Defaults to True.
-        palette: Color palette used for plots. If None, Matplotlib default colors are used.
-
-    Returns:
-        A decorator that converts a single-axes plotting function
-        into a grid-based plot returning a matplotlib Figure.
-    """
-
-    def decorator(plot_func):
-        @wraps(plot_func)
-        def wrapper(
-            X_before: pd.DataFrame,
-            y_before: Union[pd.Series, np.ndarray],
-            X_after: pd.DataFrame,
-            y_after: Union[pd.Series, np.ndarray],
-            *args,
-            save=None,
-            **kwargs,
-        ) -> Figure:
-            if hasattr(y_before, "values"):
-                y_before = y_before.values
-            if hasattr(y_after, "values"):
-                y_after = y_after.values
-
-            if palette is None:
-                default_colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
-            else:
-                default_colors = palette
-            kwargs["default_colors"] = default_colors
-
-            features = X_before.columns
-            classes = sorted(set(y_before).union(set(y_after)))
-
-            fig, axes = plt.subplots(len(features), len(classes), figsize=(6 * len(classes), 5 * len(features)), sharey=sharey)
-
-            # normalize axes shape
-            if len(features) == 1:
-                axes = axes[None, :]
-            if len(classes) == 1:
-                axes = axes[:, None]
-
-            for i, feature in enumerate(features):
-                for j, cl in enumerate(classes):
-                    ax = axes[i, j]
-
-                    old_vals = X_before.loc[y_before == cl, feature].dropna()
-                    new_vals = X_after.loc[y_after == cl, feature].dropna()
-
-                    if old_vals.empty or new_vals.empty:
-                        ax.set_visible(False)
-                        continue
-
-                    plot_func(
-                        ax=ax,
-                        old_vals=old_vals,
-                        new_vals=new_vals,
-                        feature=feature,
-                        cl=cl,
-                        colors=default_colors,
-                        *args,
-                        **kwargs,
-                    )
-
-                    if i == 0:
-                        ax.set_title(f"Class {_class_name(cl)}")
-                    if j == 0:
-                        ax.set_ylabel(feature)
-
-            fig.suptitle(title, fontsize=14)
-            plt.tight_layout()
-            if save is not None and isinstance(save, str):
-                plt.savefig(save)
-            return fig
-
-        return wrapper
-
-    return decorator
-
-
-# 1. Boxplot
-@plot("Boxplot – Before vs After")
-def plot_boxplot(
-    ax: plt.Axes,
-    old_vals: pd.Series,
-    new_vals: pd.Series,
-    feature: str,
-    show_: PlotOptions = PlotOptions.Median,
-    save=None,
-    **_,
-) -> None:
-    """Draw a boxplot comparing distributions of two data blocks.
+def _plot_grid(
+    X_before: pd.DataFrame,
+    y_before: Union[pd.Series, np.ndarray],
+    X_after: pd.DataFrame,
+    y_after: Union[pd.Series, np.ndarray],
+    draw: Callable[..., None],
+    title: str,
+    sharey: bool = True,
+    save: Optional[str] = None,
+    **options,
+) -> Figure:
+    """Draw one panel per feature (rows) and class (columns) that compares the two windows.
 
     Args:
-        X_before: Feature data from first data block.
-        y_before: Class labels from first data block.
-        X_after: Feature data from second data block.
-        y_after: Class labels from second data block.
-        show_: Option to show Mean, Median or Both in the boxplot. Defaults to PlotOptions.Median.
-        save: Optional file path to save the generated figure.
+        X_before: Features of the reference window.
+        y_before: Labels of the reference window.
+        X_after: Features of the detection window.
+        y_after: Labels of the detection window.
+        draw: Function that draws one panel; called as `draw(ax, old_vals, new_vals, colors, **options)`.
+        title: Title of the figure.
+        sharey: Whether all panels share the y axis.
+        save: Optional file path to save the figure.
+        **options: Further arguments of `draw`.
 
     Returns:
-        The matplotlib Figure object with subplots across features and classes.
+        The figure; the panel of a class that is missing from one of the windows is hidden.
     """
+    y_before = np.asarray(y_before)
+    y_after = np.asarray(y_after)
+    colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+    features = X_before.columns
+    classes = sorted(set(y_before).union(set(y_after)))
+
+    fig, axes = plt.subplots(
+        len(features), len(classes), figsize=(6 * len(classes), 5 * len(features)), sharey=sharey, squeeze=False
+    )
+    for i, feature in enumerate(features):
+        for j, cl in enumerate(classes):
+            ax = axes[i, j]
+            old_vals = X_before.loc[y_before == cl, feature].dropna()
+            new_vals = X_after.loc[y_after == cl, feature].dropna()
+            if old_vals.empty or new_vals.empty:
+                ax.set_visible(False)
+                continue
+
+            draw(ax, old_vals, new_vals, colors, **options)
+            if i == 0:
+                ax.set_title(f"Class {_class_name(cl)}")
+            if j == 0:
+                ax.set_ylabel(feature)
+
+    fig.suptitle(title, fontsize=14)
+    fig.tight_layout()
+    if save is not None:
+        fig.savefig(save)
+    return fig
+
+
+def _draw_boxplot(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str], show_: PlotOptions) -> None:
     median_color, mean_color = None, None
     legend_elements = []
 
@@ -179,24 +126,38 @@ def plot_boxplot(
     ax.legend(handles=legend_elements)
 
 
-# 2. Histogram
-@plot("Histogram - Before vs After")
-def plot_histogram(
-    ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str], bins: int = 30, save=None, **_
-) -> None:
-    """Draw overlapping histograms for distributions of two data blocks.
+def plot_boxplot(
+    X_before: pd.DataFrame,
+    y_before: Union[pd.Series, np.ndarray],
+    X_after: pd.DataFrame,
+    y_after: Union[pd.Series, np.ndarray],
+    show_: PlotOptions = PlotOptions.Median,
+    sharey: bool = True,
+    save: Optional[str] = None,
+) -> Figure:
+    """Draw box plots of every feature in the two windows, one panel per feature and class.
 
     Args:
-        X_before: Feature data from first data block.
-        y_before: Class labels from first data block.
-        X_after: Feature data from second data block.
-        y_after: Class labels from second data block.
-        bins: Number of histogram bins. Defaults to 30.
-        save: Optional file path to save the generated figure.
+        X_before: Features of the reference window.
+        y_before: Labels of the reference window.
+        X_after: Features of the detection window.
+        y_after: Labels of the detection window.
+        show_: Whether to mark the median, the mean or both.
+        sharey: Whether all panels share the y axis.
+        save: Optional file path to save the figure.
 
     Returns:
-        The matplotlib Figure object with subplots across features and classes.
+        The figure with one row per feature and one column per class.
+
+    Raises:
+        ValueError: If `show_` is not a member of `PlotOptions`.
     """
+    return _plot_grid(
+        X_before, y_before, X_after, y_after, _draw_boxplot, "Boxplot – Before vs After", sharey, save, show_=show_
+    )
+
+
+def _draw_histogram(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str], bins: int) -> None:
     all_vals = np.concatenate([old_vals, new_vals])
     bin_edges = np.histogram_bin_edges(all_vals, bins=bins)
 
@@ -214,50 +175,79 @@ def plot_histogram(
     ax.legend(handles=legend_elements)
 
 
-# 3. Violin Plot
-@plot("Violin Plot – Before vs After")
-def plot_violin(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, show_: PlotOptions, **_) -> None:
-    """Draw a violin plot comparing distributions of two data blocks.
+def plot_histogram(
+    X_before: pd.DataFrame,
+    y_before: Union[pd.Series, np.ndarray],
+    X_after: pd.DataFrame,
+    y_after: Union[pd.Series, np.ndarray],
+    bins: int = 30,
+    sharey: bool = True,
+    save: Optional[str] = None,
+) -> Figure:
+    """Draw overlapping histograms of every feature in the two windows, one panel per feature and class.
 
     Args:
-        X_before: Feature data from first data block.
-        y_before: Class labels from first data block.
-        X_after: Feature data from second data block.
-        y_after: Class labels from second data block.
-        show_: Option to show Mean, Median or Both. Defaults to PlotOptions.Median.
+        X_before: Features of the reference window.
+        y_before: Labels of the reference window.
+        X_after: Features of the detection window.
+        y_after: Labels of the detection window.
+        bins: Number of bins; both windows use the same bin edges.
+        sharey: Whether all panels share the y axis.
+        save: Optional file path to save the figure.
 
     Returns:
-        The matplotlib Figure object with subplots across features and classes.
+        The figure with one row per feature and one column per class.
     """
-    data = [old_vals, new_vals]
-    if show_ == PlotOptions.Median:
-        ax.violinplot(data, positions=[1, 2], showmeans=False, showmedians=True)
-    elif show_ == PlotOptions.Mean:
-        ax.violinplot(data, positions=[1, 2], showmeans=True, showmedians=False)
-    else:
+    return _plot_grid(
+        X_before, y_before, X_after, y_after, _draw_histogram, "Histogram - Before vs After", sharey, save, bins=bins
+    )
+
+
+def _draw_violin(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str], show_: PlotOptions) -> None:
+    if show_ not in (PlotOptions.Median, PlotOptions.Mean, PlotOptions.Both):
         raise ValueError("Unsupported Violin plot option")
+    ax.violinplot(
+        [old_vals, new_vals],
+        positions=[1, 2],
+        showmeans=show_ in (PlotOptions.Mean, PlotOptions.Both),
+        showmedians=show_ in (PlotOptions.Median, PlotOptions.Both),
+    )
     ax.set_xticks([1, 2])
     ax.set_xticklabels(["Before", "After"])
 
 
-# 4. QQ Plot
-@plot("QQ Plot – Before vs After")
-def plot_qq(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str], **_) -> None:
-    """Draw a two-sample quantile-quantile plot of two data blocks.
-
-    Each point pairs the same quantile (1%, 2%, ..., 99%) of the first block (x) and the
-    second block (y). Points on the diagonal mean equal distributions; a parallel offset
-    is a location shift and a different slope a change of spread.
+def plot_violin(
+    X_before: pd.DataFrame,
+    y_before: Union[pd.Series, np.ndarray],
+    X_after: pd.DataFrame,
+    y_after: Union[pd.Series, np.ndarray],
+    show_: PlotOptions = PlotOptions.Median,
+    sharey: bool = True,
+    save: Optional[str] = None,
+) -> Figure:
+    """Draw violin plots of every feature in the two windows, one panel per feature and class.
 
     Args:
-        X_before: Feature data from first data block.
-        y_before: Class labels from first data block.
-        X_after: Feature data from second data block.
-        y_after: Class labels from second data block.
+        X_before: Features of the reference window.
+        y_before: Labels of the reference window.
+        X_after: Features of the detection window.
+        y_after: Labels of the detection window.
+        show_: Whether to mark the median, the mean or both.
+        sharey: Whether all panels share the y axis.
+        save: Optional file path to save the figure.
 
     Returns:
-        The matplotlib Figure object with subplots across features and classes.
+        The figure with one row per feature and one column per class.
+
+    Raises:
+        ValueError: If `show_` is not a member of `PlotOptions`.
     """
+    return _plot_grid(
+        X_before, y_before, X_after, y_after, _draw_violin, "Violin Plot – Before vs After", sharey, save, show_=show_
+    )
+
+
+def _draw_qq(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str]) -> None:
     levels = np.linspace(0.01, 0.99, 99)
     q_old = np.quantile(old_vals, levels)
     q_new = np.quantile(new_vals, levels)
@@ -270,20 +260,35 @@ def plot_qq(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequ
     ax.legend()
 
 
-# 5. KDE Plot
-@plot("KDE Plot – Before vs After")
-def plot_kde(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str], **_) -> None:
-    """Draw a Kernel Density Estimation plot comparing distributions of two data blocks.
+def plot_qq(
+    X_before: pd.DataFrame,
+    y_before: Union[pd.Series, np.ndarray],
+    X_after: pd.DataFrame,
+    y_after: Union[pd.Series, np.ndarray],
+    sharey: bool = True,
+    save: Optional[str] = None,
+) -> Figure:
+    """Draw two-sample quantile-quantile plots of every feature, one panel per feature and class.
+
+    Each point pairs the same quantile (1%, 2%, ..., 99%) of the reference window (x) and the
+    detection window (y). Points on the diagonal mean equal distributions; a parallel offset
+    is a location shift and a different slope a change of spread.
 
     Args:
-        X_before: Feature data from first data block.
-        y_before: Class labels from first data block.
-        X_after: Feature data from second data block.
-        y_after: Class labels from second data block.
+        X_before: Features of the reference window.
+        y_before: Labels of the reference window.
+        X_after: Features of the detection window.
+        y_after: Labels of the detection window.
+        sharey: Whether all panels share the y axis.
+        save: Optional file path to save the figure.
 
     Returns:
-        The matplotlib Figure object with subplots across features and classes.
+        The figure with one row per feature and one column per class.
     """
+    return _plot_grid(X_before, y_before, X_after, y_after, _draw_qq, "QQ Plot – Before vs After", sharey, save)
+
+
+def _draw_kde(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str]) -> None:
     x_min = min(min(old_vals), min(new_vals))
     x_max = max(max(old_vals), max(new_vals))
     x_range = np.linspace(x_min, x_max, 1000)
@@ -297,21 +302,32 @@ def plot_kde(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Seq
     ax.legend()
 
 
-# 6. ECDF Plot
-@plot("ECDF – Before vs After")
-def plot_ecdf(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str], **_) -> None:
-    """Draw an Empirical CDF plot comparing distributions of two data blocks.
+def plot_kde(
+    X_before: pd.DataFrame,
+    y_before: Union[pd.Series, np.ndarray],
+    X_after: pd.DataFrame,
+    y_after: Union[pd.Series, np.ndarray],
+    sharey: bool = True,
+    save: Optional[str] = None,
+) -> Figure:
+    """Draw kernel density estimates of every feature in the two windows, one panel per feature and class.
 
     Args:
-        X_before: Feature data from first data block.
-        y_before: Class labels from first data block.
-        X_after: Feature data from second data block.
-        y_after: Class labels from second data block.
+        X_before: Features of the reference window.
+        y_before: Labels of the reference window.
+        X_after: Features of the detection window.
+        y_after: Labels of the detection window.
+        sharey: Whether all panels share the y axis.
+        save: Optional file path to save the figure.
 
     Returns:
-        The matplotlib Figure object with subplots across features and classes.
+        The figure with one row per feature and one column per class. A constant sample is marked
+        with a vertical line at its value.
     """
+    return _plot_grid(X_before, y_before, X_after, y_after, _draw_kde, "KDE Plot – Before vs After", sharey, save)
 
+
+def _draw_ecdf(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Sequence[str]) -> None:
     def ecdf(x):
         x = np.sort(x)
         y = np.arange(1, len(x) + 1) / len(x)
@@ -322,14 +338,48 @@ def plot_ecdf(ax: plt.Axes, old_vals: pd.Series, new_vals: pd.Series, colors: Se
     ax.legend()
 
 
-def _class_feature_frame(details: Mapping, key: str) -> pd.DataFrame:
-    """Turn `{class: {feature: {key: value}}}` into a frame with one row per class and one column per feature.
+def plot_ecdf(
+    X_before: pd.DataFrame,
+    y_before: Union[pd.Series, np.ndarray],
+    X_after: pd.DataFrame,
+    y_after: Union[pd.Series, np.ndarray],
+    sharey: bool = True,
+    save: Optional[str] = None,
+) -> Figure:
+    """Draw empirical distribution functions of every feature in the two windows, one panel per feature and class.
 
-    Pseudo-features such as `__class_ratio__` are left out; missing values become `NaN`.
+    Args:
+        X_before: Features of the reference window.
+        y_before: Labels of the reference window.
+        X_after: Features of the detection window.
+        y_after: Labels of the detection window.
+        sharey: Whether all panels share the y axis.
+        save: Optional file path to save the figure.
+
+    Returns:
+        The figure with one row per feature and one column per class.
     """
-    features = list(dict.fromkeys(f for per_class in details.values() for f in per_class if not str(f).startswith("__")))
-    values = [[(details[cl].get(f) or {}).get(key) for f in features] for cl in details]
-    frame = pd.DataFrame(values, index=[_class_name(cl) for cl in details], columns=[str(f) for f in features])
+    return _plot_grid(X_before, y_before, X_after, y_after, _draw_ecdf, "ECDF – Before vs After", sharey, save)
+
+
+def _class_feature_frame(result: "DetectionResult | pd.DataFrame", measure: str, column: str) -> pd.DataFrame:
+    """Turn the evidence of one measure into a frame with one row per class and one column per feature.
+
+    Measurements without a feature (the imbalance ratio) are left out; pairs that could not be
+    compared stay `NaN`.
+
+    Raises:
+        ValueError: If the evidence has no measurement of that measure for any feature.
+    """
+    evidence = result if isinstance(result, pd.DataFrame) else result.evidence
+    rows = evidence[(evidence["measure"] == measure) & evidence["feature"].notna()]
+    if rows.empty or column not in rows.columns or rows[column].isna().all():
+        available = ", ".join(repr(m) for m in evidence.loc[evidence["feature"].notna(), "measure"].unique())
+        raise ValueError(f"The result has no {column!r} of the measure {measure!r}; measures available: {available}.")
+    frame = rows.pivot(index="class", columns="feature", values=column)
+    frame = frame.reindex(index=list(dict.fromkeys(rows["class"])), columns=list(dict.fromkeys(rows["feature"])))
+    frame.index = [_class_name(label) for label in frame.index]
+    frame.columns = [str(feature) for feature in frame.columns]
     return frame.astype(float)
 
 
@@ -350,7 +400,7 @@ def _draw_class_feature_heatmap(
 
 
 def plot_statistic_shift_heatmap(
-    stat_shifts: Mapping,
+    result: "DetectionResult | pd.DataFrame",
     statistic: str = "mean",
     limit: float = 1.0,
     annotate: bool | None = None,
@@ -362,8 +412,7 @@ def plot_statistic_shift_heatmap(
     """Plot the relative change of one descriptive statistic for every class (rows) and feature (columns).
 
     Args:
-        stat_shifts: `{class: {feature: {statistic: relative change}}}`, e.g.
-            `DescriptiveStatisticsDriftDetector.stat_shifts` after `detect`.
+        result: Result of `DescriptiveStatisticsDetector.detect`, or its evidence table.
         statistic: Statistic to show, e.g. `"mean"`, `"median"` or `"std"`.
         limit: Relative change at which the colour scale saturates (1.0 is a change of 100%).
         annotate: Whether to write the change in every cell; by default only for at most 60 cells.
@@ -376,11 +425,9 @@ def plot_statistic_shift_heatmap(
         Diverging heatmap centred at 0 (red: the statistic increased, blue: it decreased).
 
     Raises:
-        ValueError: If `statistic` is not available in `stat_shifts`.
+        ValueError: If `statistic` was not evaluated in `result`.
     """
-    values = _class_feature_frame(stat_shifts, statistic)
-    if values.isna().all().all():
-        raise ValueError(f"Statistic {statistic!r} is not available in `stat_shifts`.")
+    values = _class_feature_frame(result, statistic, "value")
     fig = _draw_class_feature_heatmap(
         values,
         ax,
@@ -400,8 +447,9 @@ def plot_statistic_shift_heatmap(
 
 
 def plot_test_heatmap(
-    test_details: Mapping,
-    value: str = "stat",
+    result: "DetectionResult | pd.DataFrame",
+    test: str = "kolmogorov_smirnov",
+    value: str = "value",
     vmax: float | None = None,
     mark_drift: bool = True,
     annotate: bool | None = None,
@@ -413,40 +461,42 @@ def plot_test_heatmap(
     """Plot the result of one statistical test for every class (rows) and feature (columns).
 
     Args:
-        test_details: `{class: {feature: {...}}}` of one test, e.g.
-            `StatisticalTestsDriftDetector.drift_details["kolmogorov_smirnov"]` after `detect`.
-        value: Entry to show, e.g. `"stat"` or `"p_value"` (KS, AD), `"js_div"`, `"kl_div"` or `"wd"`.
+        result: Result of `StatisticalTestsDetector.detect`, or its evidence table.
+        test: Measure to show, as the text value of a `StatisticalTestType`, e.g.
+            `"kolmogorov_smirnov"`, `"wasserstein"` or `"jensen_shannon"`.
+        value: Column of the evidence to show: `"value"` (the test statistic or the distance) or
+            `"p_value"` (hypothesis tests only).
         vmax: Upper end of the colour scale; by default the largest value.
-        mark_drift: Whether to mark the cells in which the test signals drift with a dot.
+        mark_drift: Whether to mark the cells in which the test flags the pair with a dot.
         annotate: Whether to write the value in every cell; by default only for at most 60 cells.
         cbar: Whether to draw the colour bar.
-        title: Axes title; by default it names `value`.
+        title: Axes title; by default it names the test and the value.
         ax: Axes to draw on; a new figure is created when omitted.
         save: Optional file path to save the generated figure.
 
     Returns:
-        Sequential heatmap; classes missing from one of the blocks are left blank.
+        Sequential heatmap; classes missing from one of the windows are left blank.
 
     Raises:
-        ValueError: If `value` is not available in `test_details`.
+        ValueError: If `test` was not evaluated in `result`, or has no such `value`.
     """
-    values = _class_feature_frame(test_details, value)
-    if values.isna().all().all():
-        raise ValueError(f"Value {value!r} is not available in `test_details`.")
+    test = getattr(test, "value", test)
+    values = _class_feature_frame(result, test, value)
+    label = "p-value" if value == "p_value" else "statistic" if test in ("kolmogorov_smirnov", "anderson_darling") else "value"
     fig = _draw_class_feature_heatmap(
         values,
         ax,
         annotate,
         "{:.2f}",
-        title or f"Test result: {value}",
+        title or f"{test.replace('_', ' ').capitalize()}: {label}",
         cmap="Blues",
         vmin=0,
         vmax=vmax,
         cbar=cbar,
-        cbar_kws={"label": value},
+        cbar_kws={"label": label},
     )
     if mark_drift:
-        drift = _class_feature_frame(test_details, "drift").to_numpy() == 1
+        drift = _class_feature_frame(result, test, "flagged").to_numpy() == 1
         rows, cols = np.nonzero(drift)
         fig_ax = ax if ax is not None else fig.axes[0]
         fig_ax.scatter(cols + 0.5, rows + 0.82, s=6, color="black", marker="o", linewidths=0)

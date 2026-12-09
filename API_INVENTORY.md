@@ -29,12 +29,12 @@ Two subpackages hold most of the problem: `datasets` and `xai.recurrence` contai
 
 ## Contracts of the main classes
 
-All five analysers take the two windows the same way, as the first constructor arguments (`X_before, y_before, X_after, y_after`). Everything after that differs.
+In 0.4.0 all five analysers took the two windows the same way, as the first constructor arguments (`X_before, y_before, X_after, y_after`), and everything after that differed. The first two rows are already on the contracts of stage 3.
 
 | Class | Entry method | Returns | Results kept on the object |
 | :--- | :--- | :--- | :--- |
-| `DescriptiveStatisticsDriftDetector` | `detect(stat_type, thr=0.2, features=None)` | `tuple[bool, dict]` | `drift_flag`, `drift_details`, `stat_shifts` |
-| `StatisticalTestsDriftDetector` | `detect(test_type)` | `bool` | `drift_flag`, `drift_flags`, `drift_details`, `labels` |
+| `DescriptiveStatisticsDetector` (moved in stage 3; was `DescriptiveStatisticsDriftDetector` with `detect(stat_type, thr=0.2, features=None)` returning `tuple[bool, dict]`) | `detect(X_before, y_before, X_after, y_after)` | `DetectionResult` | `result_` |
+| `StatisticalTestsDetector` (moved in stage 3; was `StatisticalTestsDriftDetector` with `detect(test_type)` returning `bool`) | `detect(X_before, y_before, X_after, y_after)` | `DetectionResult` | `result_` |
 | `ClusterBasedDriftDetector` | `detect()` | `tuple[bool, dict[int, dict]]` | 44 public attributes, among them `drift_flag`, `drift_details`, `strength_of_drift`, `p_value`, `cluster_shifts`, `stats_shifts` |
 | `DecisionBoundaryDriftAnalyzer` | `analyze(model_class, model_params, grid_size, ...)` | `dict[str, Any]` | none |
 | `FeatureImportanceDriftAnalyzer` | `compute_drift_importance(...)`, `compute_predictive_importance_shift(...)` | `dict[str, Any]` | none |
@@ -57,8 +57,8 @@ Other contracts:
 | :--- | :--- | :--- |
 | `app.py`, `sidebar.py` | `stride.datasets`, `stride.models` | `DATASETS`, `reload_datasets`, `DatasetRegistry`, `MODELS` |
 | `modals/dataset_settings.py`, `modals/dataset_stitcher.py` | `stride.datasets` | `DatasetRegistry`, `DriftBlender`, `FeatureMatcher`, `SemiSyntheticDriftDataset`, `get_sample_wine_quality_data` |
-| `tabs/data_visualization.py` | `stride.xai.stats`, `stride.plotting` | `DescriptiveStatisticsDriftDetector`, `visualize_data_stream` |
-| `tabs/statistical_tests.py` | `stride.xai.stats` | `StatisticalTestsDriftDetector`, `StatisticalTestType` |
+| `tabs/data_visualization.py` | `stride.xai.stats`, `stride.plotting` | `class_statistics`, `visualize_data_stream` |
+| `tabs/statistical_tests.py` | `stride.xai.stats`, `stride.results` | `StatisticalTestsDetector`, `DetectionResult` |
 | `tabs/drift_detection.py` | `stride.drift` | `BinaryErrorDriftDescriptor`, `run_drift_detection` |
 | `tabs/feature_importance_analysis.py` | `stride.xai.importance` | `FeatureImportanceDriftAnalyzer`, `FeatureImportanceMethod`, `AbstainStrategy`, two plotting functions |
 | `tabs/clustering_analysis.py` | **`stride.xai.clustering.clustering`**, **`stride.xai.clustering.visualization`** | `ClusterBasedDriftDetector`, four plotting functions |
@@ -84,7 +84,7 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
     - `xai/recurrence/protree/utils.py`: `parse_int_float_str`
     - Outside the `protree` copies, stage 1 removed `RandomRBFDriftDataset`, `CSVDataset` and `show_distance_median`. An earlier version of this list named `ImportedCSVDataset` by mistake; `load_datasets` uses it.
 5. **Public names used only inside their own module** (should become private): `DriftBlendResult`, `FeatureAlignmentResult`, `RiverDatasetType`, `StationaryDataset`, `INamedStream`, `IRealStream`, `Airline`, `get_disagreement_table`, `transform_labels_with_mapping`, `get_final_labels`, `reduce_dimensions`, `evaluate_threshold`, `KMeans`, `SM_A`, `IModelAdapter`, `SKLearnAdapter`, `RiverAdapter`, `get_euclidean_predictions`, `get_euclidean_prototype_assignment`, `vector_entropy_hubness`, `pprint_dict`. Result classes among them (`DriftBlendResult`, `FeatureAlignmentResult`) are returned to the user and should be exported instead.
-6. **No `__all__`** in `stride.xai.stats`, `stride.xai.importance`, `stride.xai.recurrence.protree`, `stride.xai.recurrence.protree.explainers` and `stride.datasets.protree_data`. In the packages that have one, the plotting functions are imported but left out of it.
+6. **No `__all__`** in `stride.xai.stats` (added in stage 3), `stride.xai.importance`, `stride.xai.recurrence.protree`, `stride.xai.recurrence.protree.explainers` and `stride.datasets.protree_data`. In the packages that have one, the plotting functions are imported but left out of it.
 7. **Imports from the layout before 0.4.0.** Four tracked notebooks import from `src.*` and no longer run: `DDM.ipynb`, `common.ipynb`, `data_drift_with_desc_stats.ipynb`, `prototype_drift_analysis.ipynb`. `tests/test_adwin.py` imports from the legacy `DDM` package. Resolved in stage 1: the notebooks and the test import from `stride`.
 8. **Unused compatibility aliases.** `stride/__init__.py` defines `DDM`, `clustering`, `decision_boundary`, `feature_importance`, `recurrence` and `descriptive_statistics`; nothing in the dashboard, the tests or the documentation uses them. Resolved in stage 1: the aliases are removed.
 9. **The dashboard is not installable.** The wheel contains only `stride`; `dashboard/` sits in the repository root and starts with `streamlit run dashboard/app.py` from a clone. `DatasetRegistry` stores uploads in `data/imported_datasets` relative to the working directory.
@@ -117,6 +117,10 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
         - `stride/datasets/river_dataset.py` creates two `RiverDataset` objects at import and discards them; only the electricity dataset is registered, while the dashboard schemas also name `airlines_drift` and `forest_drift`.
         - `RiverDataset.generate` downloads Elec2 on the first call, so it is the only registered dataset without a test of `generate`.
         - `DATASETS = load_datasets()` runs at import and reads `data/imported_datasets` in the working directory.
+        - `HyperplaneDriftDataset` builds the concept before and the concept after the drift with the same seed, so the second concept replays the feature values of the first (with 1000 + 1000 samples, 996 values of `X1` occur twice). The marginal distribution of the features cannot change; only the labelling does. Found in stage 3 while checking the data-layer detectors. `SeaDriftDataset` shows the same sign (identical class-wise minima of a feature in both windows) and should be checked with it.
+    - *Reproducibility (stage 3).*
+        - `notebooks/xai_api_usage.ipynb`, executed in a fresh environment built from `uv.lock`, gave other results than the ones stored in the notebook for cells this stage did not touch: the window clustering of the recurrence section found drift windows `[1, 2, 20, 22, 29]` instead of `[10, 20]`, the prototype counts per class were 2 instead of 6 to 16, and the decision boundary rules had other bounds. The stored outputs were kept. Whether the cause is a library version or a missing seed is open; check it when the recurrence analysis moves to the contracts.
+        - `uv.lock` pins `h5py` 3.14.0, which has no wheel for Python 3.14, so `uv sync` on 3.14 builds it from source and fails without the HDF5 library. CI installs with `pip` and is not affected.
     - *Dashboard.*
         - The widget key `prototype_fix_outliers` is used by two different checkboxes ("Get max value sample as peak" in Drift Detection and "Fix Outlier Labels" in Prototype Analysis), so the two settings share one value.
         - The settings, stitching and import dialogs are not reached by the smoke test (5 to 10 % covered).

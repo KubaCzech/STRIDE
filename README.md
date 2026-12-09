@@ -82,7 +82,7 @@ STRIDE exposes a clean programmatic API under the `stride` namespace. After inst
 
 ```python
 from stride.datasets import HyperplaneDriftDataset
-from stride.xai.stats import StatisticalTestsDriftDetector, StatisticalTestType
+from stride.xai.stats import StatisticalTestsDetector, StatisticalTestType
 from stride.models import RandomForestModel
 
 # 1. Generate a synthetic streaming dataset with rotating hyperplane drift
@@ -105,11 +105,12 @@ model = RandomForestModel()
 model.fit(X_ref, y_ref)
 
 # 4. Detect and characterize distribution shifts via non-parametric statistical tests
-detector = StatisticalTestsDriftDetector(X_ref, y_ref, X_det, y_det)
-has_drift = detector.detect(StatisticalTestType.KolmogorovSmirnov)
+detector = StatisticalTestsDetector(tests=[StatisticalTestType.KolmogorovSmirnov, StatisticalTestType.Wasserstein])
+result = detector.detect(X_ref, y_ref, X_det, y_det)
 
-print(f"Drift detected: {has_drift}")
-print(f"Per-test outcomes: {detector.drift_flags}")
+print(f"Drift detected: {result.drift}")
+print(result.details["measures"])  # one row per test
+print(result.flagged())  # the class-feature pairs that changed
 ```
 
 Top-level convenience imports are also available directly from `stride`:
@@ -118,7 +119,7 @@ Top-level convenience imports are also available directly from `stride`:
 import stride
 
 model = stride.RandomForestModel()
-detector = stride.DescriptiveStatisticsDriftDetector(X_ref, y_ref, X_det, y_det)
+result = stride.DescriptiveStatisticsDetector().detect(X_ref, y_ref, X_det, y_det)
 ```
 
 ---

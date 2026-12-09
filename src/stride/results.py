@@ -66,7 +66,8 @@ class DetectionResult:
             None when the method has no single number.
         threshold: Value that `strength` was compared with, or None.
         p_value: p-value of the decision, or None when the method runs no test.
-        evidence: One row per measurement with the columns of `EVIDENCE_COLUMNS`.
+        evidence: One row per measurement with the columns of `EVIDENCE_COLUMNS`. A measurement
+            that could not be taken has a missing `value` and is not flagged.
         details: Further outputs that are specific to the method.
 
     Examples:
@@ -123,8 +124,9 @@ class DetectionResult:
             parts.append(f"strength {self.strength:.3g}{against}")
         if self.p_value is not None:
             parts.append(f"p-value {self.p_value:.3g}")
-        if len(self.evidence):
-            parts.append(f"{int(self.evidence['flagged'].sum())} of {len(self.evidence)} measurements flagged")
+        taken = int(self.evidence["value"].notna().sum())
+        if taken:
+            parts.append(f"{int(self.evidence['flagged'].sum())} of {taken} measurements flagged")
         return ", ".join(parts)
 
     def __repr__(self) -> str:

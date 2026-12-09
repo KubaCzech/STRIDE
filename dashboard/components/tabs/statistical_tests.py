@@ -1,52 +1,47 @@
 import traceback
-import warnings
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-from stride.xai.stats import StatisticalTestsDriftDetector, StatisticalTestType
+from stride.exceptions import DriftDetectionError
+from stride.results import DetectionResult
+from stride.xai.stats import StatisticalTestsDetector
 
 DRIFT_STYLE = "background-color: rgba(231, 76, 60, 0.25)"
 
-# Tests offered in the dashboard. Left out: Spearman rank correlation, which correlates the
-# samples of two independent windows paired by position and is not a two-sample test, and
-# Kullback-Leibler divergence, whose histogram estimate explodes on empty bins and flags
-# most identically distributed windows at the default threshold.
+# Tests offered in the dashboard. Kullback-Leibler divergence is left out: it is not symmetric and
+# tells the same story as the Jensen-Shannon divergence.
 TESTS = {
     "kolmogorov_smirnov": {
-        "type": StatisticalTestType.KolmogorovSmirnov,
         "name": "Kolmogorov–Smirnov",
         "short": "KS p-value",
-        "key": "p_value",
+        "column": "p_value",
         "hypothesis": True,
         "description": "Largest vertical distance between the empirical CDFs; sensitive to any change of the distribution.",
     },
     "anderson_darling": {
-        "type": StatisticalTestType.AD,
         "name": "Anderson–Darling",
         "short": "AD p-value",
-        "key": "p_value",
+        "column": "p_value",
         "hypothesis": True,
         "description": "Weighted CDF distance, more sensitive to the tails than KS. SciPy clips its p-value to [0.001, 0.25].",
     },
     "wasserstein": {
-        "type": StatisticalTestType.WassersteinDistance,
         "name": "Wasserstein distance",
         "short": "Wasserstein",
-        "key": "wd",
+        "column": "value",
         "hypothesis": False,
         "threshold_attr": "wasserstein_thr",
         "description": "Earth mover's distance between the distributions of min-max scaled features.",
     },
     "jensen_shannon": {
-        "type": StatisticalTestType.JensenShannon,
         "name": "Jensen–Shannon divergence",
         "short": "JS divergence",
-        "key": "js_div",
+        "column": "value",
         "hypothesis": False,
         "threshold_attr": "js_thr",
-        "description": "Symmetric divergence between histograms of min-max scaled features (0 = identical).",
+        "description": "Symmetric divergence between histograms of the feature (0 = identical), corrected for the sample size.",
     },
 }
 
@@ -111,64 +106,49 @@ def _render_config() -> dict:
 
 
 @st.cache_data(show_spinner=False)
-def _run_tests(X_before, y_before, X_after, y_after, settings: dict) -> StatisticalTestsDriftDetector:
-    """Run the selected tests once per pair of windows and settings."""
-    params = {k: v for k, v in settings.items() if k != "tests"}
-    detector = StatisticalTestsDriftDetector(X_before, y_before, X_after, y_after, **params)
-    with warnings.catch_warnings():
-        # SciPy warns whenever it clips the Anderson-Darling p-value and about a deprecated argument.
-        warnings.simplefilter("ignore")
-        detector.detect([TESTS[t]["type"] for t in settings["tests"]])
-    return detector
+def _run_tests(X_before, y_before, X_after, y_after, settings: dict) -> tuple[DetectionResult, dict]:
+    """Run the selected tests once per pair of windows and settings.
+
+    Returns the result and the parameters of the detector, from which the criteria are shown.
+    """
+    detector = StatisticalTestsDetector(**settings)
+    return detector.detect(X_before, y_before, X_after, y_after), detector.get_params()
 
 
-def _evaluated_pairs(detector: StatisticalTestsDriftDetector, test: str) -> list[dict]:
-    """Per-pair results of one test, for classes present in both windows."""
-    key = TESTS[test]["key"]
-    return [d for per_class in detector.drift_details[test].values() for d in per_class.values() if d[key] is not None]
-
-
-def _tests_summary_dataframe(detector: StatisticalTestsDriftDetector) -> pd.DataFrame:
+def _tests_summary_dataframe(result: DetectionResult, params: dict) -> pd.DataFrame:
     """One row per test: criterion and flagged feature–class pairs."""
     rows = []
-    for test in detector.drift_details:
-        info = TESTS[test]
-        pairs = _evaluated_pairs(detector, test)
-        flagged = sum(d["drift"] for d in pairs)
-        if info["hypothesis"]:
-            criterion = f"p < {detector.alpha:g}"
-        else:
-            criterion = f"> {getattr(detector, info['threshold_attr']):g}"
+    for measure in result.details["measures"].itertuples(index=False):
+        info = TESTS[measure.measure]
+        criterion = f"p < {params['alpha']:g}" if info["hypothesis"] else f"> {params[info['threshold_attr']]:g}"
         rows.append(
             {
                 "Test": info["name"],
                 "Criterion": criterion,
-                "Flagged Pairs": f"{flagged}/{len(pairs)}",
-                "Share": flagged / len(pairs) if pairs else 0.0,
+                "Flagged Pairs": f"{measure.n_flagged}/{measure.n_evaluated}",
+                "Share": measure.flagged_share if measure.n_evaluated else 0.0,
             }
         )
     return pd.DataFrame(rows)
 
 
-def _feature_results(detector: StatisticalTestsDriftDetector) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _feature_results(result: DetectionResult) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Values and drift flags per (feature, class) pair and test."""
-    values, flags = {}, {}
-    for test, per_class in detector.drift_details.items():
+    evidence = result.evidence.assign(
+        Feature=result.evidence["feature"].astype(str), Class=result.evidence["class"].map(_class_name)
+    )
+    index = pd.MultiIndex.from_frame(evidence[["Feature", "Class"]].drop_duplicates())
+    values, flags = pd.DataFrame(index=index), pd.DataFrame(index=index)
+    computed = set(evidence["measure"])
+    for test in (t for t in TESTS if t in computed):
         info = TESTS[test]
-        for cl, per_feature in per_class.items():
-            for feature, d in per_feature.items():
-                row = (str(feature), _class_name(cl))
-                values.setdefault(row, {})[info["short"]] = d[info["key"]]
-                flags.setdefault(row, {})[info["short"]] = bool(d["drift"])
-                if test == "kolmogorov_smirnov":
-                    values[row]["KS statistic"] = d["stat"]
-                    flags[row]["KS statistic"] = False
-
-    columns = [c for t in TESTS for c in ([TESTS[t]["short"]] + (["KS statistic"] if t == "kolmogorov_smirnov" else []))]
-    index = pd.MultiIndex.from_tuples(list(values), names=["Feature", "Class"])
-    values_df = pd.DataFrame(list(values.values()), index=index).reindex(columns=columns).dropna(axis=1, how="all")
-    flags_df = pd.DataFrame(list(flags.values()), index=index).reindex(columns=values_df.columns, fill_value=False)
-    return values_df.astype(float), flags_df.astype(bool)
+        rows = evidence[evidence["measure"] == test].set_index(["Feature", "Class"])
+        values[info["short"]] = rows[info["column"]]
+        flags[info["short"]] = rows["flagged"]
+        if test == "kolmogorov_smirnov":
+            values["KS statistic"] = rows["value"]
+            flags["KS statistic"] = False
+    return values.astype(float), flags.astype(bool)
 
 
 def _format_p(v: float) -> str:
@@ -177,10 +157,10 @@ def _format_p(v: float) -> str:
     return "< 0.001" if v < 0.001 else f"{v:.3f}"
 
 
-def _display_tests_table(detector: StatisticalTestsDriftDetector):
+def _display_tests_table(result: DetectionResult, params: dict):
     st.subheader("Results by Test")
     st.dataframe(
-        _tests_summary_dataframe(detector),
+        _tests_summary_dataframe(result, params),
         column_config={
             "Test": st.column_config.TextColumn("Test"),
             "Criterion": st.column_config.TextColumn("Criterion", help="Condition under which a pair is flagged"),
@@ -202,9 +182,9 @@ def _display_tests_table(detector: StatisticalTestsDriftDetector):
     )
 
 
-def _display_feature_table(detector: StatisticalTestsDriftDetector):
+def _display_feature_table(result: DetectionResult):
     st.subheader("Results by Feature and Class")
-    values, flags = _feature_results(detector)
+    values, flags = _feature_results(result)
 
     only_flagged = st.checkbox("Show only flagged features", value=False)
     if only_flagged:
@@ -228,7 +208,7 @@ def _display_feature_table(detector: StatisticalTestsDriftDetector):
     )
 
     with st.expander("About the tests"):
-        for test in detector.drift_details:
+        for test in result.details["measures"]["measure"]:
             st.markdown(f"**{TESTS[test]['name']}**: {TESTS[test]['description']}")
 
 
@@ -250,9 +230,19 @@ def render_statistical_tests_tab(X_before, y_before, X_after, y_after, feature_n
 
     with st.spinner("Running statistical tests..."):
         try:
-            detector = _run_tests(X_before, y_before, X_after, y_after, settings)
-            _display_tests_table(detector)
-            _display_feature_table(detector)
+            result, params = _run_tests(X_before, y_before, X_after, y_after, settings)
+            _display_tests_table(result, params)
+            _display_feature_table(result)
+            skipped = result.details["skipped_classes"]
+            if skipped:
+                st.caption(
+                    "Not compared, because the class has no samples in one of the windows: "
+                    + ", ".join(_class_name(label) for label in skipped)
+                    + "."
+                )
+        except DriftDetectionError as e:
+            # No class has samples in both windows, so there is nothing to compare.
+            st.warning(str(e))
         except Exception as e:
             st.error(f"An error occurred while running the statistical tests: {e}")
             st.text(traceback.format_exc())
