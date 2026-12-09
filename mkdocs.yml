@@ -93,6 +93,7 @@ nav:
       - Drift Taxonomy: theory/drift-taxonomy.md
       - Mathematical Formulations: theory/mathematical-formulations.md
   - API Reference:
+      - Core Contracts: api/base.md
       - Datasets & Generators: api/datasets.md
       - Drift Detection & Descriptors: api/drift.md
       - Estimator Models: api/models.md

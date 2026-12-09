@@ -112,7 +112,7 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
     - *Models and shared code.*
         - `MLPModel` falls back to `(10, 10)` without a warning when `hidden_layer_sizes` is text that cannot be read.
         - `MLPModel` with the default `scale_features=True` returns a pipeline without `partial_fit`, so it cannot be used for test-then-train as it is (the dashboard builds it without the scaling step).
-        - `DriftDetectionError`, `DimensionalityError` and `ConfigurationError` are defined and exported but never raised: outside the `protree` copies the package raises `ValueError` 53 times, plain `Exception` 5 times and `RuntimeError` 3 times.
+        - `DriftDetectionError`, `DimensionalityError` and `ConfigurationError` are defined and exported but raised by no analyzer (since stage 3 only by `stride.validation`): outside the `protree` copies the package raises `ValueError` 53 times, plain `Exception` 5 times and `RuntimeError` 3 times.
     - *Datasets.*
         - `stride/datasets/river_dataset.py` creates two `RiverDataset` objects at import and discards them; only the electricity dataset is registered, while the dashboard schemas also name `airlines_drift` and `forest_drift`.
         - `RiverDataset.generate` downloads Elec2 on the first call, so it is the only registered dataset without a test of `generate`.

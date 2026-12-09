@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- `DimensionalityError` and `ConfigurationError` are also `ValueError`, so they can replace the plain `ValueError`s of the package without breaking code that catches those.
+- `DriftDescription` is defined in `stride.results`; it is still importable from `stride.drift`.
 - **Cluster-Based Drift Detection** (`ClusterBasedDriftDetector`):
     - New defaults `matching="reference"` and `n_permutations=50`: the detection window is assigned to the X-Means clusters of the reference window, so both windows are compared on the same partition, and drift is decided by a permutation test (`p_value < permutation_alpha`) instead of the fixed `decision_thr`. On synthetic benchmarks (SEA, Hyperplane, LWI, RBF; 20 seeds) the false-alarm rate drops from up to 0.20 to 0.00 and SEA detection rate rises from 0.85 to 1.00. Detection takes about 1-2 s; pass `matching="independent", n_permutations=0` for the previous behaviour.
     - Per-cluster statistic changes are absolute differences in standard deviations of the standardised feature instead of relative changes, which were unstable for values near zero.
@@ -24,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Decision Boundary Analysis** (`DecisionBoundaryDriftAnalyzer`): the SSNP projection is trained on the before and after windows together instead of the before window alone; both maps still share one projection. On Linear Weight Inversion the post-drift map now matches the post-drift classifier on 92% of points instead of 52%, and the boundary rotation becomes visible. On SEA the post-drift match rises from 91% to 97%; on Random Tree it falls from 96–97% to 75–79%; RBF is unchanged and Hyperplane (2 features, no SSNP) is unaffected.
 
 ### Added
+- **Core contracts for the analyzers** (first step of the unified API for 1.0.0):
+    - `stride.base`: `DriftAnalyzer` (name, layers, and parameters as in scikit-learn: `get_params`, `set_params`, `clone`, `default_params`), one base class per shape of input (`WindowPairAnalyzer`, `StreamAnalyzer`, `WindowSequenceAnalyzer`) and one mixin per layer (`DataLayerMixin` with `detect`, `ModelLayerMixin` with `drift_detected`, `warning_detected` and `describe`, `ExplanationLayerMixin` with `explain`).
+    - `stride.results`: `DetectionResult` (decision, strength, p-value and one evidence table with the columns class, feature, measure, value, flagged) and `Explanation` (named tables, figures drawn on request with `plot`); both convert to a data frame with `to_frame()`.
+    - `stride.validation`: `check_window_pair`, `check_window_sequence`, `check_features`, `check_labels`, `check_option` and `check_in_range`. Inputs may be data frames, arrays or lists and are never changed.
+    - `stride.exceptions.DataValidationError` for inputs with wrong content (text features, missing values, different feature names in the two windows).
+- `DualADWIN` follows the new contracts: `process(stream)` returns the positions of the detections, `reset()` starts anew, `describe()` returns the last detection, `n_seen_` counts the observations, and the parameters are available through `get_params`/`set_params`. `update`, `drift_detected`, `warning_detected`, `width` and `estimation` behave as before.
 - `THIRD_PARTY_NOTICES.md`: origin, licence and changes of the adapted third-party code (`ssnp.py`, the `protree` copy).
 - `ClusterBasedDriftDetector`: `p_value`, `null_strengths`, `alpha` (optional size-aware significance tests), `xmeans_repeat`, `novelty_quantile` and `n_jobs` (parallel permutations).
 - `stride.xai.clustering`: `assign_to_reference`, `calculate_shift_significance`, `bic_score`; `run_xmeans(repeat=...)` keeps the run with the best BIC.
