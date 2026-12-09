@@ -34,7 +34,7 @@ STRIDE/
 ### Architectural Tiers & Separation Invariants
 1. **Zero UI Code in Core Engine**: Core algorithms, estimators, and stream generators must have ZERO knowledge of Streamlit, HTML, or UI schemas (`get_settings_schema()`). All UI widget configurations belong in `dashboard/config/`.
 2. **Headless Execution**: Library visualization functions in `stride.plotting` or `stride.xai.*.visualization` must NEVER call `plt.show()` or block execution. They must return `matplotlib.figure.Figure` or `Axes` objects to the caller.
-3. **No Brittle Deep Imports**: Public entities must be importable from the top-level package or subpackages (e.g. `from stride.drift import BinaryErrorDriftDescriptor`, `from stride.datasets import SeaDriftDataset`).
+3. **No Brittle Deep Imports**: Public entities must be importable from the top-level package or subpackages (e.g. `from stride.drift import ErrorRateDriftDescriptor`, `from stride.datasets import SeaDriftDataset`).
 
 ---
 

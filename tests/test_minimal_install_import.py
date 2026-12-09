@@ -9,7 +9,7 @@ import pandas as pd
 
 from stride.common import DataDimensionsReducer, ReducerType
 from stride.datasets.sea_drift import SeaDriftDataset
-from stride.drift import BinaryErrorDriftDescriptor
+from stride.drift import ErrorRateDriftDescriptor
 from stride.exceptions import OptionalDependencyError
 from stride.models import MLPModel, RandomForestModel
 from stride.plotting.stream import plot_feature_space, visualize_data_stream
@@ -50,7 +50,7 @@ class TestMinimalInstallImport(unittest.TestCase):
             import stride
 
             self.assertIsNotNone(stride.__version__)
-            self.assertTrue(hasattr(stride, "BinaryErrorDriftDescriptor"))
+            self.assertTrue(hasattr(stride, "ErrorRateDriftDescriptor"))
             self.assertTrue(hasattr(stride, "RandomForestModel"))
             self.assertTrue(hasattr(stride, "MLPModel"))
             self.assertTrue(hasattr(stride, "DescriptiveStatisticsDetector"))
@@ -80,7 +80,7 @@ class TestMinimalInstallImport(unittest.TestCase):
         self.assertEqual(len(y_s), 100)
 
         # 3. Core drift descriptor
-        descriptor = BinaryErrorDriftDescriptor()
+        descriptor = ErrorRateDriftDescriptor()
         self.assertIsNotNone(descriptor)
 
         # 4. Core statistical tests
@@ -170,12 +170,12 @@ class TestFreshImportWithoutOptionalDependencies(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "")
 
     def test_plotly_figures_raise_optional_dependency_error(self):
-        from stride.drift import visualization_and_correction
+        from stride.drift import plot_drift_detection
         from stride.xai.recurrence import visualization
 
-        with patch("stride.drift.binary_descriptor.go", None):
+        with patch.dict("sys.modules", {"plotly": None, "plotly.graph_objects": None}):
             with self.assertRaises(OptionalDependencyError) as ctx:
-                visualization_and_correction([], [0.0] * 10, rate_calculation_sample_size=5)
+                plot_drift_detection([], [0.0] * 10, rate_calculation_sample_size=5)
             self.assertEqual(ctx.exception.package_name, "plotly")
             self.assertEqual(ctx.exception.extra_name, "vis")
 

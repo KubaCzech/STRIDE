@@ -44,7 +44,7 @@ The STRIDE framework is architected into three distinct layers:
 
 ### 2.2 Drift Detection (`stride.drift`)
 - Statistical tests and sequential error-rate monitors that track classification error over rolling windows and trigger warning/drift flags:
-  - `BinaryErrorDriftDescriptor`: Encapsulates sequential detectors, onset estimation algorithms (CUSUM, threshold, gradient), recovery peak detection, dynamic lookback bounding, and directional degradation filtering.
+  - `ErrorRateDriftDescriptor`: Encapsulates sequential detectors, onset estimation algorithms (CUSUM, threshold, gradient), recovery peak detection, dynamic lookback bounding, and directional degradation filtering.
   - `DualADWIN`: Adaptive sliding window detector maintaining dual warning ($\delta_{\text{warn}}$) and drift ($\delta_{\text{drift}}$) instances with $O(\log W)$ memory and adaptive Hoeffding bounds.
   - River detector wrappers (DDM, EDDM, ADWIN).
 

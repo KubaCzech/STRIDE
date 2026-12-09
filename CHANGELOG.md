@@ -65,6 +65,16 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 | `calculate_feature_importance(...)` returning a dictionary with `importances_mean`, `importances_std`, `importances`, `method` | The same call returning an `ImportanceScores` with `mean`, `std`, `scores`, `method` and `feature_names` |
 | `visualize_drift_importance(result, feature_names, plot_type, include_target)` | `plot_drift_importance(explanation, plot_type)` or `explanation.plot("drift_importance", plot_type=...)` |
 | `visualize_predictive_importance_shift(result, feature_names, plot_type)` | `plot_predictive_importance_shift(explanation, plot_type)` or `explanation.plot("predictive_importance", plot_type=...)` |
+| `BinaryErrorDriftDescriptor(warning_grace_period, rate_calculation_sample_size, ddm, lookback_method, lookforward_method, degradation_only)` | `ErrorRateDriftDescriptor(detector, warning_grace_period, rate_calculation_sample_size, lookback_method, lookforward_method, degradation_only, burn_in)`: `ddm` is `detector` and comes first; pass the parameters by keyword |
+| `descriptor.describe_drift()`, `descriptor.last_detected_drift` | `descriptor.describe()` |
+| `descriptor.post_process_drift_ends(descriptions)` | `descriptor.describe_all()`: every drift since the last reset with its end estimated, as new objects |
+| `descriptor.complete_error_history`, `descriptor.current_index`, `descriptor.ddm` | `descriptor.errors_`, `descriptor.n_seen_`, `descriptor.detector_` |
+| `descriptor.assume_warning` | `descriptor.warning_detected` |
+| `descriptor.find_drift_start_cusum(idx, lookback_window)`, `find_drift_start_threshold`, `find_drift_start_gradient` | `estimate_drift_start(errors, idx, method, lookback_window, window_size)` |
+| `descriptor.find_drift_end_peak(idx, lookforward_window)`, `find_drift_end_recovery` | `estimate_drift_end(errors, idx, method, lookforward_window, window_size)` |
+| `visualization_and_correction(descriptions, error_rate, size, visualize=False)` returning a list of dictionaries | `summarize_drifts(descriptions, error_rate, size)` returning a data frame with the same columns and `detected_at` |
+| `visualization_and_correction(descriptions, error_rate, size, visualize=True)` | `plot_drift_detection(descriptions, error_rate, size)`, which returns the figure; call `.show()` on it |
+| `from stride.drift.binary_descriptor import ...`, `from stride.drift._types import DriftDescription` | `from stride.drift import ...` |
 
 ### Changed
 - **Data-layer detectors follow the core contracts** (breaking; see the migration table). `DescriptiveStatisticsDriftDetector` is now `DescriptiveStatisticsDetector` and `StatisticalTestsDriftDetector` is `StatisticalTestsDetector`:
@@ -111,6 +121,17 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - `visualize_decision_boundary`, `visualize_drift_importance` and `visualize_predictive_importance_shift` are renamed to `plot_decision_boundary`, `plot_drift_importance` and `plot_predictive_importance_shift`, and all four figures take the explanation as their only data argument. The panels of the boundary figure are titled "Before drift" and "After drift"; for two features its axes carry the names of the features instead of `x1` and `x2`.
     - The conformal drift locus gives every bootstrap copy of a classifier with a seed a new seed. Before, this happened only when `random_state` was written out in `model_params`.
     - Arrays without column names get the feature names `x0, x1, ...` (they were `Feature 0, ...` in the rules and `Feature_0, ...` in the importance), as in the other analyzers.
+- **The error-rate descriptor follows the core contracts** (breaking; see the migration table). `BinaryErrorDriftDescriptor` is now `ErrorRateDriftDescriptor`, an analyzer of the model layer for a stream, like `DualADWIN`:
+    - All settings are constructor parameters (`get_params`, `set_params`, `clone`, `default_params`); `update(x)` takes the next error, `drift_detected` and `warning_detected` describe the last element, `reset()` starts anew and `process(stream)` feeds a whole stream and returns the positions of the detections. Setting a parameter resets the descriptor.
+    - The detector passed to the constructor is a template. The descriptor works on a copy (`detector_`), made again at every reset, and leaves the given object untouched. Before, it used the object itself, so a descriptor could not be reused for a second stream and two descriptors could share one detector.
+    - `describe()` returns the last drift as known at its detection; `describe_all()` returns every drift since the last reset with its end estimated from the errors that followed. Both replace a loop that collected `last_detected_drift` and passed the list to `post_process_drift_ends`, which changed the descriptions in place.
+    - `burn_in` is a parameter of the descriptor; it existed only in `run_drift_detection`.
+    - The five `find_drift_*` methods are the functions `estimate_drift_start` and `estimate_drift_end`, which take any sequence of errors.
+    - `visualization_and_correction` is split into `summarize_drifts` (a data frame; the descriptions are not changed) and `plot_drift_detection` (returns the Plotly figure and no longer calls `show()`).
+    - An unknown detector, lookback or lookforward method raises `ConfigurationError` when the descriptor is created; `run_drift_detection` raised a plain `Exception`, and the class accepted any text and failed at the first detection.
+    - `generate_error_stream` accepts data frames and series as well as arrays.
+    - The module `stride.drift.binary_descriptor` (690 lines) is split into `descriptor`, `detection`, `visualization` and `_changepoints`.
+    - The method is unchanged. 1057 recorded comparisons (seven error streams with six detectors, four lookback and three lookforward methods, both directions of change, burn-in and ADWIN parameters; the drift and warning flags of every element with `DualADWIN`; the summary tables; the error stream of a classifier) give the same descriptions and flags as before.
 
 ### Added
 - **Core contracts for the analyzers** (first step of the unified API for 1.0.0):
@@ -138,6 +159,8 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `explanation.details["target_importance"]` of the feature importance analysis: the importance of the label for the discriminator, which was computed and thrown away.
 - `n_repeats` and `random_state` of `FeatureImportanceExplainer` reach the importance method; they were fixed at 30 and 42.
 - `__all__` in `stride.xai.boundary` and `stride.xai.importance` lists the plotting functions when Matplotlib is installed.
+- `stride.drift.create_detector` builds a detector of river by its name; `DETECTOR_TYPES`, `LOOKBACK_METHODS`, `LOOKFORWARD_METHODS` and `DRIFT_SUMMARY_COLUMNS` list the accepted names and the columns of the drift summary.
+- `__all__` of `stride.drift` lists `run_drift_detection`, `generate_error_stream` and the other functions; they could be imported but were not listed.
 
 ### Removed
 - **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.
@@ -149,6 +172,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `requirements.txt`: `pyproject.toml` is the only place where dependencies are declared. Install with `pip install -e ".[all]"`, or `uv sync --extra all` for the locked versions.
 - The `drift` extra (`river` is a core dependency). `icecream` is no longer installed by the `dashboard` and `all` extras, and `ruff` only by `dev`.
 - `DecisionBoundaryDriftAnalyzer`, `FeatureImportanceDriftAnalyzer`, `DummyProjector`, `get_disagreement_table`, `visualize_decision_boundary`, `visualize_drift_importance` and `visualize_predictive_importance_shift` under these names (see the migration table).
+- `BinaryErrorDriftDescriptor` with `describe_drift`, `post_process_drift_ends`, the `find_drift_*` methods and the attributes `error_history`, `complete_error_history`, `current_index`, `last_detected_drift`, `assume_warning`, `previous_was_warning`, `warning_grace_period_left` and `ddm`; `visualization_and_correction`; the modules `stride.drift.binary_descriptor` and `stride.drift._types` (see the migration table).
 
 ### Fixed
 - Descriptive statistics detector (found in the INSECTS analysis):
@@ -190,6 +214,10 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - SHAP importance drew its samples from the global NumPy generator and gave different scores on every run; it uses `random_state`. LIME importance no longer reseeds the global generator.
 - The legend of the boundary figure listed only the classes of the reference window.
 - The figure of the predictive importance said "NN" for every classifier.
+- The drift detection tab of the dashboard changed the stored drift descriptions while drawing: the end of every drift moved by `rate_calculation_sample_size` between the figure and the details, and again every time the page was redrawn. Figure, statistics and details now come from one `summarize_drifts` table and agree.
+- "Avg Error Rate Change" of the same tab read the error rate at the start of a drift `rate_calculation_sample_size` positions too early, and from the end of the curve for a drift in the first samples.
+- `notebooks/DDM.ipynb` kept its own copies of `generate_error_stream`, `run_drift_detection` and `visualization_and_correction`; it uses the library. Its comparison table summarised descriptions that an earlier cell had already corrected, which moved the end a second time.
+
 ## [0.4.0] - 2026-10-17
 
 ### Added

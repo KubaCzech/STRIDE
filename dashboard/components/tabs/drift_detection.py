@@ -3,7 +3,7 @@ import numpy as np
 import plotly.graph_objects as go
 from river import drift as river_drift
 from sklearn.neural_network import MLPClassifier
-from stride.drift import BinaryErrorDriftDescriptor, run_drift_detection
+from stride.drift import run_drift_detection, summarize_drifts
 
 
 def build_online_estimator(model_class, model_params=None):
@@ -376,64 +376,19 @@ def render_drift_detection_tab(X, y, window_length, model_class=None, model_para
             )
         )
 
-        # Add drift annotations using ACTUAL drift start and end
-        for idx, drift in enumerate(drift_descriptions):
-            # Use the actual drift start index
-            if hasattr(drift, "drift_start_index") and drift.drift_start_index is not None:
-                start = drift.drift_start_index
-            else:
-                start = max(0, drift.detected_at - drift.drift_duration)
+        # The drifts on the axis of the error rate; the descriptions in the session state stay as detected.
+        drift_summary = summarize_drifts(
+            drift_descriptions,
+            error_rate,
+            st.session_state.ddm_sample_size_at_rate_creation,
+            take_max_for_end=take_max_for_end,
+        )
 
-            # Use the actual drift end index (peak or recovery point)
-            if hasattr(drift, "drift_end_index") and drift.drift_end_index is not None:
-                end = drift.drift_end_index
-            else:
-                end = drift.detected_at
-
-            start += st.session_state.ddm_sample_size_at_rate_creation
-            end += st.session_state.ddm_sample_size_at_rate_creation
-
-            # Update end to the index with maximum error rate
-            start_idx = start - st.session_state.ddm_sample_size_at_rate_creation
-            end_idx = end - st.session_state.ddm_sample_size_at_rate_creation
-            start_idx = max(0, min(start_idx, len(error_rate) - 1))
-            end_idx = max(0, min(end_idx, len(error_rate) - 1))
-
-            if start_idx <= end_idx:
-                if take_max_for_end:
-                    max_idx_in_range = start_idx + np.argmax(error_rate[start_idx : end_idx + 1])
-                    end = max_idx_in_range + st.session_state.ddm_sample_size_at_rate_creation
-                else:
-                    end = end_idx + st.session_state.ddm_sample_size_at_rate_creation
-                drift.drift_end_index = end
-
-            # correct the duration based
-            drift.drift_duration = end - start
-
-            detection = drift.detected_at
-
-            # Make sure they're within the error_rate bounds
-            start_plot = max(
-                st.session_state.ddm_sample_size_at_rate_creation,
-                min(start, st.session_state.ddm_sample_size_at_rate_creation + len(error_rate) - 1),
-            )
-            end_plot = max(
-                st.session_state.ddm_sample_size_at_rate_creation,
-                min(end, st.session_state.ddm_sample_size_at_rate_creation + len(error_rate) - 1),
-            )
-
-            # Calculate error_rate array indices
-            start_idx = start - st.session_state.ddm_sample_size_at_rate_creation
-            end_idx = end - st.session_state.ddm_sample_size_at_rate_creation
-            detection_idx = detection - st.session_state.ddm_sample_size_at_rate_creation
-            start_idx = max(0, min(start_idx, len(error_rate) - 1))
-            end_idx = max(0, min(end_idx, len(error_rate) - 1))
-            detection_idx = max(0, min(detection_idx, len(error_rate) - 1))
-
+        for idx, drift in enumerate(drift_summary.itertuples(index=False)):
             # Add drift region as shaded area (from start to end)
             fig.add_vrect(
-                x0=start_plot,
-                x1=end_plot,
+                x0=drift.start,
+                x1=drift.end,
                 fillcolor="rgba(255, 107, 53, 0.2)",
                 layer="below",
                 line_width=0,
@@ -442,19 +397,19 @@ def render_drift_detection_tab(X, y, window_length, model_class=None, model_para
             # Add drift line from start to end
             fig.add_trace(
                 go.Scatter(
-                    x=[start_plot, end_plot],
-                    y=[error_rate[start_idx], error_rate[end_idx]],
+                    x=[drift.start, drift.end],
+                    y=[drift.start_error_rate, drift.end_error_rate],
                     mode="lines+markers",
                     name=f"Drift {idx + 1}",
                     line=dict(color="#FF6B35", width=3, dash="dash"),
                     marker=dict(size=10, color="#FF6B35", symbol=["circle", "x"]),
                     hovertemplate=(
                         f"<b>Drift {idx + 1}</b><br>"
-                        f"Start Index: {start}<br>"
-                        f"Peak/End Index: {end}<br>"
-                        f"Duration: {end - start}<br>"
-                        f"Error Rate at Start: {error_rate[start_idx]:.3f}<br>"
-                        f"Error Rate at Peak: {error_rate[end_idx]:.3f}<br>"
+                        f"Start Index: {drift.start}<br>"
+                        f"Peak/End Index: {drift.end}<br>"
+                        f"Duration: {drift.duration}<br>"
+                        f"Error Rate at Start: {drift.start_error_rate:.3f}<br>"
+                        f"Error Rate at Peak: {drift.end_error_rate:.3f}<br>"
                         f"<extra></extra>"
                     ),
                 )
@@ -518,104 +473,47 @@ def render_drift_detection_tab(X, y, window_length, model_class=None, model_para
             st.metric("Overall Accuracy", f"{overall_accuracy:.3f}")
 
         with col2:
-            st.metric("Drifts Detected", len(drift_descriptions))
+            st.metric("Drifts Detected", len(drift_summary))
 
-            if drift_descriptions:
-                avg_duration = np.mean([d.drift_duration for d in drift_descriptions])
-                st.metric("Average Drift Duration", f"{avg_duration:.1f}")
+            if not drift_summary.empty:
+                st.metric("Average Drift Duration", f"{drift_summary['duration'].mean():.1f}")
             else:
                 st.metric("Average Drift Duration", "N/A")
 
         with col3:
-            if drift_descriptions:
-                # Find average error change
-                avg_error_change = np.mean(
-                    [
-                        (
-                            error_rate[d.drift_end_index - st.session_state.ddm_sample_size_at_rate_creation]
-                            if hasattr(d, "drift_end_index") and d.drift_end_index is not None
-                            else error_rate[d.drift_end_index - st.session_state.ddm_sample_size_at_rate_creation]
-                        )
-                        - (
-                            error_rate[d.drift_start_index - st.session_state.ddm_sample_size_at_rate_creation]
-                            if hasattr(d, "drift_start_index") and d.drift_start_index is not None
-                            else error_rate[d.drift_start_index - st.session_state.ddm_sample_size_at_rate_creation]
-                        )
-                        for d in drift_descriptions
-                    ]
-                )
-                st.metric("Avg Error Rate Change", f"{avg_error_change:.3f}")
+            if not drift_summary.empty:
+                st.metric("Avg Error Rate Change", f"{drift_summary['error_rate_increase'].mean():.3f}")
+                st.metric("Min/Max Duration", f"{drift_summary['duration'].min()} / {drift_summary['duration'].max()}")
             else:
                 st.metric("Avg Error Rate Change", "N/A")
-
-            if drift_descriptions:
-                min_duration = min([d.drift_duration for d in drift_descriptions])
-                max_duration = max([d.drift_duration for d in drift_descriptions])
-                st.metric("Min/Max Duration", f"{min_duration} / {max_duration}")
-            else:
                 st.metric("Min/Max Duration", "N/A")
 
         # Detailed drift information
-        if drift_descriptions:
+        if not drift_summary.empty:
             st.markdown("---")
             st.subheader("Detailed Drift Information")
 
-            for idx, drift in enumerate(drift_descriptions):
-                # Determine actual start and end indices
-                if hasattr(drift, "drift_start_index") and drift.drift_start_index is not None:
-                    actual_start = drift.drift_start_index
-                else:
-                    actual_start = drift.detected_at - drift.drift_duration
-
-                if hasattr(drift, "drift_end_index") and drift.drift_end_index is not None:
-                    actual_end = drift.drift_end_index
-                else:
-                    actual_end = drift.detected_at
-
-                actual_start += st.session_state.ddm_sample_size_at_rate_creation
-                actual_end += st.session_state.ddm_sample_size_at_rate_creation
-
-                # Update end to the index with maximum error rate
-                start_idx = actual_start - st.session_state.ddm_sample_size_at_rate_creation
-                end_idx = actual_end - st.session_state.ddm_sample_size_at_rate_creation
-                start_idx = max(0, min(start_idx, len(error_rate) - 1))
-                end_idx = max(0, min(end_idx, len(error_rate) - 1))
-
-                if start_idx <= end_idx:
-                    if take_max_for_end:
-                        max_idx_in_range = start_idx + np.argmax(error_rate[start_idx : end_idx + 1])
-                        actual_end = max_idx_in_range + st.session_state.ddm_sample_size_at_rate_creation
-                    else:
-                        actual_end = end_idx + st.session_state.ddm_sample_size_at_rate_creation
-                    drift.drift_end_index = actual_end
+            for idx, drift in enumerate(drift_summary.itertuples(index=False)):
+                actual_start = int(drift.start)
+                actual_end = int(drift.end)
 
                 with st.expander(f"Drift {idx + 1} - Detected at index {actual_start}"):
                     col1, col2, col3 = st.columns(3)
 
                     with col1:
-                        st.metric("Duration", drift.drift_duration)
+                        st.metric("Duration", int(drift.duration))
                         st.metric("Start Index", actual_start)
                         st.metric("Peak/End Index", actual_end)
 
                     with col2:
-                        st.metric(
-                            "Error Rate at Start",
-                            f"{error_rate[actual_start - st.session_state.ddm_sample_size_at_rate_creation]:.3f}",
-                        )
-                        error_rate_at_peak = error_rate[actual_end - st.session_state.ddm_sample_size_at_rate_creation]
-                        st.metric("Error Rate at Peak", f"{error_rate_at_peak:.3f}")
+                        st.metric("Error Rate at Start", f"{drift.start_error_rate:.3f}")
+                        st.metric("Error Rate at Peak", f"{drift.end_error_rate:.3f}")
 
                     with col3:
                         # Calculate change from start to peak/end
-                        peak_error = error_rate[actual_end - st.session_state.ddm_sample_size_at_rate_creation]
-                        error_change = (
-                            peak_error - error_rate[actual_start - st.session_state.ddm_sample_size_at_rate_creation]
-                        )
-                        st.metric("Total Error Rate Change", f"{error_change:.3f}")
+                        st.metric("Total Error Rate Change", f"{drift.error_rate_increase:.3f}")
                         change_pct = (
-                            (error_change / error_rate[actual_start - st.session_state.ddm_sample_size_at_rate_creation] * 100)
-                            if error_rate[actual_start - st.session_state.ddm_sample_size_at_rate_creation] > 0
-                            else 0
+                            drift.error_rate_increase / drift.start_error_rate * 100 if drift.start_error_rate > 0 else 0
                         )
                         st.metric("Change Percentage", f"{change_pct:.1f}%")
 

@@ -17,7 +17,7 @@ from .exceptions import (
 
 # Top-level convenient access to core estimators and analyzers
 from .datasets import DriftBlender, FeatureMatcher, SemiSyntheticDriftDataset
-from .drift import BinaryErrorDriftDescriptor
+from .drift import ErrorRateDriftDescriptor
 from .models import MODELS, BaseModel, MLPModel, RandomForestModel
 from .results import DetectionResult, DriftDescription, Explanation
 from .xai import (
@@ -47,7 +47,7 @@ __all__ = [
     "FeatureMatcher",
     "SemiSyntheticDriftDataset",
     # Core Analyzers
-    "BinaryErrorDriftDescriptor",
+    "ErrorRateDriftDescriptor",
     "ClusterDriftDetector",
     "DecisionBoundaryExplainer",
     "DescriptiveStatisticsDetector",

@@ -249,7 +249,10 @@ STRIDE/
 │   │   │   ├── *_multi_window.py   # Multi-concept stream generators
 │   │   │   └── river_dataset.py
 │   │   ├── drift/                  # Sequential drift detectors
-│   │   │   └── binary_descriptor.py  # BinaryErrorDriftDescriptor (DDM-based)
+│   │   │   ├── descriptor.py       # ErrorRateDriftDescriptor (onset, detection and end of a drift)
+│   │   │   ├── adwin.py            # DualADWIN (warning and drift thresholds)
+│   │   │   ├── detection.py        # Detectors by name, error stream, run_drift_detection
+│   │   │   └── visualization.py    # Table and figure of the detected drifts
 │   │   ├── models/                 # Model wrappers with fit/predict API
 │   │   │   ├── mlp.py              # Multi-Layer Perceptron
 │   │   │   └── random_forest.py    # Random Forest

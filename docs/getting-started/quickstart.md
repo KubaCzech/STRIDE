@@ -54,40 +54,37 @@ The evidence table reports whether the null hypothesis (identical distributions 
 
 ## 3. Sequential Error Monitoring (Model Layer)
 
-To monitor classification health over time, fit a classifier on the reference window, simulate an online prediction stream, and pipe the binary error stream into `BinaryErrorDriftDescriptor`:
+To monitor classification health over time, fit a classifier on the reference window, predict the detection window sample by sample, and feed the errors to `ErrorRateDriftDescriptor`:
 
 ```python
-from stride.models import RandomForestModel
-from stride.drift import BinaryErrorDriftDescriptor
 from river import drift
+
+from stride.drift import ErrorRateDriftDescriptor
+from stride.models import RandomForestModel
 
 # Fit classifier on pre-drift baseline
 model = RandomForestModel(n_estimators=50, random_state=42)
 model.fit(X_ref, y_ref)
 
-# Initialize sequential detector wrapping River's DDM
-descriptor = BinaryErrorDriftDescriptor(
+# A descriptor around River's DDM
+descriptor = ErrorRateDriftDescriptor(
+    detector=drift.binary.DDM(),
     warning_grace_period=5,
     lookback_method="cusum",
     lookforward_method="peak",
-    ddm=drift.binary.DDM(),
 )
 
-# Stream post-drift instances sequentially
-for idx, (x_row, y_true) in enumerate(zip(X_det.to_dict(orient="records"), y_det)):
-    y_pred = model.predict([list(x_row.values())])[0]
-    error = int(y_true != y_pred)
-    descriptor.update(error)
+# The errors of the model on the detection window, in the order of arrival
+errors = (model.predict(X_det) != y_det.to_numpy()).astype(int)
+detections = descriptor.process(errors)
 
-    if descriptor.drift_detected:
-        desc = descriptor.describe_drift()
-        print(f"Model alert triggered at sample {desc.detected_at} in detection window.")
-        print(f"Estimated drift onset index: sample {desc.drift_start_index}")
-        print(f"Peak error rate reached: {desc.error_rate_at_peak:.2%}")
-        break
+for description in descriptor.describe_all():
+    print(f"Model alert triggered at sample {description.detected_at} in detection window.")
+    print(f"Estimated drift onset index: sample {description.drift_start_index}")
+    print(f"Peak error rate reached: {description.error_rate_at_peak:.2%}")
 ```
 
-`BinaryErrorDriftDescriptor` goes beyond binary alert flags by applying CUSUM lookback analysis to estimate the exact time sample where the error rate diverged.
+`ErrorRateDriftDescriptor` goes beyond an alarm: it looks back in the errors for the sample where the error rate began to change, and forward for its peak.
 
 ---
 

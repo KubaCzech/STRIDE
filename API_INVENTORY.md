@@ -43,7 +43,7 @@ Other contracts:
 
 | Class | Contract |
 | :--- | :--- |
-| `BinaryErrorDriftDescriptor` | online: `update(x)`, then `describe_drift() -> DriftDescription \| None`; five public `find_drift_*` methods that are implementation steps; the module also holds `run_drift_detection`, `generate_error_stream` and `visualization_and_correction` (670 lines in one file) |
+| `BinaryErrorDriftDescriptor` | online: `update(x)`, then `describe_drift() -> DriftDescription \| None`; five public `find_drift_*` methods that are implementation steps; the module also holds `run_drift_detection`, `generate_error_stream` and `visualization_and_correction` (670 lines in one file). Moved in stage 3: `ErrorRateDriftDescriptor` on the stream contract, the `find_drift_*` methods as two functions, the module split in four. |
 | `DualADWIN` | river-style: `update(x)`, `drift_detected`, `warning_detected` |
 | `BaseModel` and subclasses | scikit-learn estimator (`fit`, `predict`, `predict_proba`, `score`) plus `name`, `display_name`, `get_settings_schema` for the dashboard |
 | `BaseDataset` and 16 subclasses | `generate(**kwargs)` with a different parameter list per class, plus `name`, `display_name`, `get_params`, `get_settings_schema` for the dashboard |
@@ -59,7 +59,7 @@ Other contracts:
 | `modals/dataset_settings.py`, `modals/dataset_stitcher.py` | `stride.datasets` | `DatasetRegistry`, `DriftBlender`, `FeatureMatcher`, `SemiSyntheticDriftDataset`, `get_sample_wine_quality_data` |
 | `tabs/data_visualization.py` | `stride.xai.stats`, `stride.plotting` | `class_statistics`, `visualize_data_stream` |
 | `tabs/statistical_tests.py` | `stride.xai.stats`, `stride.results` | `StatisticalTestsDetector`, `DetectionResult` |
-| `tabs/drift_detection.py` | `stride.drift` | `BinaryErrorDriftDescriptor`, `run_drift_detection` |
+| `tabs/drift_detection.py` | `stride.drift` | `run_drift_detection`, `summarize_drifts` (its own copy of `generate_error_stream` with a progress bar is left for stage 4) |
 | `tabs/feature_importance_analysis.py` | `stride.xai.importance` | `FeatureImportanceExplainer`, `FeatureImportanceMethod`, `AbstainStrategy` |
 | `tabs/clustering_analysis.py` | `stride.xai.clustering`, `stride.results` | `ClusterDriftDetector`, `DetectionResult`, four plotting functions |
 | `tabs/decision_boundary.py` | `stride.xai.boundary` (since stage 3; it reached into `.analysis` and `.visualization`) | `DecisionBoundaryExplainer` |
@@ -92,8 +92,9 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
 11. **Documentation gaps.** 48 of 61 public names in `datasets` and 49 of 70 in `xai.recurrence` have no docstring; the other subpackages are nearly complete.
 12. **Behaviour recorded by the characterisation tests (stage 2).** The tests pin what the code does today, so these points are visible when stage 3 changes them. None of them is fixed yet.
     - *Model layer, `stride.drift`.*
-        - `visualization_and_correction` calls `fig.show()` instead of returning the figure, returns a list of dictionaries although its input is a list of `DriftDescription`, and changes the descriptions it was given.
-        - `run_drift_detection` raises a plain `Exception` for an unknown detector, lookback or lookforward method.
+        - `visualization_and_correction` calls `fig.show()` instead of returning the figure, returns a list of dictionaries although its input is a list of `DriftDescription`, and changes the descriptions it was given. Resolved in stage 3: `summarize_drifts` returns a data frame and changes nothing, `plot_drift_detection` returns the figure.
+        - `run_drift_detection` raises a plain `Exception` for an unknown detector, lookback or lookforward method. Fixed in stage 3: `ConfigurationError`.
+        - `summarize_drifts` (as `visualization_and_correction` before) places a drift on the curve of the error rate at its position in the stream plus `rate_calculation_sample_size`: the start index and the end index it reports are later than the positions of the description by the sample size. The dashboard draws the ground-truth change points at their positions in the stream, without that shift, so the "Ground Truth Latency" of the drift detection tab contains the sample size. Open: decide whether the shift is intended (owner).
         - Lookback and lookforward methods answer differently for the same detection: on a step from no errors to only errors at sample 300 (detection at 400) the onset is 301 with `cusum`, 280 with `gradient` and 250 with `threshold`; without a change they return the start of the lookback window, not "no onset".
         - On a degrading stream (error rate 5 % to 50 %) `FHDDM` with confidence 1e-6 reports nothing, and `EDDM` reports several drifts and raises a false alarm on a stable stream.
     - *Explanation layer, `stride.xai.recurrence`.*

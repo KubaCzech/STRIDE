@@ -69,6 +69,7 @@ The analyzers move to these contracts one by one; this table lists the ones that
 | Class | Input | Layers |
 | :--- | :--- | :--- |
 | `stride.drift.DualADWIN` | stream | model |
+| `stride.drift.ErrorRateDriftDescriptor` | stream | model |
 | `stride.xai.stats.DescriptiveStatisticsDetector` | window pair | data |
 | `stride.xai.stats.StatisticalTestsDetector` | window pair | data |
 | `stride.xai.clustering.ClusterDriftDetector` | window pair | data, explanation |

@@ -10,8 +10,8 @@ from stride.datasets import (
     RandomTreeMultiWindowDataset,
     SeaDriftDataset,
 )
-from stride.drift import BinaryErrorDriftDescriptor
-from stride.drift.binary_descriptor import DriftDescription
+from stride.drift import ErrorRateDriftDescriptor
+from stride.drift import DriftDescription
 
 
 class TestADWINSyntheticIntegration(unittest.TestCase):
@@ -36,8 +36,8 @@ class TestADWINSyntheticIntegration(unittest.TestCase):
         model = SGDClassifier(loss="log_loss", random_state=self.random_state)
         model.partial_fit(X_arr[0].reshape(1, -1), [y_arr[0]], classes=classes)
 
-        drift_descriptor = BinaryErrorDriftDescriptor(
-            ddm=detector,
+        drift_descriptor = ErrorRateDriftDescriptor(
+            detector=detector,
             lookback_method="gradient",
             lookforward_method="peak",
             rate_calculation_sample_size=50,
@@ -55,16 +55,16 @@ class TestADWINSyntheticIntegration(unittest.TestCase):
             drift_descriptor.update(error)
 
             if drift_descriptor.drift_detected:
-                drift = drift_descriptor.last_detected_drift
+                drift = drift_descriptor.describe()
                 drift.detected_at = i
                 drifts.append(drift)
 
             model.partial_fit(x_i, [y_true])
 
-        processed_drifts = drift_descriptor.post_process_drift_ends(drifts)
+        processed_drifts = drift_descriptor.describe_all()
 
         # Invariant 1: Error history length must equal total streaming steps evaluated
-        self.assertEqual(len(drift_descriptor.complete_error_history), len(X_arr) - 1)
+        self.assertEqual(len(drift_descriptor.errors_), len(X_arr) - 1)
 
         # Invariant 2: Any detected drifts must adhere to valid structural properties
         for d in processed_drifts:
@@ -139,8 +139,8 @@ class TestADWINSyntheticIntegration(unittest.TestCase):
         model.partial_fit(X_arr[0].reshape(1, -1), [y_arr[0]], classes=classes)
 
         adwin = ADWIN(delta=0.002, clock=32, min_window_length=5, grace_period=10)
-        descriptor = BinaryErrorDriftDescriptor(
-            ddm=adwin,
+        descriptor = ErrorRateDriftDescriptor(
+            detector=adwin,
             lookback_method="cusum",
             lookforward_method="peak",
             rate_calculation_sample_size=100,
@@ -156,13 +156,13 @@ class TestADWINSyntheticIntegration(unittest.TestCase):
 
             descriptor.update(error)
             if descriptor.drift_detected:
-                drift = descriptor.last_detected_drift
+                drift = descriptor.describe()
                 drift.detected_at = i
                 drifts.append(drift)
 
             model.partial_fit(x_i, [y_true])
 
-        processed = descriptor.post_process_drift_ends(drifts)
+        processed = descriptor.describe_all()
         # Should detect exactly 1 drift (at the true transition), no warm-up or recovery false alarms
         self.assertEqual(len(processed), 1)
         self.assertTrue(1000 <= processed[0].detected_at <= 1250)

@@ -13,7 +13,7 @@ from stride.datasets import (
     SemiSyntheticDriftDataset,
     get_sample_wine_quality_data,
 )
-from stride.drift import BinaryErrorDriftDescriptor
+from stride.drift import ErrorRateDriftDescriptor
 
 
 class TestFeatureMatcher(unittest.TestCase):
@@ -278,10 +278,10 @@ class TestWineBenchmarkReplication(unittest.TestCase):
 
         # Run online learning with River DDM
         detector = river_drift.binary.DDM()
-        descriptor = BinaryErrorDriftDescriptor(
+        descriptor = ErrorRateDriftDescriptor(
             warning_grace_period=20,
             rate_calculation_sample_size=30,
-            ddm=detector,
+            detector=detector,
         )
 
         # Online evaluation with Naive Bayes / standard online model
