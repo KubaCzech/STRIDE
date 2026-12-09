@@ -1,7 +1,6 @@
 """Regression tests for the cluster drift plots."""
 
 import unittest
-from types import SimpleNamespace
 
 import matplotlib
 
@@ -11,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from stride.results import DetectionResult, Explanation, evidence_frame
 from stride.xai.clustering.visualization import (
     cluster_color,
     colors,
@@ -114,29 +114,27 @@ class TestClusterPlots(unittest.TestCase):
         self.assertEqual(fig.axes[0].get_ylabel(), "Component 2")
 
 
-def _detector(strength, null, flag, shifts):
-    """Stand-in exposing the detector attributes that the summary plots read."""
-    return SimpleNamespace(
-        strength_of_drift=strength,
-        null_strengths=None if null is None else np.array(null),
-        drift_flag=flag,
-        cluster_shifts=shifts,
-    )
+def _result(strength, null, drift, statuses):
+    """Result of the detector with the parts that the summary plots read."""
+    details = {
+        "null_strengths": None if null is None else np.array(null),
+        "clusters": pd.DataFrame({"cluster": range(len(statuses)), "status": statuses}),
+    }
+    return DetectionResult("cluster_drift_detector", drift=drift, strength=strength, details=details)
 
 
 class TestDetectionSummaryPlots(unittest.TestCase):
     def setUp(self):
-        tracked = {"euclidean_distance": 0.1}
-        self.detectors = {
-            "drift": _detector(0.8, [0.2, 0.3, 0.4], True, {0: tracked, 1: "disappeared", 2: "appeared", 3: "appeared"}),
-            "control": _detector(0.3, [0.2, 0.3, 0.4], False, {0: tracked, 1: tracked}),
+        self.results = {
+            "drift": _result(0.8, [0.2, 0.3, 0.4], True, ["tracked", "disappeared", "appeared", "appeared"]),
+            "control": _result(0.3, [0.2, 0.3, 0.4], False, ["tracked", "tracked"]),
         }
 
     def tearDown(self):
         plt.close("all")
 
     def test_permutation_tests_show_one_row_per_detection(self):
-        fig = plot_permutation_tests(self.detectors)
+        fig = plot_permutation_tests(self.results)
 
         ax = fig.axes[0]
         self.assertEqual([t.get_text() for t in ax.get_yticklabels()], ["drift", "control"])
@@ -147,15 +145,15 @@ class TestDetectionSummaryPlots(unittest.TestCase):
         self.assertEqual(observed[1].get_markerfacecolor(), "white")
 
     def test_permutation_tests_require_permutation_results(self):
-        self.detectors["control"].null_strengths = None
+        self.results["control"] = _result(0.3, None, False, ["tracked"])
 
         with self.assertRaises(ValueError):
-            plot_permutation_tests(self.detectors)
+            plot_permutation_tests(self.results)
 
     def test_cluster_fate_stacks_tracked_disappeared_and_appeared_clusters(self):
         fig, ax = plt.subplots()
 
-        returned = plot_cluster_fate(self.detectors, ax=ax)
+        returned = plot_cluster_fate(self.results, ax=ax)
 
         self.assertIs(returned, fig)
         widths = {(c.get_label(), i): bar.get_width() for c in ax.containers for i, bar in enumerate(c)}
@@ -165,46 +163,106 @@ class TestDetectionSummaryPlots(unittest.TestCase):
         self.assertEqual(widths[("Tracked", 1)], 2)
         self.assertEqual(widths[("Appeared", 1)], 0)
 
-    def test_cluster_fate_requires_detection_results(self):
-        with self.assertRaises(ValueError):
-            plot_cluster_fate({"not run": _detector(0.0, None, False, None)})
+    def test_cluster_fate_reads_explanations_and_cluster_tables(self):
+        clusters = self.results["drift"].details["clusters"]
+        explanation = Explanation("cluster_drift_detector", tables={"clusters": clusters})
+
+        fig = plot_cluster_fate({"explanation": explanation, "table": clusters})
+
+        widths = {(c.get_label(), i): bar.get_width() for c in fig.axes[0].containers for i, bar in enumerate(c)}
+        self.assertEqual(widths[("Appeared", 0)], 2)
+        self.assertEqual(widths[("Appeared", 1)], 2)
+
+
+def _evidence(shifts: dict, threshold: float = 0.2) -> pd.DataFrame:
+    """Evidence table with the change of the statistics per cluster and feature."""
+    rows = [
+        {
+            "class": "A",
+            "feature": feature,
+            "measure": statistic,
+            "value": value,
+            "flagged": abs(value) > threshold,
+            "cluster": cluster,
+            "threshold": threshold,
+        }
+        for cluster, features in shifts.items()
+        for feature, statistics in features.items()
+        for statistic, value in statistics.items()
+    ]
+    rows.insert(0, {**rows[0], "feature": None, "measure": "cluster_count", "value": 0.0, "flagged": False, "cluster": None})
+    frame = evidence_frame(rows)
+    frame["cluster"] = frame["cluster"].astype("Int64")
+    return frame
 
 
 class TestShiftHeatmaps(unittest.TestCase):
     def setUp(self):
-        self.stats_shifts = {
-            0: {"a": {"mean": 0.9, "median": 0.8, "std": 0.05}, "b": {"mean": -0.4, "median": float("nan"), "std": 0.0}},
-            3: {"a": {"mean": 0.01, "median": 0.02, "std": -0.3}, "b": {"mean": 0.1, "median": 0.1, "std": 0.1}},
-        }
+        nan = float("nan")
+        self.evidence = _evidence(
+            {
+                0: {"a": {"mean": 0.9, "median": 0.8, "std": 0.05}, "b": {"mean": -0.4, "median": nan, "std": 0.0}},
+                3: {"a": {"mean": 0.01, "median": 0.02, "std": -0.3}, "b": {"mean": 0.1, "median": 0.1, "std": 0.1}},
+                # A cluster that appeared: its statistics have no change.
+                4: {"a": {"mean": nan, "median": nan, "std": nan}, "b": {"mean": nan, "median": nan, "std": nan}},
+            }
+        )
+        self.result = DetectionResult("cluster_drift_detector", drift=True, evidence=self.evidence)
 
     def tearDown(self):
         plt.close("all")
 
     def test_clustering_heatmap_marks_shifts_above_threshold_as_drift(self):
-        fig = plot_clustering_heatmap(self.stats_shifts, threshold=0.2)
+        fig = plot_clustering_heatmap(self.result)
 
-        legend = {
-            t.get_text(): p.get_facecolor()
-            for t, p in zip(fig.axes[0].get_legend().get_texts(), fig.axes[0].get_legend().get_patches())
-        }
+        ax = fig.axes[0]
+        legend = {t.get_text(): p.get_facecolor() for t, p in zip(ax.get_legend().get_texts(), ax.get_legend().get_patches())}
         self.assertIn("|value| > 0.2 (drift)", legend)
         # Drift is drawn in red, values within the threshold in a neutral colour.
         self.assertGreater(legend["|value| > 0.2 (drift)"][0], legend["|value| > 0.2 (drift)"][1])
         self.assertLess(legend["Within threshold"][0], 0.9)
+        self.assertEqual(
+            [t.get_text() for t in ax.get_xticklabels()],
+            ["Cluster0:a", "Cluster0:b", "Cluster3:a", "Cluster3:b", "Cluster4:a", "Cluster4:b"],
+        )
+        self.assertEqual([t.get_text() for t in ax.get_yticklabels()], ["mean", "median", "std"])
+        cells = ax.collections[0].get_array().reshape(3, 6)
+        np.testing.assert_array_equal(cells[0], [1, 1, 0, 0, 2, 2])  # mean
+        np.testing.assert_array_equal(cells[1], [1, 2, 0, 0, 2, 2])  # median
+        np.testing.assert_array_equal(cells[2], [0, 0, 1, 0, 2, 2])  # std
 
-    def test_feature_shift_heatmap_shows_signed_shift_per_feature_and_cluster(self):
-        fig = plot_feature_shift_heatmap(self.stats_shifts, threshold=0.2, cluster_names={0: "0 (class A)", 3: "3 (class B)"})
+    def test_feature_shift_heatmap_shows_signed_shift_per_feature_and_tracked_cluster(self):
+        fig = plot_feature_shift_heatmap(self.result, cluster_names={0: "0 (class A)", 3: "3 (class B)"})
 
         ax = fig.axes[0]
         self.assertEqual([t.get_text() for t in ax.get_xticklabels()], ["0 (class A)", "3 (class B)"])
         self.assertEqual([t.get_text() for t in ax.get_yticklabels()], ["a", "b"])
         annotations = [t.get_text() for t in ax.texts]
         self.assertEqual(annotations, ["+0.90", "+0.01", "−0.40", "+0.10"])
+        # The two cells beyond the threshold are outlined.
+        self.assertEqual(len(ax.patches), 2)
 
     def test_feature_shift_heatmap_of_another_statistic_leaves_missing_values_empty(self):
-        fig = plot_feature_shift_heatmap(self.stats_shifts, threshold=0.2, statistic="median")
+        fig = plot_feature_shift_heatmap(self.evidence, statistic="median")
 
         self.assertEqual([t.get_text() for t in fig.axes[0].texts], ["+0.80", "+0.02", "+0.10"])
+
+    def test_heatmaps_read_an_explanation(self):
+        explanation = Explanation("cluster_drift_detector", tables={"clusters": pd.DataFrame(), "evidence": self.evidence})
+
+        fig = plot_feature_shift_heatmap(explanation, statistic="std")
+
+        self.assertEqual([t.get_text() for t in fig.axes[0].get_xticklabels()], ["0", "3"])
+
+    def test_heatmaps_need_statistics_of_tracked_clusters(self):
+        untracked = self.evidence[self.evidence["cluster"] == 4]
+
+        with self.assertRaises(ValueError):
+            plot_feature_shift_heatmap(untracked)
+        with self.assertRaises(ValueError):
+            plot_feature_shift_heatmap(self.evidence, statistic="max")
+        with self.assertRaises(ValueError):
+            plot_clustering_heatmap(self.evidence[self.evidence["measure"] == "cluster_count"])
 
 
 if __name__ == "__main__":

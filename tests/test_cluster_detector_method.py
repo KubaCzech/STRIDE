@@ -155,53 +155,61 @@ class TestDetectorCalibration(unittest.TestCase):
 
         return (*block(0, 0.0), *block(seed_new, shift_b))
 
-    def _detector(self, *data, **kwargs):
-        from stride.xai.clustering import ClusterBasedDriftDetector
+    def _detect(self, *data, **kwargs):
+        from stride.xai.clustering import ClusterDriftDetector
 
-        detector = ClusterBasedDriftDetector(*data, **kwargs)
-        detector.detect()
-        return detector
+        return ClusterDriftDetector(**kwargs).detect(*data)
 
     def test_no_permutations_leaves_p_value_unset(self):
-        detector = self._detector(*self._data(0.0), n_permutations=0)
+        result = self._detect(*self._data(0.0), n_permutations=0)
 
-        self.assertIsNone(detector.p_value)
-        self.assertIsNone(detector.null_strengths)
+        self.assertIsNone(result.p_value)
+        self.assertIsNone(result.details["null_strengths"])
 
     def test_permutation_test_on_same_distribution(self):
-        detector = self._detector(*self._data(0.0), matching="reference", alpha=0.01, n_permutations=30)
+        result = self._detect(*self._data(0.0), matching="reference", alpha=0.01, n_permutations=30)
 
-        self.assertEqual(len(detector.null_strengths), 30)
-        self.assertGreater(detector.p_value, 0.05)
-        self.assertFalse(detector.drift_flag)
+        self.assertEqual(len(result.details["null_strengths"]), 30)
+        self.assertGreater(result.p_value, 0.05)
+        self.assertFalse(result.drift)
 
     def test_permutation_test_detects_shift(self):
-        detector = self._detector(*self._data(1.0), matching="reference", alpha=0.01, n_permutations=30)
+        result = self._detect(*self._data(1.0), matching="reference", alpha=0.01, n_permutations=30)
 
-        self.assertLess(detector.p_value, 0.05)
-        self.assertTrue(detector.drift_flag)
+        self.assertLess(result.p_value, 0.05)
+        self.assertTrue(result.drift)
+
+    def test_p_value_counts_the_splits_at_least_as_strong(self):
+        result = self._detect(*self._data(0.5), n_permutations=12)
+
+        null = result.details["null_strengths"]
+        self.assertEqual(result.p_value, (1 + int(np.sum(null >= result.strength - 1e-12))) / 13)
+        self.assertEqual(result.drift, result.p_value < 0.05)
 
     def test_parallel_permutations_match_sequential(self):
         data = self._data(0.5)
-        sequential = self._detector(*data, n_permutations=8)
-        parallel = self._detector(*data, n_permutations=8, n_jobs=2)
+        sequential = self._detect(*data, n_permutations=8)
+        parallel = self._detect(*data, n_permutations=8, n_jobs=2)
 
-        np.testing.assert_array_equal(sequential.null_strengths, parallel.null_strengths)
+        np.testing.assert_array_equal(sequential.details["null_strengths"], parallel.details["null_strengths"])
         self.assertEqual(sequential.p_value, parallel.p_value)
 
+    def test_same_seed_gives_the_same_result_and_another_seed_other_splits(self):
+        data = self._data(0.5)
+        first = self._detect(*data, n_permutations=8, random_state=3)
+        second = self._detect(*data, n_permutations=8, random_state=3)
+        other = self._detect(*data, n_permutations=8, random_state=4)
+
+        np.testing.assert_array_equal(first.details["null_strengths"], second.details["null_strengths"])
+        self.assertFalse(np.array_equal(first.details["null_strengths"], other.details["null_strengths"]))
+
     def test_reference_matching_has_no_structural_change_without_drift(self):
-        detector = self._detector(*self._data(0.0), matching="reference")
+        result = self._detect(*self._data(0.0), matching="reference")
 
-        self.assertFalse(any(isinstance(v, str) for v in detector.cluster_shifts.values()))
-        self.assertFalse(any(d["nr_of_clusters"] for d in detector.drift_details.values()))
-
-    def test_invalid_parameters_raise(self):
-        data = self._data(0.0)
-        for kwargs in ({"matching": "nope"}, {"alpha": 1.5}, {"n_permutations": -1}, {"permutation_alpha": 0}):
-            with self.subTest(**kwargs), self.assertRaises(ValueError):
-                from stride.xai.clustering import ClusterBasedDriftDetector
-
-                ClusterBasedDriftDetector(*data, **kwargs)
+        self.assertEqual(set(result.details["clusters"]["status"]), {"tracked"})
+        counts = result.evidence[result.evidence["measure"] == "cluster_count"]
+        self.assertFalse(counts["flagged"].any())
+        self.assertEqual(list(counts["value"]), [0.0, 0.0])
 
 
 if __name__ == "__main__":

@@ -29,13 +29,13 @@ Two subpackages hold most of the problem: `datasets` and `xai.recurrence` contai
 
 ## Contracts of the main classes
 
-In 0.4.0 all five analysers took the two windows the same way, as the first constructor arguments (`X_before, y_before, X_after, y_after`), and everything after that differed. The first two rows are already on the contracts of stage 3.
+In 0.4.0 all five analysers took the two windows the same way, as the first constructor arguments (`X_before, y_before, X_after, y_after`), and everything after that differed. The first three rows are already on the contracts of stage 3.
 
 | Class | Entry method | Returns | Results kept on the object |
 | :--- | :--- | :--- | :--- |
 | `DescriptiveStatisticsDetector` (moved in stage 3; was `DescriptiveStatisticsDriftDetector` with `detect(stat_type, thr=0.2, features=None)` returning `tuple[bool, dict]`) | `detect(X_before, y_before, X_after, y_after)` | `DetectionResult` | `result_` |
 | `StatisticalTestsDetector` (moved in stage 3; was `StatisticalTestsDriftDetector` with `detect(test_type)` returning `bool`) | `detect(X_before, y_before, X_after, y_after)` | `DetectionResult` | `result_` |
-| `ClusterBasedDriftDetector` | `detect()` | `tuple[bool, dict[int, dict]]` | 44 public attributes, among them `drift_flag`, `drift_details`, `strength_of_drift`, `p_value`, `cluster_shifts`, `stats_shifts` |
+| `ClusterDriftDetector` (moved in stage 3; was `ClusterBasedDriftDetector` with `detect()` returning `tuple[bool, dict[int, dict]]` and 44 public attributes) | `detect(X_before, y_before, X_after, y_after)`, `explain(X_before, y_before, X_after, y_after)` | `DetectionResult`, `Explanation` | `result_`, `explanation_` |
 | `DecisionBoundaryDriftAnalyzer` | `analyze(model_class, model_params, grid_size, ...)` | `dict[str, Any]` | none |
 | `FeatureImportanceDriftAnalyzer` | `compute_drift_importance(...)`, `compute_predictive_importance_shift(...)` | `dict[str, Any]` | none |
 
@@ -61,7 +61,7 @@ Other contracts:
 | `tabs/statistical_tests.py` | `stride.xai.stats`, `stride.results` | `StatisticalTestsDetector`, `DetectionResult` |
 | `tabs/drift_detection.py` | `stride.drift` | `BinaryErrorDriftDescriptor`, `run_drift_detection` |
 | `tabs/feature_importance_analysis.py` | `stride.xai.importance` | `FeatureImportanceDriftAnalyzer`, `FeatureImportanceMethod`, `AbstainStrategy`, two plotting functions |
-| `tabs/clustering_analysis.py` | **`stride.xai.clustering.clustering`**, **`stride.xai.clustering.visualization`** | `ClusterBasedDriftDetector`, four plotting functions |
+| `tabs/clustering_analysis.py` | `stride.xai.clustering`, `stride.results` | `ClusterDriftDetector`, `DetectionResult`, four plotting functions |
 | `tabs/decision_boundary.py` | **`stride.xai.boundary.analysis`**, **`stride.xai.boundary.visualization`** | `DecisionBoundaryDriftAnalyzer`, `visualize_decision_boundary`, `plot_categorical_drift_map` |
 | `tabs/prototype_analysis.py` | **`stride.xai.recurrence.methods`**, **`.visualization`**, **`.full_window_storage`**, **`.protree.explainers`** | `cluster_windows`, `get_drift_from_clusters`, `median_mask`, `plot_cluster_timeline`, `FullWindowStorage`, `APete` |
 
@@ -70,7 +70,7 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
 ## Findings
 
 1. **Three contracts for one job.** The three data-drift detectors differ in the arguments of `detect`, in what it returns and in the names of the result attributes. The two analysers return plain dictionaries and keep nothing. This is the main task of stage 3.
-2. **The dashboard depends on private layout.** Eight imports name submodules, and `prototype_analysis.py` uses `median_mask` and `plot_cluster_timeline`, which no package exports.
+2. **The dashboard depends on private layout.** Eight imports name submodules (the two of the clustering tab were replaced in stage 3), and `prototype_analysis.py` uses `median_mask` and `plot_cluster_timeline`, which no package exports.
 3. **`_class_name` exists four times:** in `xai/stats/visualization.py`, in `xai/clustering/visualization.py`, and copied into two dashboard tabs.
 4. **Code that nothing references** (no use in the library, dashboard, tests, notebooks or documentation, and none inside its own module):
     - `datasets/protree_data/named_stream.py`: `NamedStreamGeneratorFactory`, `Sine1`, `Sine500`, `Plane100`, `Plane1000`, `Plane5000`, `RandomTree20`, `RandomTree500`, `Rbf1`, `Rbf3000`, `Sea1`, `Mixed1`, `Stagger1`
@@ -84,7 +84,7 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
     - `xai/recurrence/protree/utils.py`: `parse_int_float_str`
     - Outside the `protree` copies, stage 1 removed `RandomRBFDriftDataset`, `CSVDataset` and `show_distance_median`. An earlier version of this list named `ImportedCSVDataset` by mistake; `load_datasets` uses it.
 5. **Public names used only inside their own module** (should become private): `DriftBlendResult`, `FeatureAlignmentResult`, `RiverDatasetType`, `StationaryDataset`, `INamedStream`, `IRealStream`, `Airline`, `get_disagreement_table`, `transform_labels_with_mapping`, `get_final_labels`, `reduce_dimensions`, `evaluate_threshold`, `KMeans`, `SM_A`, `IModelAdapter`, `SKLearnAdapter`, `RiverAdapter`, `get_euclidean_predictions`, `get_euclidean_prototype_assignment`, `vector_entropy_hubness`, `pprint_dict`. Result classes among them (`DriftBlendResult`, `FeatureAlignmentResult`) are returned to the user and should be exported instead.
-6. **No `__all__`** in `stride.xai.stats` (added in stage 3), `stride.xai.importance`, `stride.xai.recurrence.protree`, `stride.xai.recurrence.protree.explainers` and `stride.datasets.protree_data`. In the packages that have one, the plotting functions are imported but left out of it.
+6. **No `__all__`** in `stride.xai.stats` (added in stage 3; `stride.xai.clustering` now lists its plotting functions too), `stride.xai.importance`, `stride.xai.recurrence.protree`, `stride.xai.recurrence.protree.explainers` and `stride.datasets.protree_data`. In the packages that have one, the plotting functions are imported but left out of it.
 7. **Imports from the layout before 0.4.0.** Four tracked notebooks import from `src.*` and no longer run: `DDM.ipynb`, `common.ipynb`, `data_drift_with_desc_stats.ipynb`, `prototype_drift_analysis.ipynb`. `tests/test_adwin.py` imports from the legacy `DDM` package. Resolved in stage 1: the notebooks and the test import from `stride`.
 8. **Unused compatibility aliases.** `stride/__init__.py` defines `DDM`, `clustering`, `decision_boundary`, `feature_importance`, `recurrence` and `descriptive_statistics`; nothing in the dashboard, the tests or the documentation uses them. Resolved in stage 1: the aliases are removed.
 9. **The dashboard is not installable.** The wheel contains only `stride`; `dashboard/` sits in the repository root and starts with `streamlit run dashboard/app.py` from a clone. `DatasetRegistry` stores uploads in `data/imported_datasets` relative to the working directory.

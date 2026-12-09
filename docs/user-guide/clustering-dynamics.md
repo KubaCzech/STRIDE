@@ -8,7 +8,7 @@ Clustering dynamics track sub-population migrations, multimodal deformations, an
 
 In complex streaming environments, distribution shifts are rarely uniform across the entire feature space. Sub-populations often move at different speeds, new modes emerge (cluster birth), or existing modes vanish (cluster death).
 
-Standard drift detectors that aggregate global statistics across the entire dataset can dilute or overlook localized sub-population shifts. `ClusterBasedDriftDetector`:
+Standard drift detectors that aggregate global statistics across the entire dataset can dilute or overlook localized sub-population shifts. `ClusterDriftDetector`:
 
 1. Discovers the number of clusters $K$ of each class in the reference window with X-Means.
 2. Relates the detection window to these reference clusters and identifies clusters that appeared or disappeared.
@@ -52,10 +52,10 @@ For every class the detector evaluates four criteria:
 
 | Criterion | Evaluated on | Triggered when |
 | :--- | :--- | :--- |
-| Number of clusters | each class | at least `thr_clusters` clusters appeared or disappeared |
-| Descriptive statistics | each feature of each tracked cluster | mean, median or standard deviation changed by more than `thr_desc_stats` (in standard deviations of the feature) |
-| Centroid shift | each tracked cluster | $\lVert c_{\text{after}} - c_{\text{before}} \rVert_2$ exceeds `thr_centroid_shift` $\cdot \sqrt{d}$ |
-| Dispersion | each tracked cluster | the mean sample-to-centroid distance changed by more than `thr_avg_distance_to_center_change` (relative) |
+| Number of clusters (`cluster_count`) | each class | at least `thr_clusters` clusters appeared or disappeared |
+| Descriptive statistics (`statistics`) | each feature of each tracked cluster | mean, median or standard deviation changed by more than `thr_desc_stats` (in standard deviations of the feature) |
+| Centroid shift (`centroid_shift`) | each tracked cluster | $\lVert c_{\text{after}} - c_{\text{before}} \rVert_2$ exceeds `thr_centroid_shift` $\cdot \sqrt{d}$ |
+| Dispersion (`spread`) | each tracked cluster | the mean sample-to-centroid distance changed by more than `thr_avg_distance_to_center_change` (relative) |
 
 Appeared and disappeared clusters only count towards the first criterion, so a single structural change is not counted several times. Optionally (`alpha`), the last three criteria additionally require a two-sample test that accounts for the cluster size to be significant; this removes spurious flags in small clusters at the cost of some sensitivity.
 
@@ -63,7 +63,7 @@ The **drift strength** is the weighted share of triggered checks,
 
 $$S = \sum_{c=1}^{4} w_c \, \frac{\#\text{triggered}_c}{\#\text{evaluated}_c},$$
 
-with weights `weights` renormalised over criteria that had at least one evaluation (exposed as `effective_weights`).
+with weights `weights` renormalised over criteria that had at least one evaluation (the column `effective_weight` of `result.details["criteria"]`).
 
 ### Permutation Test
 
@@ -77,60 +77,85 @@ and drift is reported when $p <$ `permutation_alpha` (default 0.05). This bounds
 
 ## Python API Usage
 
+`ClusterDriftDetector` belongs to two layers. `detect` takes the decision (data layer) and `explain` describes the change without one (explanation layer). The parameters go to the constructor and the two windows to the method, so one configured detector is reused for any number of window pairs.
+
 ```python
 from stride.datasets import RBFDriftDataset
-from stride.xai.clustering import ClusterBasedDriftDetector
+from stride.xai.clustering import ClusterDriftDetector
 
 # 1. Generate an RBF stream whose class-to-cluster assignment is swapped at the drift point
 dataset = RBFDriftDataset()
 X, y = dataset.generate(n_samples_before=1000, n_samples_after=1000, random_seed=42)
 
 X_ref, y_ref = X.iloc[:1000], y.iloc[:1000]
-X_det, y_det = X.iloc[1000:].reset_index(drop=True), y.iloc[1000:].reset_index(drop=True)
+X_det, y_det = X.iloc[1000:], y.iloc[1000:]
 
-# 2. Initialize the detector; X-Means explores between k_init and k_max clusters per class
-detector = ClusterBasedDriftDetector(
-    X_before=X_ref,
-    y_before=y_ref,
-    X_after=X_det,
-    y_after=y_det,
-    k_init=2,
-    k_max=8,
-    random_state=42,
-)
+# 2. Configure the detector; X-Means explores between k_init and k_max clusters per class
+detector = ClusterDriftDetector(k_init=2, k_max=8, random_state=42)
 
-# 3. Detect clustering dynamics
-drift_flag, details = detector.detect()
+# 3. Decide whether the clusters changed
+result = detector.detect(X_ref, y_ref, X_det, y_det)
 
-print(f"Drift detected: {drift_flag} (strength {detector.strength_of_drift:.3f}, p-value {detector.p_value:.3f})")
-print(f"Clusters: {detector.number_of_clusters_old} (ref) -> {detector.number_of_clusters_new} (det)")
+print(result)
+print(f"Drift detected: {result.drift} (strength {result.strength:.3f}, p-value {result.p_value:.3f})")
 
-# Inspect individual clusters: tracked clusters carry their displacement,
+# How the strength came about: flagged and evaluated measurements per criterion
+print(result.details["criteria"])
+
+# One row per cluster: tracked clusters carry their centroid shift and spread change,
 # the others are reported as "appeared" or "disappeared".
-for cluster_id, shift in sorted(detector.cluster_shifts.items()):
-    if isinstance(shift, dict):
-        print(f"  Cluster {cluster_id}: displacement {shift['euclidean_distance']:.4f}")
-    else:
-        print(f"  Cluster {cluster_id}: {shift}")
+print(result.details["clusters"][["cluster", "class", "status", "n_before", "n_after", "centroid_shift", "spread_change"]])
+
+# The measurements that count as drift
+print(result.flagged()[["class", "cluster", "feature", "measure", "value", "threshold"]])
 ```
+
+### Describing the change without a decision
+
+`explain` runs the same comparison without the permutation test, which is most of the run time, and returns an `Explanation` with tables and figures. `detect` fills the same explanation as `detector.explanation_`, so nothing is computed twice when both are needed.
+
+```python
+explanation = detector.explain(X_ref, y_ref, X_det, y_det)
+
+clusters = explanation.to_frame("clusters")  # the main table: one row per cluster
+evidence = explanation.to_frame("evidence")  # one row per measurement
+
+print(explanation.plots)  # ['changes', 'clusters', 'centroids', 'feature_shifts']
+fig = explanation.plot("changes")  # one panel per class with the fate of its clusters
+fig = explanation.plot("clusters")  # the clusters of every class before and after
+```
+
+`feature_shifts` draws the change of a statistic (`statistic="mean"`, `"median"` or `"std"`) per feature and tracked cluster. It needs at least one tracked cluster; in this example every cluster is replaced, so there is none.
+
+The scatter figures show the standardised features, in which the clusters were found; with more than two features they show the first two principal components.
 
 ### Results
 
-`detect()` returns `(drift_flag, details)`; further results are stored on the detector.
+`detect` returns a [`DetectionResult`](../api/base.md), also kept as `detector.result_`.
 
-| Attribute | Type | Description |
+| Field | Type | Description |
 | :--- | :--- | :--- |
-| `drift_flag` | `bool` | Whether drift was detected. |
-| `strength_of_drift` | `float` | Weighted share of triggered checks across the four criteria, in $[0, 1]$. |
+| `drift` | `bool` | Whether drift was detected. |
+| `strength` | `float` | Weighted share of flagged measurements across the four criteria, in $[0, 1]$. |
 | `p_value` | `float \| None` | Permutation p-value of the strength (`None` when `n_permutations=0`). |
-| `null_strengths` | `np.ndarray \| None` | Strengths obtained on the permuted splits. |
-| `drift_details` | `dict` | Per-class breakdown: `nr_of_clusters`, `centroid_shift`, `desc_stats_changes`, `avg_distance_to_center`. |
-| `cluster_labels_old`, `cluster_labels_new` | `np.ndarray` | Global cluster ID of every sample. Clusters of the reference window are numbered `0 … n-1` (grouped by class) and keep their ID in the detection window; clusters found only in the detection window are numbered from `n`. |
-| `centers_old`, `centers_new` | `dict[int, np.ndarray \| None]` | Centroid per cluster ID (`None` if the cluster is absent from that window). |
-| `cluster_shifts` | `dict[int, dict \| str]` | Displacement (`euclidean_distance`, `distance_per_feature`) or `"appeared"` / `"disappeared"`. |
-| `stats_shifts` | `dict` | Change of per-cluster mean, median and standard deviation, in standard deviations of each feature. |
-| `avg_distance_old`, `avg_distance_new`, `avg_distance_shift` | `dict` | Mean sample-to-centroid distance per cluster and its relative change. |
-| `effective_weights` | `np.ndarray` | Criterion weights used for the score, renormalised over criteria with at least one evaluation. |
+| `threshold` | `float \| None` | `decision_thr` when `n_permutations=0`, otherwise `None`: the decision comes from the p-value. |
+| `evidence` | `pd.DataFrame` | One row per measurement; see below. |
+| `details["criteria"]` | `pd.DataFrame` | Per criterion: `weight`, `effective_weight` (after leaving out criteria without measurements), `n_evaluated`, `n_flagged`, `flagged_share`. |
+| `details["clusters"]` | `pd.DataFrame` | One row per cluster: `cluster`, `class`, `status` (`tracked`, `appeared`, `disappeared`), `n_before`, `n_after`, `share_before`, `share_after` (share of the class), `centroid_shift`, `centroid_flagged`, `spread_before`, `spread_after`, `spread_change`, `spread_flagged`, `statistics_flagged` (number of flagged feature statistics). |
+| `details["centroids"]` | `pd.DataFrame` | Centroid per cluster and window (index `cluster`, `window`) in standardised features; missing when the cluster has no samples in that window. |
+| `details["cluster_labels_before"]`, `details["cluster_labels_after"]` | `np.ndarray` | Cluster ID of every sample. Clusters of the reference window are numbered `0 … n-1` (grouped by class) and keep their ID in the detection window; clusters found only in the detection window are numbered from `n`. |
+| `details["null_strengths"]` | `np.ndarray \| None` | Strengths obtained on the permuted splits. |
+
+The evidence table has the columns `class`, `feature`, `measure`, `value`, `flagged`, `cluster`, `before`, `after`, `threshold` and `p_value`:
+
+| `measure` | One row per | `value` | `before`, `after` |
+| :--- | :--- | :--- | :--- |
+| `cluster_count` | class | number of clusters that appeared or disappeared | number of clusters of the class |
+| `centroid_shift` | cluster | distance between the centroids | – |
+| `mean`, `median`, `std` | cluster and feature | change of the statistic, in standard deviations of the feature | the statistic in each window |
+| `spread` | cluster | relative change of the mean distance to the centroid | the mean distance in each window |
+
+A cluster that appeared or disappeared keeps its rows with a missing `value`; such a measurement is not flagged and does not count as evaluated. `threshold` is the value the measurement was compared with, and `p_value` is the p-value of the additional test that `alpha` switches on.
 
 ### Main Parameters
 
@@ -141,5 +166,8 @@ for cluster_id, shift in sorted(detector.cluster_shifts.items()):
 | `n_permutations` | `50` | Number of permutations of the test; `0` uses `decision_thr` instead. |
 | `permutation_alpha` | `0.05` | Significance level of the permutation test. |
 | `alpha` | `None` | Optional per-check significance level for centroid, statistic and dispersion changes. |
+| `weights` | `(0.4, 0.25, 0.25, 0.1)` | Weights of the criteria: cluster count, statistics, centroid shift, spread. |
 | `n_jobs` | `None` | Worker processes for the permutation test. |
 | `random_state` | `42` | Seed for X-Means and the permutations; results are reproducible. |
+
+Parameters are checked when `detect` or `explain` runs; a value that is not allowed raises `ConfigurationError`.

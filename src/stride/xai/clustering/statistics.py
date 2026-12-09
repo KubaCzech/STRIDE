@@ -1,253 +1,95 @@
-"""Descriptive-statistics computation and shift assessment for clusters.
+"""Statistics of clusters in two windows and the significance of their changes.
 
-These functions compute per-cluster statistics for two data blocks and
-evaluate whether the observed shifts exceed configurable thresholds.
+The functions take the features of two windows together with the cluster ID of every sample, as
+`ClusterDriftDetector` reports them, and keep no state.
 """
 
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 import numpy as np
 import pandas as pd
 
+__all__ = ["STATISTICS", "calculate_shift_significance", "cluster_statistics", "feature_statistics"]
 
-def compute_desc_stats_for_clusters(
-    X_old: np.ndarray,
-    X_new: np.ndarray,
-    cluster_labels_old: np.ndarray,
-    cluster_labels_new: np.ndarray,
-    columns: pd.Index,
-) -> pd.DataFrame:
-    """Compute descriptive statistics per cluster for both data blocks.
-
-    Args:
-        X_old: Feature matrix of the old data block (scaled, shape `(n_old, d)`).
-        X_new: Feature matrix of the new data block (scaled, shape `(n_new, d)`).
-        cluster_labels_old: Global cluster label per sample in the old block.
-        cluster_labels_new: Global cluster label per sample in the new block.
-        columns: Feature names used as column labels in the returned DataFrame.
-
-    Returns:
-        3-level MultiIndex column DataFrame `(block, feature, statistic)`
-        where *block* is `"before"` or `"after"`.
-    """
-
-    def _compute(X: np.ndarray, labels: np.ndarray) -> pd.DataFrame:
-        df = pd.DataFrame(X, columns=columns)
-        df["cluster"] = labels
-        features = df.columns[:-1]
-        clusters = sorted(df["cluster"].unique())
-
-        records = []
-        for cluster in clusters:
-            cdf = df[df["cluster"] == cluster]
-            stats: dict = {}
-            for f in features:
-                stats[(f, "median")] = cdf[f].median()
-                stats[(f, "mean")] = cdf[f].mean()
-                stats[(f, "std")] = cdf[f].std()
-            stats[("cluster", "id")] = cluster
-            records.append(stats)
-
-        stats_df = pd.DataFrame(records)
-        stats_df.set_index([("cluster", "id")], inplace=True)
-        stats_df.sort_index(inplace=True)
-        return stats_df
-
-    stats_old = _compute(X_old, cluster_labels_old)
-    stats_new = _compute(X_new, cluster_labels_new)
-
-    stats_old.columns = pd.MultiIndex.from_tuples([("before", f, s) for f, s in stats_old.columns])
-    stats_new.columns = pd.MultiIndex.from_tuples([("after", f, s) for f, s in stats_new.columns])
-
-    combined = pd.concat([stats_old, stats_new], axis=1)
-    combined.fillna(np.nan, inplace=True)
-    combined.columns = combined.columns.set_levels(
-        pd.CategoricalIndex(combined.columns.levels[0], categories=["before", "after"], ordered=True),
-        level=0,
-    )
-    return combined.sort_index(axis=1)
+STATISTICS: tuple[str, ...] = ("mean", "median", "std")
+"""Statistics computed for every feature of a cluster."""
 
 
-def compare_desc_stats_for_clusters(
-    stats_combined: pd.DataFrame,
-) -> dict[int, dict[str, dict[str, float]]]:
-    """Compute relative per-statistic shifts between data blocks for each cluster.
+def feature_statistics(points: np.ndarray) -> dict[str, np.ndarray]:
+    """Compute the mean, the median and the standard deviation of every feature of one cluster.
 
     Args:
-        stats_combined: Output of `compute_desc_stats_for_clusters`.
+        points: Samples of the cluster, of shape `(n_samples, n_features)`.
 
     Returns:
-        Nested `{cluster: {feature: {statistic: change}}}` mapping, where *change*
-        is `after - before`. The detector compares standardised features, so the
-        change is expressed in standard deviations of the feature.
-        `NaN` marks statistics unavailable in either block.
+        Mapping from the name of the statistic to one value per feature. All values are missing
+        for a cluster without samples, and the standard deviation (with `n - 1` in the
+        denominator) is missing for a cluster of one sample.
     """
-    details: dict = {}
-
-    for cluster in stats_combined.index:
-        row_df = stats_combined.loc[[cluster]]
-        details[cluster] = {}
-        features = row_df.columns.levels[1]
-
-        for feature in features:
-            details[cluster][feature] = {}
-            stats_available = row_df.columns.levels[2]
-
-            for stat in stats_available:
-                col_old = ("before", feature, stat)
-                col_new = ("after", feature, stat)
-
-                if col_old not in row_df.columns or col_new not in row_df.columns:
-                    details[cluster][feature][stat] = np.nan
-                    continue
-
-                old_val = row_df[col_old].iloc[0]
-                new_val = row_df[col_new].iloc[0]
-
-                if np.isnan(old_val) or np.isnan(new_val):
-                    details[cluster][feature][stat] = np.nan
-                    continue
-
-                details[cluster][feature][stat] = new_val - old_val
-
-    return details
-
-
-def assess_statistics_shifts(
-    stats_shifts: dict[int, dict[str, dict[str, float]]],
-    thr_desc_stats: float,
-) -> dict[int, dict[str, dict[str, bool]]]:
-    """Convert numeric stat-shift values to boolean drift flags.
-
-    Args:
-        stats_shifts: Output of `compare_desc_stats_for_clusters`.
-        thr_desc_stats: Absolute-change threshold above which a statistic is flagged as drifted.
-
-    Returns:
-        Same nested structure with `float` values replaced by `bool`.
-    """
+    points = np.asarray(points, dtype=float)
+    missing = np.full(points.shape[1], np.nan)
+    if len(points) == 0:
+        return {"mean": missing, "median": missing, "std": missing}
     return {
-        cl: {
-            f: {s: bool(abs(v) > thr_desc_stats) for s, v in stats.items() if not np.isnan(v)} for f, stats in features.items()
-        }
-        for cl, features in stats_shifts.items()
+        "mean": points.mean(axis=0),
+        "median": np.median(points, axis=0),
+        "std": points.std(axis=0, ddof=1) if len(points) > 1 else missing,
     }
 
 
-def calculate_centroid_shifts(
-    X_old: np.ndarray,
-    X_new: np.ndarray,
-    cluster_labels_old: np.ndarray,
-    cluster_labels_new: np.ndarray,
-) -> tuple[dict[int, np.ndarray | None], dict[int, np.ndarray | None], dict[int, dict | str]]:
-    """Compute per-cluster centroid positions and Euclidean shift vectors.
+def cluster_statistics(
+    X_before: np.ndarray | pd.DataFrame,
+    X_after: np.ndarray | pd.DataFrame,
+    cluster_labels_before: Sequence[int],
+    cluster_labels_after: Sequence[int],
+    feature_names: Sequence[str] | None = None,
+) -> pd.DataFrame:
+    """Compute the statistics of every feature per cluster in two windows, and their change.
 
     Args:
-        X_old: Feature matrix of the old data block.
-        X_new: Feature matrix of the new data block.
-        cluster_labels_old: Global cluster label per sample in the old block.
-        cluster_labels_new: Global cluster label per sample in the new block.
+        X_before: Features of the reference window, of shape `(n_before, n_features)`.
+        X_after: Features of the detection window, of shape `(n_after, n_features)`.
+        cluster_labels_before: Cluster ID of every sample of the reference window.
+        cluster_labels_after: Cluster ID of every sample of the detection window.
+        feature_names: Names of the features. By default the columns of `X_before` when it is a
+            data frame, otherwise `x0`, `x1`, ...
 
     Returns:
-        Tuple of `(centers_old, centers_new, shifts)` where:
-            - `centers_old`: Centroid per cluster ID for old block (`None` for appeared clusters).
-            - `centers_new`: Centroid per cluster ID for new block (`None` for disappeared clusters).
-            - `shifts`: Per-cluster shift info dictionary or string flag (`"appeared"` / `"disappeared"`).
+        Data frame with one row per cluster, feature and statistic and the columns `cluster`,
+        `feature`, `statistic`, `before`, `after` and `change` (`after - before`). A value is
+        missing when the cluster has no samples in that window; the change is then missing too.
+
+    Examples:
+        >>> result = detector.detect(X_before, y_before, X_after, y_after)
+        >>> labels_before = result.details["cluster_labels_before"]
+        >>> labels_after = result.details["cluster_labels_after"]
+        >>> cluster_statistics(X_before, X_after, labels_before, labels_after)
     """
+    if feature_names is None:
+        feature_names = list(X_before.columns) if isinstance(X_before, pd.DataFrame) else None
+    points_before, points_after = np.asarray(X_before, dtype=float), np.asarray(X_after, dtype=float)
+    if feature_names is None:
+        feature_names = [f"x{i}" for i in range(points_before.shape[1])]
+    labels_before, labels_after = np.asarray(cluster_labels_before), np.asarray(cluster_labels_after)
 
-    def _centers(X: np.ndarray, labels: np.ndarray) -> dict[int, np.ndarray]:
-        return {lbl: np.mean(X[labels == lbl], axis=0) for lbl in np.unique(labels)}
-
-    centers_old = _centers(X_old, cluster_labels_old)
-    centers_old.update({i: None for i in set(cluster_labels_new) - set(cluster_labels_old)})
-
-    centers_new = _centers(X_new, cluster_labels_new)
-    centers_new.update({i: None for i in set(cluster_labels_old) - set(cluster_labels_new)})
-
-    shifts: dict = {}
-    for i in centers_old:
-        c_old = centers_old[i]
-        c_new = centers_new[i]
-        if c_old is None:
-            shifts[i] = "appeared"
-        elif c_new is None:
-            shifts[i] = "disappeared"
-        else:
-            delta = c_new - c_old
-            shifts[i] = {"distance_per_feature": delta, "euclidean_distance": float(np.linalg.norm(delta))}
-
-    return centers_old, centers_new, shifts
-
-
-def calculate_avg_distances(
-    X_old: np.ndarray,
-    X_new: np.ndarray,
-    centers_old: dict[int, np.ndarray | None],
-    centers_new: dict[int, np.ndarray | None],
-    cluster_labels_old: np.ndarray,
-    cluster_labels_new: np.ndarray,
-) -> tuple[dict[int, float | None], dict[int, float | None], dict[int, float | None]]:
-    """Compute the mean sample-to-centroid distance per cluster in both blocks.
-
-    Args:
-        X_old: Feature matrix of the old data block.
-        X_new: Feature matrix of the new data block.
-        centers_old: Old cluster centroids (`None` for appeared clusters).
-        centers_new: New cluster centroids (`None` for disappeared clusters).
-        cluster_labels_old: Global cluster label per sample in the old block.
-        cluster_labels_new: Global cluster label per sample in the new block.
-
-    Returns:
-        Tuple of `(avg_old, avg_new, shift)`:
-            - `avg_old`: Mean distance per cluster in old block (`None` for appeared clusters).
-            - `avg_new`: Mean distance per cluster in new block (`None` for disappeared clusters).
-            - `shift`: Relative change `(avg_new - avg_old) / avg_old` per cluster, or `None`.
-    """
-
-    def _mean_dist(X: np.ndarray, centers: dict, labels: np.ndarray) -> dict[int, float | None]:
-        result: dict = {}
-        for cid, center in centers.items():
-            if center is None:
-                result[cid] = None
-            else:
-                pts = X[labels == cid]
-                result[cid] = float(np.linalg.norm(pts - center, axis=1).mean())
-        return result
-
-    eps = 1e-10
-    avg_old = _mean_dist(X_old, centers_old, cluster_labels_old)
-    avg_new = _mean_dist(X_new, centers_new, cluster_labels_new)
-
-    # A single-sample (or fully degenerate) cluster has zero spread; fall back to the
-    # absolute change rather than dividing by zero.
-    shift = {
-        i: (
-            (avg_new[i] - avg_old[i]) / (avg_old[i] if avg_old[i] >= eps else 1.0)
-            if avg_old[i] is not None and avg_new[i] is not None
-            else None
-        )
-        for i in avg_old
-    }
-    return avg_old, avg_new, shift
-
-
-def calculate_avg_distance_from_centroid(
-    X_old: np.ndarray,
-    X_new: np.ndarray,
-    centers_old: dict[int, np.ndarray | None],
-    centers_new: dict[int, np.ndarray | None],
-    cluster_labels_old: np.ndarray,
-    cluster_labels_new: np.ndarray,
-) -> dict[int, float | None]:
-    """Relative change in mean sample-to-centroid distance per cluster.
-
-    Shortcut for the third element of `calculate_avg_distances`.
-
-    Returns:
-        Relative shift `(mean_new - mean_old) / mean_old` per cluster, or
-        `None` when either centroid is absent.
-    """
-    return calculate_avg_distances(X_old, X_new, centers_old, centers_new, cluster_labels_old, cluster_labels_new)[2]
+    rows = []
+    for cluster in sorted(set(labels_before.tolist()) | set(labels_after.tolist())):
+        before = feature_statistics(points_before[labels_before == cluster])
+        after = feature_statistics(points_after[labels_after == cluster])
+        for j, feature in enumerate(feature_names):
+            for statistic in STATISTICS:
+                old, new = float(before[statistic][j]), float(after[statistic][j])
+                rows.append(
+                    {
+                        "cluster": cluster,
+                        "feature": feature,
+                        "statistic": statistic,
+                        "before": old,
+                        "after": new,
+                        "change": new - old,
+                    }
+                )
+    return pd.DataFrame(rows, columns=["cluster", "feature", "statistic", "before", "after", "change"])
 
 
 def calculate_shift_significance(

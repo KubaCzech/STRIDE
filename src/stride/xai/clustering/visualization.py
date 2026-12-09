@@ -1,3 +1,8 @@
+"""Figures of the clusters of two windows and of the results of `ClusterDriftDetector`.
+
+Every function returns the Matplotlib figure and does not show it.
+"""
+
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -7,12 +12,12 @@ from functools import wraps
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.figure import Figure
-from typing import TYPE_CHECKING, Mapping, Sequence, Union, Callable
+from typing import Mapping, Sequence, Union, Callable
 from matplotlib.colors import ListedColormap, BoundaryNorm
 from stride.common import DataDimensionsReducer, ReducerType
+from stride.results import DetectionResult, Explanation
 
-if TYPE_CHECKING:
-    from .clustering import ClusterBasedDriftDetector
+from .statistics import STATISTICS
 
 colors = [
     "#1f77b4",  # blue
@@ -363,38 +368,50 @@ def plot_centers_shift(
     return fig
 
 
-def plot_clustering_heatmap(stats_shifts, threshold, show=False, save=None):
-    """Plot which per-cluster statistics changed by more than ``threshold``.
+def _evidence_of(result: DetectionResult | Explanation | pd.DataFrame) -> pd.DataFrame:
+    """Evidence table of a result of the detector, of its explanation, or the table itself."""
+    if isinstance(result, pd.DataFrame):
+        return result
+    return result.tables["evidence"] if isinstance(result, Explanation) else result.evidence
+
+
+def _clusters_of(result: DetectionResult | Explanation | pd.DataFrame) -> pd.DataFrame:
+    """Table of the clusters of a result of the detector, of its explanation, or the table itself."""
+    if isinstance(result, pd.DataFrame):
+        return result
+    return result.tables["clusters"] if isinstance(result, Explanation) else result.details["clusters"]
+
+
+def _statistic_rows(result: DetectionResult | Explanation | pd.DataFrame, statistics: Sequence[str]) -> pd.DataFrame:
+    """Rows of the evidence that hold the change of the given statistics per cluster and feature."""
+    evidence = _evidence_of(result)
+    rows = evidence[evidence["measure"].isin(list(statistics)) & evidence["cluster"].notna()]
+    if rows.empty:
+        raise ValueError(f"The result holds no change of {' or '.join(statistics)} per cluster.")
+    return rows
+
+
+def plot_clustering_heatmap(result: DetectionResult | Explanation | pd.DataFrame, save: str | None = None) -> Figure:
+    """Plot which statistics of which cluster and feature changed by more than the threshold.
 
     Args:
-        stats_shifts: ``{cluster: {feature: {statistic: change}}}``, e.g. ``ClusterBasedDriftDetector.stats_shifts``.
-        threshold: Absolute change above which a statistic counts as drift.
-        show: Unused; kept for a signature consistent with the other plots.
+        result: Result of `ClusterDriftDetector.detect`, the explanation of the detector, or the
+            evidence table of either.
         save: Optional file path to save the generated plot.
 
     Returns:
-        One column per (cluster, feature) and one row per statistic: drifted cells in red,
-        cells within the threshold in grey and unavailable statistics in dark grey.
+        Figure with one column per cluster and feature and one row per statistic: flagged cells in
+        red, cells within the threshold in grey and unavailable statistics (of clusters that
+        appeared or disappeared) in dark grey.
+
+    Raises:
+        ValueError: If the result holds no statistics per cluster.
     """
-
-    def make_dataframe_from_dict(dictt):
-        df = (
-            pd.DataFrame.from_dict(dictt, orient="index")
-            .stack()
-            .apply(pd.Series)
-            .reset_index()
-            .rename(columns={"level_0": "cluster", "level_1": "feature"})
-        )
-        return df
-
-    stats_shifts_flattened = make_dataframe_from_dict(stats_shifts)
-    stats_shifts_flattened["X"] = (
-        "Cluster" + stats_shifts_flattened["cluster"].astype(int).astype(str) + ":" + stats_shifts_flattened["feature"]
-    )
-    # stats = ["min", "mean", "median", "max", "std"]
-    stats = ["mean", "median", "std"]
-
-    heatmap_data = stats_shifts_flattened.set_index("X")[stats].T
+    rows = _statistic_rows(result, STATISTICS)
+    threshold = float(rows["threshold"].iloc[0])
+    labels = "Cluster" + rows["cluster"].astype(int).astype(str) + ":" + rows["feature"].astype(str)
+    values = rows.assign(X=labels).pivot(index="measure", columns="X", values="value")
+    heatmap_data = values.loc[list(STATISTICS), list(dict.fromkeys(labels))].astype(float)
 
     hm_na = heatmap_data.isna()
     hm_value = abs(heatmap_data) > threshold
@@ -420,7 +437,7 @@ def plot_clustering_heatmap(stats_shifts, threshold, show=False, save=None):
 
     legend_elements = [
         Patch(facecolor=WITHIN_COLOR, edgecolor="black", label="Within threshold"),
-        Patch(facecolor=DRIFT_COLOR, edgecolor="black", label=f"|value| > {threshold} (drift)"),
+        Patch(facecolor=DRIFT_COLOR, edgecolor="black", label=f"|value| > {threshold:g} (drift)"),
         Patch(facecolor=MISSING_COLOR, edgecolor="black", label="Missing value (NaN)"),
     ]
     plt.legend(handles=legend_elements, loc="upper right", title="Legend", frameon=True)
@@ -430,30 +447,39 @@ def plot_clustering_heatmap(stats_shifts, threshold, show=False, save=None):
 
 
 def plot_feature_shift_heatmap(
-    stats_shifts: dict,
-    threshold: float,
+    result: DetectionResult | Explanation | pd.DataFrame,
     statistic: str = "mean",
-    cluster_names: dict | None = None,
-    save=None,
+    cluster_names: Mapping[int, str] | None = None,
+    save: str | None = None,
 ) -> Figure:
-    """Plot the signed change of one statistic for every feature (rows) and cluster (columns).
+    """Plot the signed change of one statistic for every feature (rows) and tracked cluster (columns).
+
+    The changes are in standard deviations (σ) of the feature, because the detector compares
+    standardised features. Clusters that appeared or disappeared have no change and are left out.
 
     Args:
-        stats_shifts: ``{cluster: {feature: {statistic: change}}}``, e.g. ``ClusterBasedDriftDetector.stats_shifts``.
-            For the detector the changes are in standard deviations (σ) of the feature.
-        threshold: Absolute change above which a cell is outlined as drift.
-        statistic: Statistic to show (``"mean"``, ``"median"`` or ``"std"``).
+        result: Result of `ClusterDriftDetector.detect`, the explanation of the detector, or the
+            evidence table of either.
+        statistic: Statistic to show: `"mean"`, `"median"` or `"std"`.
         cluster_names: Column labels per cluster ID; the ID itself by default.
         save: Optional file path to save the generated plot.
 
     Returns:
-        Diverging heatmap centred at 0 (red: the feature increased, blue: it decreased), with
-        the change written in every cell and cells beyond ``threshold`` outlined.
+        Diverging heatmap centred at 0 (red: the feature increased, blue: it decreased), with the
+        change written in every cell and the cells beyond the threshold of the detector outlined.
+
+    Raises:
+        ValueError: If the result holds no such statistic, or no cluster has samples in both windows.
     """
-    clusters = sorted(stats_shifts)
-    features = list(dict.fromkeys(f for k in clusters for f in stats_shifts[k]))
+    rows = _statistic_rows(result, [statistic])
+    threshold = float(rows["threshold"].iloc[0])
+    table = rows.assign(cluster=rows["cluster"].astype(int)).pivot(index="feature", columns="cluster", values="value")
+    table = table.loc[list(dict.fromkeys(rows["feature"]))].astype(float).dropna(axis=1, how="all")
+    if table.empty:
+        raise ValueError("No cluster has samples in both windows, so there is no change per cluster to show.")
+    clusters, features = list(table.columns), list(table.index)
     values = pd.DataFrame(
-        [[stats_shifts[k].get(f, {}).get(statistic, np.nan) for k in clusters] for f in features],
+        table.to_numpy(),
         index=[str(f) for f in features],
         columns=[(cluster_names or {}).get(k, str(k)) for k in clusters],
         dtype=float,
@@ -479,7 +505,7 @@ def plot_feature_shift_heatmap(
         ax.add_patch(plt.Rectangle((j, i), 1, 1, fill=False, edgecolor="black", linewidth=2))
     ax.set_xlabel("Cluster")
     ax.set_ylabel("Feature")
-    ax.set_title(f"Change of the {statistic} per cluster (outlined: |change| > {threshold} σ)")
+    ax.set_title(f"Change of the {statistic} per cluster (outlined: |change| > {threshold:g} σ)")
     ax.tick_params(axis="x", rotation=0)
     ax.tick_params(axis="y", rotation=0)
     fig.tight_layout()
@@ -488,16 +514,14 @@ def plot_feature_shift_heatmap(
     return fig
 
 
-def _cluster_fate_counts(detector: "ClusterBasedDriftDetector") -> dict[str, int]:
-    """Number of tracked, disappeared and appeared clusters of a detector after `detect`."""
-    if detector.cluster_shifts is None:
-        raise ValueError("The detector has no results yet; call `detect()` first.")
-    states = [state if isinstance(state, str) else "tracked" for state in detector.cluster_shifts.values()]
+def _cluster_fate_counts(result: DetectionResult | Explanation | pd.DataFrame) -> dict[str, int]:
+    """Number of tracked, disappeared and appeared clusters of one comparison."""
+    states = list(_clusters_of(result)["status"])
     return {state: states.count(state) for state in FATE_COLORS}
 
 
 def plot_permutation_tests(
-    detectors: Mapping[str, "ClusterBasedDriftDetector"],
+    results: Mapping[str, DetectionResult],
     ax: plt.Axes | None = None,
     save: str | None = None,
 ) -> Figure:
@@ -509,7 +533,8 @@ def plot_permutation_tests(
     range, which a single threshold on the strength cannot.
 
     Args:
-        detectors: `{name: detector}` of detectors after `detect`, run with `n_permutations > 0`.
+        results: `{name: result}` of results of `ClusterDriftDetector.detect`, run with
+            `n_permutations > 0`.
         ax: Axes to draw on; a new figure is created when omitted.
         save: Optional file path to save the generated plot.
 
@@ -517,22 +542,22 @@ def plot_permutation_tests(
         The generated Matplotlib Figure.
 
     Raises:
-        ValueError: If a detector has no permutation results (`null_strengths` is `None`).
+        ValueError: If a result has no permutation results (its `null_strengths` is None).
     """
-    for name, detector in detectors.items():
-        if detector.null_strengths is None:
-            raise ValueError(f"Detector {name!r} has no permutation results; run `detect()` with `n_permutations > 0`.")
+    for name, result in results.items():
+        if result.details.get("null_strengths") is None:
+            raise ValueError(f"Result {name!r} has no permutation results; run the detector with `n_permutations > 0`.")
 
     if ax is None:
-        _, ax = plt.subplots(figsize=(7, 0.35 * len(detectors) + 1.6))
+        _, ax = plt.subplots(figsize=(7, 0.35 * len(results) + 1.6))
     observed = colors[0]
-    for row, detector in enumerate(detectors.values()):
-        null = np.asarray(detector.null_strengths)
+    for row, result in enumerate(results.values()):
+        null = np.asarray(result.details["null_strengths"])
         ax.hlines(row, null.min(), null.max(), color="#c7c7c7", linewidth=5)
         ax.plot(np.percentile(null, 95), row, marker="|", color="black", markersize=9, markeredgewidth=1.4)
-        face = observed if detector.drift_flag else "white"
+        face = observed if result.drift else "white"
         ax.plot(
-            detector.strength_of_drift,
+            result.strength,
             row,
             marker="o",
             markersize=7,
@@ -540,8 +565,8 @@ def plot_permutation_tests(
             markerfacecolor=face,
             markeredgewidth=1.4,
         )
-    ax.set_yticks(range(len(detectors)), list(detectors))
-    ax.set_ylim(len(detectors) - 0.5, -0.5)
+    ax.set_yticks(range(len(results)), list(results))
+    ax.set_ylim(len(results) - 0.5, -0.5)
     ax.set_xlim(0, 1)
     ax.set_xlabel("Drift strength")
     ax.set_title("Permutation test of the drift strength")
@@ -563,7 +588,7 @@ def plot_permutation_tests(
 
 
 def plot_cluster_fate(
-    detectors: Mapping[str, "ClusterBasedDriftDetector"],
+    results: Mapping[str, DetectionResult | Explanation | pd.DataFrame],
     ax: plt.Axes | None = None,
     save: str | None = None,
 ) -> Figure:
@@ -574,19 +599,17 @@ def plot_cluster_fate(
     that disappeared and clusters of the new block that appeared.
 
     Args:
-        detectors: `{name: detector}` of detectors after `detect`.
+        results: `{name: result}` of results of `ClusterDriftDetector.detect`, of explanations of
+            the detector, or of their `clusters` tables.
         ax: Axes to draw on; a new figure is created when omitted.
         save: Optional file path to save the generated plot.
 
     Returns:
         The generated Matplotlib Figure.
-
-    Raises:
-        ValueError: If a detector has no results yet.
     """
-    counts = pd.DataFrame({name: _cluster_fate_counts(detector) for name, detector in detectors.items()}).T
+    counts = pd.DataFrame({name: _cluster_fate_counts(result) for name, result in results.items()}).T
     if ax is None:
-        _, ax = plt.subplots(figsize=(7, 0.35 * len(detectors) + 1.6))
+        _, ax = plt.subplots(figsize=(7, 0.35 * len(results) + 1.6))
     left = np.zeros(len(counts))
     for state, color in FATE_COLORS.items():
         ax.barh(

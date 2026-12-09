@@ -1,6 +1,7 @@
-"""X-Means clustering primitives used by ClusterBasedDriftDetector."""
+"""X-means clustering of one class, as used by `ClusterDriftDetector`."""
 
 import random
+import warnings
 from typing import Sequence
 
 import numpy as np
@@ -53,6 +54,9 @@ def run_xmeans(
         OptionalDependencyError: If pyclustering is not installed.
         ValueError: If repeat is less than 1.
     """
+    # pyclustering reads `numpy.warnings`, which NumPy removed in version 1.24.
+    if not hasattr(np, "warnings"):
+        np.warnings = warnings
     try:
         from pyclustering.cluster.xmeans import kmeans_plusplus_initializer, xmeans
     except ImportError as err:
