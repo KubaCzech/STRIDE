@@ -5,8 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
-from stride.xai.boundary.analysis import DecisionBoundaryDriftAnalyzer
-from stride.xai.boundary.visualization import visualize_decision_boundary, plot_categorical_drift_map
+from stride.xai.boundary import DecisionBoundaryExplainer
 
 
 def data_fingerprint(*windows) -> str:
@@ -17,6 +16,26 @@ def data_fingerprint(*windows) -> str:
         digest.update(str(values.shape).encode())
         digest.update(pd.util.hash_pandas_object(pd.DataFrame(values), index=False).to_numpy().tobytes())
     return digest.hexdigest()
+
+
+def _new_model(model_class, model_params):
+    """Build the classifier the tab was configured with; None lets the library use its default."""
+    if model_class is None:
+        return None
+    return model_class(**(model_params or {}))
+
+
+def _named_windows(X_before, y_before, X_after, y_after, feature_names):
+    """Give the windows the feature names shown in the rules when they are plain arrays."""
+    if feature_names is None or hasattr(X_before, "columns"):
+        return X_before, y_before, X_after, y_after
+    names = list(feature_names)
+    return (
+        pd.DataFrame(np.asarray(X_before), columns=names),
+        y_before,
+        pd.DataFrame(np.asarray(X_after), columns=names),
+        y_after,
+    )
 
 
 def _render_ssnp_config(X_before):
@@ -77,14 +96,10 @@ def _run_analysis_if_needed(
     if should_run:
         with st.spinner("Running Analysis (Auto-refresh)..."):
             try:
-                analyzer = DecisionBoundaryDriftAnalyzer(X_before, y_before, X_after, y_after)
-                results = analyzer.analyze(
-                    model_class=model_class,
-                    model_params=model_params,
-                    ssnp_epochs=ssnp_epochs,
-                    grid_size=grid_size,
-                    feature_names=feature_names,
+                explainer = DecisionBoundaryExplainer(
+                    model=_new_model(model_class, model_params), ssnp_epochs=ssnp_epochs, grid_size=grid_size
                 )
+                results = explainer.explain(*_named_windows(X_before, y_before, X_after, y_after, feature_names))
                 # Store results and params in session state
                 st.session_state.decision_boundary_results = results
                 st.session_state.decision_boundary_last_params = current_run_params
@@ -96,45 +111,54 @@ def _run_analysis_if_needed(
                 st.session_state.decision_boundary_results = None
 
 
+def _rules_dataframe(explanation):
+    """Format the rules of an explanation for display: shares as percentages, readable headers."""
+    rules = explanation.to_frame("rules")
+    table = pd.DataFrame(
+        {
+            "Rule Label": rules["rule"],
+            "Rule": rules["region"],
+            "Drift Conf.": rules["confidence"].map("{:.1%}".format),
+            "Samples": rules["samples"].astype(int),
+            "Coverage": rules["coverage"].map("{:.1%}".format),
+            "Visual Area": rules["area"].map("{:.1%}".format),
+            "Leaf_ID": rules["leaf"].astype(int),
+        }
+    )
+    table.index = table.index + 1
+    return table
+
+
 def _display_results():
     if st.session_state.decision_boundary_results is not None:
         try:
             st.markdown("### Decision Boundaries (Pre vs Post)")
 
-            res = st.session_state.decision_boundary_results
-            is_2d = res.get("is_2d", False)
+            explanation = st.session_state.decision_boundary_results
 
-            # Create and display plot
-            fig = visualize_decision_boundary(res)
+            fig = explanation.plot("boundaries")
             st.pyplot(fig)
             plt.close(fig)
 
-            # Display Disagreement Analysis
-            if "disagreement" in res and res["disagreement"]["drift_rate"] > 0:
+            disagreement_rate = explanation.details["disagreement_rate"]
+            if disagreement_rate > 0:
                 st.markdown("### Categorical Drift Map (Disagreement)")
-                st.info(f"Drift Rate (Disagreement): {res['disagreement']['drift_rate']:.1%}")
+                st.info(f"Drift Rate (Disagreement): {disagreement_rate:.1%}")
 
                 col_map, col_table = st.columns([1, 1])
 
                 with col_map:
-                    grid_bounds = res["post"]["grid_bounds"]
-                    fig_map = plot_categorical_drift_map(
-                        ssnp_model=res["ssnp_model"],
-                        viz_tree=res["disagreement"]["viz_tree"],
-                        drift_leaf_ids=res["disagreement"]["drift_leaf_ids"],
-                        grid_bounds=grid_bounds,
-                        grid_size=res["grid_size"],
-                        is_2d=is_2d,  # Pass flag down
-                    )
+                    fig_map = explanation.plot("drift_map")
                     st.pyplot(fig_map)
                     plt.close(fig_map)
 
                 with col_table:
                     st.markdown("#### Disagreement Rules")
-                    rules_df = res["disagreement"]["disagreement_table"].copy()
-                    rules_df.index = rules_df.index + 1
-                    st.dataframe(rules_df, width="stretch")
-            elif "disagreement" in res:
+                    if explanation.tables["rules"].empty:
+                        st.dataframe(pd.DataFrame(columns=["No Drift Regions Found"]), width="stretch")
+                    else:
+                        st.dataframe(_rules_dataframe(explanation), width="stretch")
+            else:
                 st.success("No significant disagreement (drift) detected between pre-drift and post-drift models.")
 
         except Exception as e:

@@ -1,67 +1,121 @@
+"""Feature importance of a fitted classifier by permutation, SHAP or LIME."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
 import numpy as np
+import pandas as pd
 from sklearn.inspection import permutation_importance
+
 from stride.exceptions import OptionalDependencyError
+from stride.validation import check_option
+
 from .base import FeatureImportanceMethod
 
+__all__ = ["ImportanceScores", "calculate_feature_importance"]
 
-def calculate_feature_importance(model, X, y, method="permutation", feature_names=None, n_repeats=30, random_state=42):
-    """Calculate feature importance using specified method.
+
+@dataclass(frozen=True, eq=False)
+class ImportanceScores:
+    """Importance of every feature for one fitted classifier.
+
+    Attributes:
+        method: Label of the method: `PFI`, `SHAP` or `LIME`.
+        feature_names: Names of the features, in the order of the scores.
+        mean: Mean importance of every feature.
+        std: Standard deviation of the importance of every feature.
+        scores: The single scores behind the mean, of shape `(n_features, n_scores)`: one column
+            per permutation (PFI) or per explained sample (SHAP, LIME).
+    """
+
+    method: str
+    feature_names: list[str]
+    mean: np.ndarray
+    std: np.ndarray
+    scores: np.ndarray
+
+    def to_frame(self) -> pd.DataFrame:
+        """Return the scores as a table.
+
+        Returns:
+            Data frame with the columns `feature`, `importance` and `std`, in the order of the features.
+        """
+        return pd.DataFrame({"feature": self.feature_names, "importance": self.mean, "std": self.std})
+
+    def select(self, keep: Sequence[int]) -> "ImportanceScores":
+        """Return the scores of some of the features.
+
+        Args:
+            keep: Positions of the features to keep.
+
+        Returns:
+            New scores with the chosen features, in the given order.
+        """
+        keep = list(keep)
+        return ImportanceScores(
+            self.method, [self.feature_names[i] for i in keep], self.mean[keep], self.std[keep], self.scores[keep]
+        )
+
+
+def calculate_feature_importance(
+    model: Any,
+    X: Any,
+    y: Any,
+    method: str = "permutation",
+    feature_names: Sequence[str] | None = None,
+    n_repeats: int = 30,
+    random_state: int | None = 42,
+) -> ImportanceScores:
+    """Measure how much a fitted classifier relies on every feature.
 
     Args:
-        model: Trained model estimator.
-        X: Feature matrix.
-        y: Target variable.
-        method: Method to use ("permutation", "shap", or "lime").
-        feature_names: Names of features.
-        n_repeats: Number of repeats for permutation importance.
-        random_state: Random state for reproducibility.
+        model: Fitted classifier. SHAP and LIME need `predict_proba`.
+        X: Features of shape `(n_samples, n_features)`.
+        y: Labels of the samples.
+        method: `"permutation"` (drop of the score when a feature is shuffled), `"shap"` (mean
+            absolute SHAP value of at most 500 samples) or `"lime"` (mean absolute LIME weight of at
+            most 100 samples).
+        feature_names: Names of the features. By default the columns of `X` when it is a data
+            frame, `x0, x1, ...` otherwise.
+        n_repeats: Number of permutations per feature; used by `"permutation"` only.
+        random_state: Seed of the permutations and of the choice of the explained samples.
 
     Returns:
-        Dictionary containing:
-            - 'importances_mean': Mean importance scores array.
-            - 'importances_std': Standard deviation of importance scores array.
-            - 'importances': Full array of importance values (for boxplots).
-            - 'method': Method string used.
+        The scores of the features.
 
     Raises:
-        ValueError: If `method` is unsupported.
+        ConfigurationError: If `method` is not one of the three names.
+        OptionalDependencyError: If `shap` or `lime` is asked for and not installed.
     """
+    check_option(method, FeatureImportanceMethod.all_available(), "method")
     if feature_names is None:
-        if hasattr(X, "columns"):
-            feature_names = X.columns.tolist()
+        if isinstance(X, pd.DataFrame):
+            feature_names = [str(column) for column in X.columns]
         else:
-            feature_names = [f"Feature_{i}" for i in range(X.shape[1])]
+            feature_names = [f"x{i}" for i in range(np.asarray(X).shape[1])]
+    feature_names = list(feature_names)
 
     X_arr = np.asarray(X)
     y_arr = np.asarray(y) if y is not None else None
 
     if method == FeatureImportanceMethod.PFI:
-        return _calculate_pfi(model, X_arr, y_arr, n_repeats, random_state)
-
-    elif method == FeatureImportanceMethod.SHAP:
-        return _calculate_shap(model, X_arr, feature_names)
-
-    elif method == FeatureImportanceMethod.LIME:
-        return _calculate_lime(model, X_arr, y_arr, feature_names, random_state)
-
-    else:
-        raise ValueError(f"Unknown method: {method}. Use 'permutation', 'shap', or 'lime'")
+        return _calculate_pfi(model, X_arr, y_arr, feature_names, n_repeats, random_state)
+    if method == FeatureImportanceMethod.SHAP:
+        return _calculate_shap(model, X_arr, feature_names, random_state)
+    return _calculate_lime(model, X_arr, y_arr, feature_names, random_state)
 
 
-def _calculate_pfi(model, X, y, n_repeats=30, random_state=42):
-    """Calculate Permutation Feature Importance."""
-    pfi_result = permutation_importance(model, X, y, n_repeats=n_repeats, random_state=random_state, n_jobs=-1)
-
-    return {
-        "importances_mean": pfi_result.importances_mean,
-        "importances_std": pfi_result.importances_std,
-        "importances": pfi_result.importances,
-        "method": "PFI",
-    }
+def _calculate_pfi(
+    model: Any, X: np.ndarray, y: np.ndarray | None, feature_names: list[str], n_repeats: int, random_state: int | None
+) -> ImportanceScores:
+    """Calculate the permutation feature importance."""
+    result = permutation_importance(model, X, y, n_repeats=n_repeats, random_state=random_state, n_jobs=-1)
+    return ImportanceScores("PFI", feature_names, result.importances_mean, result.importances_std, result.importances)
 
 
-def _calculate_shap(model, X, feature_names):
-    """Calculate SHAP values."""
+def _calculate_shap(model: Any, X: np.ndarray, feature_names: list[str], random_state: int | None) -> ImportanceScores:
+    """Calculate the mean absolute SHAP values with a kernel explainer."""
     try:
         import shap
     except ImportError as err:
@@ -71,30 +125,23 @@ def _calculate_shap(model, X, feature_names):
             extra_name="xai",
         ) from err
 
-    # Use a subset for efficiency if dataset is large
-    background_size = min(100, len(X))
-    background = shap.sample(X, background_size)
-
-    # Create explainer
+    # A sample keeps the kernel explainer affordable on large windows.
+    background = shap.sample(X, min(100, len(X)))
     explainer = shap.KernelExplainer(model.predict_proba, background)
 
-    # Calculate SHAP values (use subset if too large)
-    sample_size = min(500, len(X))
-    sample_indices = np.random.choice(len(X), sample_size, replace=False)
-    X_sample = X[sample_indices]
-
+    rng = np.random.RandomState(random_state)
+    X_sample = X[rng.choice(len(X), min(500, len(X)), replace=False)]
     shap_values = explainer.shap_values(X_sample)
 
-    # Handle list outputs from KernelExplainer across binary, single-class, and multiclass tasks
+    # The explainer returns a list or a third axis with one entry per class: the positive class is
+    # taken for two classes and the mean absolute value over the classes for more.
     if isinstance(shap_values, list):
         if len(shap_values) == 2:
             shap_values = shap_values[1]
         elif len(shap_values) == 1:
             shap_values = shap_values[0]
         else:
-            shap_values = np.mean([np.abs(sv) for sv in shap_values], axis=0)
-
-    # Handle possible 3D array (n_samples, n_features, n_classes)
+            shap_values = np.mean([np.abs(values) for values in shap_values], axis=0)
     if shap_values.ndim == 3:
         if shap_values.shape[2] == 2:
             shap_values = shap_values[:, :, 1]
@@ -102,37 +149,20 @@ def _calculate_shap(model, X, feature_names):
             shap_values = shap_values[:, :, 0]
         else:
             shap_values = np.mean(np.abs(shap_values), axis=2)
-
-    # Ensure shap_values is 2D: (n_samples, n_features)
     if shap_values.ndim == 1:
         shap_values = shap_values.reshape(-1, 1)
 
-    # Calculate mean absolute SHAP values
-    abs_shap_values = np.abs(shap_values)
-    importances_mean = np.mean(abs_shap_values, axis=0)
-    importances_std = np.std(abs_shap_values, axis=0)
-
-    # Ensure arrays are 1D with correct length (n_features)
-    importances_mean = np.atleast_1d(importances_mean).flatten()
-    importances_std = np.atleast_1d(importances_std).flatten()
-
-    # Ensure importances array is (n_features, n_samples)
-    # for consistency with PFI
-    if abs_shap_values.shape[1] == len(feature_names):
-        importances_array = abs_shap_values.T
-    else:
-        importances_array = abs_shap_values
-
-    return {
-        "importances_mean": importances_mean,
-        "importances_std": importances_std,
-        "importances": importances_array,
-        "method": "SHAP",
-    }
+    absolute = np.abs(shap_values)
+    mean = np.atleast_1d(np.mean(absolute, axis=0)).flatten()
+    std = np.atleast_1d(np.std(absolute, axis=0)).flatten()
+    scores = absolute.T if absolute.shape[1] == len(feature_names) else absolute
+    return ImportanceScores("SHAP", feature_names, mean, std, scores)
 
 
-def _calculate_lime(model, X, y, feature_names, random_state=42):
-    """Calculate LIME feature importance."""
+def _calculate_lime(
+    model: Any, X: np.ndarray, y: np.ndarray | None, feature_names: list[str], random_state: int | None
+) -> ImportanceScores:
+    """Calculate the mean absolute LIME weights."""
     try:
         from lime.lime_tabular import LimeTabularExplainer
     except ImportError as err:
@@ -142,54 +172,40 @@ def _calculate_lime(model, X, y, feature_names, random_state=42):
             extra_name="xai",
         ) from err
 
-    np.random.seed(random_state)
-
-    # Derive class names dynamically from the fitted estimator or target array
-    raw_classes = getattr(model, "classes_", None)
-    if raw_classes is None:
-        raw_classes = getattr(getattr(model, "model_", None), "classes_", None)
-
-    if raw_classes is not None:
-        class_names = [str(c) for c in raw_classes]
+    classes = getattr(model, "classes_", None)
+    if classes is None:
+        classes = getattr(getattr(model, "model_", None), "classes_", None)
+    if classes is not None:
+        class_names = [str(label) for label in classes]
     elif y is not None:
-        class_names = [str(c) for c in np.unique(y)]
+        class_names = [str(label) for label in np.unique(y)]
     else:
         class_names = ["Class 0", "Class 1"]
 
-    # Create LIME explainer
     explainer = LimeTabularExplainer(
         X, feature_names=feature_names, class_names=class_names, mode="classification", random_state=random_state
     )
 
-    # Calculate LIME explanations for a sample of instances
-    sample_size = min(100, len(X))
-    sample_indices = np.random.choice(len(X), sample_size, replace=False)
+    rng = np.random.RandomState(random_state)
+    sample = rng.choice(len(X), min(100, len(X)), replace=False)
+    explained_label = 0 if len(class_names) == 1 else 1
 
-    all_importances = []
-    explain_label = 0 if len(class_names) == 1 else 1
-
-    for idx in sample_indices:
-        exp = explainer.explain_instance(X[idx], model.predict_proba, num_features=len(feature_names), labels=(explain_label,))
-
-        # Extract feature importances (absolute values)
-        importance_dict = dict(exp.as_list(label=explain_label))
-        importances = []
-        for feat_name in feature_names:
-            # Find matching feature (LIME may modify feature names)
-            matching_imp = 0
-            for key, val in importance_dict.items():
-                if feat_name in key or key.startswith(feat_name):
-                    matching_imp = abs(val)
+    weights = []
+    for index in sample:
+        explanation = explainer.explain_instance(
+            X[index], model.predict_proba, num_features=len(feature_names), labels=(explained_label,)
+        )
+        # LIME names a weight by a condition on the feature, such as "0.2 < x1 <= 0.7".
+        by_condition = dict(explanation.as_list(label=explained_label))
+        row = []
+        for name in feature_names:
+            weight = 0.0
+            for condition, value in by_condition.items():
+                if name in condition or condition.startswith(name):
+                    weight = abs(value)
                     break
-            importances.append(matching_imp)
+            row.append(weight)
+        weights.append(row)
 
-        all_importances.append(importances)
-
-    all_importances = np.array(all_importances)
-
-    return {
-        "importances_mean": np.mean(all_importances, axis=0),
-        "importances_std": np.std(all_importances, axis=0),
-        "importances": all_importances.T,
-        "method": "LIME",
-    }
+    weights = np.array(weights)
+    return ImportanceScores("LIME", feature_names, np.mean(weights, axis=0), np.std(weights, axis=0), weights.T)

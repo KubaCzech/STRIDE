@@ -1,303 +1,262 @@
+"""Where two classifiers disagree: a decision tree over the features and its rules.
+
+A shallow decision tree is trained to tell the points on which the two classifiers give different
+labels from the points on which they agree. Every leaf in which disagreement dominates becomes one
+rule: a box in the feature space, written in the original units of the features.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
 import numpy as np
 import pandas as pd
 from sklearn.tree import DecisionTreeClassifier
 
+__all__ = ["RULE_COLUMNS", "DisagreementAnalysis", "compute_disagreement_analysis", "disagreement_rules"]
 
-def _get_feature_bounds(feature_names, X_data=None):
-    feature_mins = {}
-    feature_maxs = {}
-    if X_data is not None:
-        if isinstance(X_data, pd.DataFrame):
-            for col in feature_names:
-                if col in X_data.columns:
-                    feature_mins[col] = X_data[col].min()
-                    feature_maxs[col] = X_data[col].max()
-        else:
-            for i, col in enumerate(feature_names):
-                feature_mins[col] = X_data[:, i].min()
-                feature_maxs[col] = X_data[:, i].max()
-    return feature_mins, feature_maxs
+RULE_COLUMNS: tuple[str, ...] = ("rule", "region", "confidence", "samples", "coverage", "area", "leaf")
+"""Columns of a rule table, in this order."""
 
 
-def _get_unscaler_map_from_scaler(feature_names, scaler):
+@dataclass(frozen=True, eq=False)
+class DisagreementAnalysis:
+    """Disagreement between two classifiers and the rules that locate it.
+
+    Attributes:
+        rate: Share of the evaluated samples on which the classifiers give different labels.
+        rules: One row per region of disagreement, with the columns of `RULE_COLUMNS`:
+
+            - `rule`: label of the rule (`Rule 1` covers the most samples);
+            - `region`: the box in the feature space, in the original units;
+            - `confidence`: share of disagreement inside the box, with both outcomes weighted
+                equally;
+            - `samples`: number of evaluated samples inside the box;
+            - `coverage`: those samples as a share of all evaluated samples;
+            - `area`: share of the points the tree was trained on (the grid of the decision map)
+                that fall inside the box;
+            - `leaf`: identifier of the leaf of `tree`.
+
+            Empty when the classifiers agree on every sample or no leaf is dominated by disagreement.
+        tree: The fitted tree (class 1 is disagreement), or None when the classifiers agree on every
+            evaluated sample.
     """
-    Extracts linear unscaling parameters (m, c) directly from a fitted MinMaxScaler.
-    Formula: X_raw = X_scaled * (1/scale_) - (min_/scale_)
-    So: m = 1/scale_, c = -min_/scale_
-    """
-    unscalers = {}
 
-    # Safety check if scaler is fitted
+    rate: float
+    rules: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=list(RULE_COLUMNS)))
+    tree: DecisionTreeClassifier | None = None
+
+    @property
+    def leaves(self) -> list[int]:
+        """Identifiers of the leaves behind the rules, in the order of the rules."""
+        return [int(leaf) for leaf in self.rules["leaf"]]
+
+
+def _feature_bounds(feature_names: Sequence[str], X: Any) -> tuple[dict[str, float], dict[str, float]]:
+    """Return the smallest and the largest value of every feature, by name."""
+    if X is None:
+        return {}, {}
+    if isinstance(X, pd.DataFrame):
+        present = [name for name in feature_names if name in X.columns]
+        return {name: X[name].min() for name in present}, {name: X[name].max() for name in present}
+    values = np.asarray(X)
+    return (
+        {name: values[:, i].min() for i, name in enumerate(feature_names)},
+        {name: values[:, i].max() for i, name in enumerate(feature_names)},
+    )
+
+
+def _unscalers_from_scaler(feature_names: Sequence[str], scaler: Any) -> dict[str, tuple[float, float]]:
+    """Return slope and intercept that turn a scaled value into an original one, from a fitted `MinMaxScaler`."""
     if not hasattr(scaler, "scale_") or not hasattr(scaler, "min_"):
         return {}
+    slopes = 1.0 / scaler.scale_
+    intercepts = -scaler.min_ / scaler.scale_
+    return {name: (slopes[i], intercepts[i]) for i, name in enumerate(feature_names) if i < len(slopes)}
 
-    # Vectorized calculation of slope (m) and intercept (c)
-    m_vec = 1.0 / scaler.scale_
-    c_vec = -scaler.min_ / scaler.scale_
 
-    for i, name in enumerate(feature_names):
-        if i < len(m_vec):
-            unscalers[name] = (m_vec[i], c_vec[i])
+def _unscalers_from_data(feature_names: Sequence[str], X: Any, X_scaled: Any) -> dict[str, tuple[float, float]]:
+    """Estimate slope and intercept of the scaling of every feature from the data themselves."""
 
+    def column(values: Any, position: int, name: str) -> np.ndarray | None:
+        if isinstance(values, pd.DataFrame):
+            return values[name].to_numpy() if name in values.columns else None
+        values = np.asarray(values)
+        return values[:, position] if position < values.shape[1] else None
+
+    unscalers: dict[str, tuple[float, float]] = {}
+    for position, name in enumerate(feature_names):
+        original = column(X, position, name)
+        scaled = column(X_scaled, position, name)
+        if original is None or scaled is None or len(scaled) < 2:
+            continue
+        if np.max(scaled) == np.min(scaled):
+            unscalers[name] = (0.0, float(original[0]))
+            continue
+        try:
+            slope, intercept = np.polyfit(scaled, original, 1)
+        except (np.linalg.LinAlgError, ValueError, TypeError):
+            slope, intercept = 1.0, 0.0
+        unscalers[name] = (float(slope), float(intercept))
     return unscalers
 
 
-def _get_unscaler_map(feature_names, X_raw, X_scaled):
-    unscalers = {}
-
-    def get_col(X, idx, name):
-        if isinstance(X, pd.DataFrame):
-            return X[name].values if name in X.columns else None
+def _format_region(path: Sequence[tuple[str, str, float]], minima: dict[str, float], maxima: dict[str, float]) -> str:
+    """Write the conditions on the way to a leaf as one interval per feature."""
+    bounds: dict[str, list[float]] = {}
+    for name, operator, threshold in path:
+        if name not in bounds:
+            bounds[name] = [minima.get(name, -np.inf), maxima.get(name, np.inf)]
+        if operator == "<=":
+            bounds[name][1] = min(bounds[name][1], threshold)
         else:
-            return X[:, idx] if idx < X.shape[1] else None
+            bounds[name][0] = max(bounds[name][0], threshold)
 
-    for i, name in enumerate(feature_names):
-        r_vals = get_col(X_raw, i, name)
-        s_vals = get_col(X_scaled, i, name)
-        if r_vals is not None and s_vals is not None and len(s_vals) > 1:
-            try:
-                if np.max(s_vals) != np.min(s_vals):
-                    m, c = np.polyfit(s_vals, r_vals, 1)
-                    unscalers[name] = (m, c)
-                else:
-                    unscalers[name] = (0, r_vals[0])
-            except Exception:
-                unscalers[name] = (1, 0)
-    return unscalers
+    parts = []
+    for name, (lower, upper) in bounds.items():
+        left = "(-∞" if lower == -np.inf else f"[{lower:.2f}"
+        right = "+∞)" if upper == np.inf else f"{upper:.2f}]"
+        parts.append(f"{name} ∈ {left}, {right}")
+    return ",  ".join(parts)
 
 
-def _format_rule_bounds(path_tuples, feature_mins, feature_maxs):
-    feature_bounds = {}
-    for name, op, threshold in path_tuples:
-        if name not in feature_bounds:
-            mn = feature_mins.get(name, -np.inf)
-            mx = feature_maxs.get(name, np.inf)
-            feature_bounds[name] = [mn, mx]
-        if op == "<=":
-            feature_bounds[name][1] = min(feature_bounds[name][1], threshold)
-        elif op == ">":
-            feature_bounds[name][0] = max(feature_bounds[name][0], threshold)
+def disagreement_rules(
+    tree: DecisionTreeClassifier,
+    feature_names: Sequence[str],
+    X: Any = None,
+    X_scaled: Any = None,
+    scaler: Any = None,
+) -> pd.DataFrame:
+    """Turn the leaves of a disagreement tree into a table of rules.
 
-    range_strings = []
-    for name, bounds in feature_bounds.items():
-        lower, upper = bounds
-        lower_str = "(-∞" if lower == -np.inf else f"[{lower:.2f}"
-        upper_str = "+∞)" if upper == np.inf else f"{upper:.2f}]"
-        range_strings.append(f"{name} ∈ {lower_str}, {upper_str}")
-    return ",  ".join(range_strings)
+    A leaf becomes a rule when disagreement (class 1) holds more than half of its weight.
 
+    Args:
+        tree: Tree fitted on scaled features, with class 1 for disagreement.
+        feature_names: Names of the features, in the order of the columns.
+        X: Evaluated samples in the original units. They close the intervals of a rule on the side
+            the tree leaves open and, without `scaler`, serve to estimate the scaling.
+        X_scaled: The same samples as the tree sees them. They give `samples` and `coverage`.
+        scaler: Fitted `MinMaxScaler` that produced `X_scaled`; its parameters convert the thresholds
+            of the tree back to the original units.
 
-def _recurse_rules(
-    node,
-    path_tuples,
-    tree_,
-    tree_classes,
-    feature_names,
-    rules_data,
-    drift_leaves,
-    feature_mins,
-    feature_maxs,
-    unscalers,
-    real_leaf_counts,
-    total_real_samples,
-    total_grid_samples,
-):
-    # Check if leaf node
-    if tree_.feature[node] == -2:
-        # We use tree_.value (weighted) to determine if this is a "Drift" region
-        val_weighted = tree_.value[node][0]
-        node_weight_total = val_weighted.sum()
-
-        target_class = 1
-        class_prob = 0.0
-        if len(tree_classes) > 1:
-            if target_class in tree_classes:
-                idx_1 = np.where(tree_classes == target_class)[0][0]
-                class_prob = val_weighted[idx_1] / node_weight_total
-        else:
-            class_prob = 1.0 if tree_classes[0] == target_class else 0.0
-
-        # FILTER: Only show leaves that are predominantly Drift (>50%)
-        if class_prob > 0.5:
-            readable_rule = _format_rule_bounds(path_tuples, feature_mins, feature_maxs)
-
-            # --- REAL DATA METRICS ---
-            # Count how many actual data points fell into this leaf
-            n_real = real_leaf_counts.get(node, 0)
-            cov_real = n_real / total_real_samples if total_real_samples > 0 else 0.0
-
-            # --- VISUAL GRID METRICS ---
-            n_grid = tree_.n_node_samples[node]
-            cov_grid = n_grid / total_grid_samples if total_grid_samples > 0 else 0.0
-
-            rules_data.append(
-                {
-                    "Rule": readable_rule,
-                    "Drift Conf.": f"{class_prob:.1%}",
-                    "Samples": int(n_real),  # Actual Data Points
-                    "Coverage": f"{cov_real:.1%}",  # Real Data Coverage
-                    "Visual Area": f"{cov_grid:.1%}",  # Size on the plot
-                    "Leaf_ID": node,
-                }
-            )
-            drift_leaves.append(node)
-        return
-
-    # Extract feature name and threshold
-    feat_idx = tree_.feature[node]
-    name = feature_names[feat_idx]
-    threshold_scaled = tree_.threshold[node]
-
-    # Unscale threshold
-    threshold_raw = threshold_scaled
-    if name in unscalers:
-        m, c = unscalers[name]
-        threshold_raw = threshold_scaled * m + c
-
-    _recurse_rules(
-        tree_.children_left[node],
-        path_tuples + [(name, "<=", threshold_raw)],
-        tree_,
-        tree_classes,
-        feature_names,
-        rules_data,
-        drift_leaves,
-        feature_mins,
-        feature_maxs,
-        unscalers,
-        real_leaf_counts,
-        total_real_samples,
-        total_grid_samples,
-    )
-    _recurse_rules(
-        tree_.children_right[node],
-        path_tuples + [(name, ">", threshold_raw)],
-        tree_,
-        tree_classes,
-        feature_names,
-        rules_data,
-        drift_leaves,
-        feature_mins,
-        feature_maxs,
-        unscalers,
-        real_leaf_counts,
-        total_real_samples,
-        total_grid_samples,
-    )
-
-
-def get_disagreement_table(tree, feature_names, X_raw=None, X_scaled=None, scaler=None):
-    tree_ = tree.tree_
-    tree_classes = tree.classes_
-    rules_data = []
-    drift_leaves = []
-
-    feature_mins, feature_maxs = _get_feature_bounds(feature_names, X_raw)
-    unscalers = {}
-    # Priority 1: Use the exact Scaler object if provided
+    Returns:
+        Table with the columns of `RULE_COLUMNS`, ordered by `coverage` and then `area`, largest
+        first. Empty when no leaf is dominated by disagreement.
+    """
+    structure = tree.tree_
+    classes = tree.classes_
+    minima, maxima = _feature_bounds(feature_names, X)
     if scaler is not None:
-        unscalers = _get_unscaler_map_from_scaler(feature_names, scaler)
-    # Priority 2: Fallback to empirical estimation (Polyfit)
-    elif X_raw is not None and X_scaled is not None:
-        unscalers = _get_unscaler_map(feature_names, X_raw, X_scaled)
+        unscalers = _unscalers_from_scaler(feature_names, scaler)
+    elif X is not None and X_scaled is not None:
+        unscalers = _unscalers_from_data(feature_names, X, X_scaled)
+    else:
+        unscalers = {}
 
-    # 1. Calculate Grid Totals (Training Data for Tree)
-    total_grid_samples = tree_.n_node_samples[0]
-
-    # 2. Calculate Real Data Distribution (Evaluation Data)
-    real_leaf_counts = {}
-    total_real_samples = 0
+    n_grid = int(structure.n_node_samples[0])
+    samples_per_leaf: dict[int, int] = {}
+    n_samples = 0
     if X_scaled is not None:
-        leaf_indices = tree.apply(X_scaled)
-        unique_leaves, counts = np.unique(leaf_indices, return_counts=True)
-        real_leaf_counts = dict(zip(unique_leaves, counts))
-        total_real_samples = len(X_scaled)
+        leaves, counts = np.unique(tree.apply(np.asarray(X_scaled)), return_counts=True)
+        samples_per_leaf = dict(zip(leaves.tolist(), counts.tolist()))
+        n_samples = len(X_scaled)
 
-    _recurse_rules(
-        0,
-        [],
-        tree_,
-        tree_classes,
-        feature_names,
-        rules_data,
-        drift_leaves,
-        feature_mins,
-        feature_maxs,
-        unscalers,
-        real_leaf_counts,
-        total_real_samples,
-        total_grid_samples,
-    )
+    rows: list[dict[str, Any]] = []
 
-    if not rules_data:
-        return pd.DataFrame(columns=["No Drift Regions Found"]), []
+    def visit(node: int, path: list[tuple[str, str, float]]) -> None:
+        if structure.feature[node] == -2:
+            weights = structure.value[node][0]
+            if len(classes) > 1:
+                confidence = float(weights[np.where(classes == 1)[0][0]] / weights.sum()) if 1 in classes else 0.0
+            else:
+                confidence = 1.0 if classes[0] == 1 else 0.0
+            if confidence > 0.5:
+                inside = samples_per_leaf.get(node, 0)
+                rows.append(
+                    {
+                        "region": _format_region(path, minima, maxima),
+                        "confidence": confidence,
+                        "samples": int(inside),
+                        "coverage": inside / n_samples if n_samples else 0.0,
+                        "area": int(structure.n_node_samples[node]) / n_grid if n_grid else 0.0,
+                        "leaf": int(node),
+                    }
+                )
+            return
 
-    df = pd.DataFrame(rules_data)
+        name = feature_names[structure.feature[node]]
+        threshold = float(structure.threshold[node])
+        if name in unscalers:
+            slope, intercept = unscalers[name]
+            threshold = threshold * slope + intercept
+        visit(int(structure.children_left[node]), [*path, (name, "<=", threshold)])
+        visit(int(structure.children_right[node]), [*path, (name, ">", threshold)])
 
-    # 1. Sort by Real Data Coverage (descending), then Visual Area
-    df["_sort_cov"] = df["Coverage"].apply(lambda x: float(x.strip("%")))
-    df = df.sort_values(by=["_sort_cov", "Visual Area"], ascending=False).drop(columns=["_sort_cov"])
+    visit(0, [])
+    if not rows:
+        return pd.DataFrame(columns=list(RULE_COLUMNS))
 
-    # 2. Assign Rule Labels based on this sorted order
-    # The top row becomes "Rule 1", second is "Rule 2", etc.
-    df["Rule Label"] = [f"Rule {i + 1}" for i in range(len(df))]
-
-    # Reorder columns
-    cols = ["Rule Label", "Rule", "Drift Conf.", "Samples", "Coverage", "Visual Area", "Leaf_ID"]
-    df = df[cols]
-
-    # Return the leaf IDs in the EXACT same order as the table
-    # This ensures the Visualization (which iterates this list) matches the Table
-    return df, df["Leaf_ID"].tolist()
+    rules = pd.DataFrame(rows).sort_values(["coverage", "area"], ascending=False, kind="stable").reset_index(drop=True)
+    rules.insert(0, "rule", [f"Rule {i + 1}" for i in range(len(rules))])
+    return rules[list(RULE_COLUMNS)]
 
 
 def compute_disagreement_analysis(
-    clf_pre, clf_post, X_eval_raw, X_eval_scaled, X_grid_high_scaled=None, feature_names=None, scaler=None
-):
-    """
-    Computes disagreement using the Inverse-Projected Grid (SDBM approach) to ensure
-    visual consistency between the table and the plot.
+    model_before: Any,
+    model_after: Any,
+    X: Any,
+    X_scaled: Any,
+    X_grid: Any = None,
+    feature_names: Sequence[str] | None = None,
+    scaler: Any = None,
+    random_state: int | None = 42,
+) -> DisagreementAnalysis:
+    """Measure how often two classifiers disagree and describe where.
+
+    The rate is measured on the given samples. The tree behind the rules is trained on `X_grid`
+    when it is given, the points of a decision map taken back to the feature space, so that the
+    rules describe the same regions as the map; otherwise it is trained on the samples.
+
+    Args:
+        model_before: Classifier fitted on the reference window.
+        model_after: Classifier fitted on the detection window.
+        X: Samples to evaluate, in the original units.
+        X_scaled: The same samples as the classifiers expect them.
+        X_grid: Points to train the tree on, as the classifiers expect them.
+        feature_names: Names of the features. By default the columns of `X` when it is a data frame,
+            `x0, x1, ...` otherwise.
+        scaler: Fitted `MinMaxScaler` that produced `X_scaled`.
+        random_state: Seed of the tree.
+
+    Returns:
+        The rate of disagreement, the rules and the tree.
+
+    Examples:
+        >>> analysis = compute_disagreement_analysis(model_before, model_after, X_after, X_after)
+        >>> analysis.rate
+        0.47
+        >>> analysis.rules[["rule", "region", "coverage"]]
     """
     if feature_names is None:
-        if hasattr(X_eval_raw, "columns"):
-            feature_names = list(X_eval_raw.columns)
+        if isinstance(X, pd.DataFrame):
+            feature_names = [str(column) for column in X.columns]
         else:
-            feature_names = [f"Feature {i}" for i in range(X_eval_raw.shape[1])]
+            feature_names = [f"x{i}" for i in range(np.asarray(X).shape[1])]
 
-    # 1. Real Drift Rate (based on actual data samples)
-    pred_pre = clf_pre.predict(X_eval_scaled)
-    pred_post = clf_post.predict(X_eval_scaled)
-    y_delta_real = (pred_pre != pred_post).astype(int)
-    drift_rate_real = np.mean(y_delta_real)
+    X_scaled = np.asarray(X_scaled)
+    differs = (model_before.predict(X_scaled) != model_after.predict(X_scaled)).astype(int)
+    rate = float(np.mean(differs))
+    if rate == 0:
+        return DisagreementAnalysis(rate=0.0)
 
-    if drift_rate_real == 0:
-        return {"drift_rate": 0.0, "disagreement_table": None, "drift_leaf_ids": [], "viz_tree": None}
-
-    # 2. Train Visualization Tree
-    if X_grid_high_scaled is not None:
-        grid_pred_pre = clf_pre.predict(X_grid_high_scaled)
-        grid_pred_post = clf_post.predict(X_grid_high_scaled)
-        y_delta_grid = (grid_pred_pre != grid_pred_post).astype(int)
-
-        X_train_tree = X_grid_high_scaled
-        y_train_tree = y_delta_grid
+    if X_grid is not None:
+        X_tree = np.asarray(X_grid)
+        y_tree = (model_before.predict(X_tree) != model_after.predict(X_tree)).astype(int)
     else:
-        # Fallback to data if grid not provided
-        X_train_tree = X_eval_scaled
-        y_train_tree = y_delta_real
+        X_tree, y_tree = X_scaled, differs
 
-    # Train Tree
-    viz_tree = DecisionTreeClassifier(max_depth=4, min_samples_leaf=0.01, class_weight="balanced", random_state=42)
-    viz_tree.fit(X_train_tree, y_train_tree)
-
-    # 3. Generate Rules
-    df_rules, drift_leaf_ids = get_disagreement_table(
-        viz_tree, feature_names, X_raw=X_eval_raw, X_scaled=X_eval_scaled, scaler=scaler
-    )
-
-    return {
-        "drift_rate": drift_rate_real,  # Metric from real data
-        "disagreement_table": df_rules,
-        "drift_leaf_ids": drift_leaf_ids,
-        "viz_tree": viz_tree,
-    }
+    tree = DecisionTreeClassifier(max_depth=4, min_samples_leaf=0.01, class_weight="balanced", random_state=random_state)
+    tree.fit(X_tree, y_tree)
+    rules = disagreement_rules(tree, feature_names, X=X, X_scaled=X_scaled, scaler=scaler)
+    return DisagreementAnalysis(rate=rate, rules=rules, tree=tree)

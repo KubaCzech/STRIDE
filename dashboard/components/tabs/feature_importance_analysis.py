@@ -3,13 +3,33 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 
-from stride.xai.importance import (
-    AbstainStrategy,
-    FeatureImportanceMethod,
-    FeatureImportanceDriftAnalyzer,
-    visualize_drift_importance,
-    visualize_predictive_importance_shift,
-)
+from stride.xai.importance import AbstainStrategy, FeatureImportanceExplainer, FeatureImportanceMethod
+
+
+def _new_model(model_class, model_params):
+    """Build the classifier the tab was configured with; None lets the library use its default."""
+    if model_class is None:
+        return None
+    return model_class(**(model_params or {}))
+
+
+def _named_windows(X_before, y_before, X_after, y_after, feature_names):
+    """Give the windows the feature names shown in the tables when they are plain arrays."""
+    if feature_names is None or hasattr(X_before, "columns"):
+        return X_before, y_before, X_after, y_after
+    names = list(feature_names)
+    return (
+        pd.DataFrame(np.asarray(X_before), columns=names),
+        y_before,
+        pd.DataFrame(np.asarray(X_after), columns=names),
+        y_after,
+    )
+
+
+def _importance_dataframe(features, mean, std):
+    """Table of the importance of the features, the most important first."""
+    table = pd.DataFrame({"Feature": list(features), "Mean Importance": mean, "Std Deviation": std})
+    return table.sort_values("Mean Importance", ascending=False)
 
 
 def render_feature_importance_analysis_tab(
@@ -106,8 +126,8 @@ def render_feature_importance_analysis_tab(
                         help="Significance level for rejecting H0 ('non-drifting'). Points with min_y p_y(x) < α belong to the drift locus.",
                     )
 
-    # Initialize DriftAnalyzer
-    analyzer = FeatureImportanceDriftAnalyzer(X_before, y_before, X_after, y_after, feature_names=feature_names)
+    windows = _named_windows(X_before, y_before, X_after, y_after, feature_names)
+    settings = {"method": importance_method, "model": _new_model(model_class, model_params)}
 
     # --- Analysis Section (Side-by-Side) ---
     col_drift, col_pred = st.columns(2)
@@ -133,18 +153,18 @@ def render_feature_importance_analysis_tab(
 
         with st.spinner(f"Running {drift_title}..."):
             # Compute Drift Analysis
-            drift_result = analyzer.compute_drift_importance(
-                importance_method=importance_method,
+            drift_explanation = FeatureImportanceExplainer(
+                analyses=("drift",),
                 include_target=include_target,
-                model_class=model_class,
-                model_params=model_params,
                 abstain_strategy=selected_strategy,
                 tau=tau,
                 alpha=alpha,
-            )
+                **settings,
+            ).explain(*windows)
+            drift_result = drift_explanation.details
 
             # Diagnostic KPI Metrics Display
-            if enable_abstain and "drifting_mask" in drift_result:
+            if enable_abstain:
                 st.markdown("##### Drift Localization Diagnostics")
                 col_m1, col_m2, col_m3 = st.columns(3)
                 with col_m1:
@@ -154,7 +174,7 @@ def render_feature_importance_analysis_tab(
                         help="Percentage of instances residing in the drift locus (spatial extent of drift).",
                     )
                 with col_m2:
-                    acc_delta = drift_result["selective_accuracy"] - drift_result["accuracy"]
+                    acc_delta = drift_result["selective_accuracy"] - drift_result["discriminator_accuracy"]
                     st.metric(
                         "Selective Accuracy",
                         f"{drift_result['selective_accuracy'] * 100:.1f}%",
@@ -162,15 +182,15 @@ def render_feature_importance_analysis_tab(
                         help="Discriminator accuracy evaluated strictly on accepted drift locus instances.",
                     )
                 with col_m3:
-                    n_drift = int(np.sum(drift_result["drifting_mask"]))
-                    n_total = len(drift_result["drifting_mask"])
+                    n_drift = int(np.sum(drift_result["drift_locus"]))
+                    n_total = len(drift_result["drift_locus"])
                     st.metric(
                         "Drift Locus Samples",
                         f"{n_drift} / {n_total}",
                         help="Number of accepted instances in the drift locus.",
                     )
 
-                if drift_result.get("drift_locus_fallback"):
+                if drift_result["drift_locus_fallback"]:
                     st.warning(
                         "The drift locus contains too few instances (< min_samples). "
                         "Feature importance was evaluated on the full dataset as fallback."
@@ -184,23 +204,14 @@ def render_feature_importance_analysis_tab(
                     st.info("The detected drift is widespread/global across the data distribution.")
 
             # Visualization
-            fig_drift = visualize_drift_importance(
-                drift_result, drift_result["feature_names"], plot_type=selected_plot_type, include_target=include_target
-            )
+            fig_drift = drift_explanation.plot("drift_importance", plot_type=selected_plot_type)
             st.pyplot(fig_drift)
             plt.close(fig_drift)
 
             # Table
             st.markdown("**Importance Summary**")
-            feature_names_result = drift_result["feature_names"]
-            drift_df = pd.DataFrame(
-                {
-                    "Feature": feature_names_result,
-                    "Mean Importance": drift_result["importance_mean"],
-                    "Std Deviation": drift_result["importance_std"],
-                }
-            )
-            drift_df = drift_df.sort_values("Mean Importance", ascending=False)
+            drift_scores = drift_result["drift_scores"]
+            drift_df = _importance_dataframe(drift_scores.feature_names, drift_scores.mean, drift_scores.std)
             st.dataframe(drift_df.style.format({"Mean Importance": "{:.4f}", "Std Deviation": "{:.4f}"}), width="stretch")
 
     # --- Right Column: Predictive Power Shift ---
@@ -214,12 +225,11 @@ def render_feature_importance_analysis_tab(
 
         with st.spinner("Running Predictive Shift Analysis..."):
             # Compute Predictive Shift
-            shift_result = analyzer.compute_predictive_importance_shift(
-                importance_method=importance_method, model_class=model_class, model_params=model_params
-            )
+            shift_explanation = FeatureImportanceExplainer(analyses=("predictive",), **settings).explain(*windows)
+            shift_result = shift_explanation.details
 
             # Visualization
-            fig_shift = visualize_predictive_importance_shift(shift_result, feature_names, plot_type=selected_plot_type)
+            fig_shift = shift_explanation.plot("predictive_importance", plot_type=selected_plot_type)
             st.pyplot(fig_shift)
             plt.close(fig_shift)
 
@@ -227,25 +237,13 @@ def render_feature_importance_analysis_tab(
             # Stacked might be better for readability in the column
 
             st.markdown("**Importance: Before Drift**")
-            pred_before_df = pd.DataFrame(
-                {
-                    "Feature": feature_names,
-                    "Mean Importance": shift_result["fi_before"]["importances_mean"],
-                    "Std Deviation": shift_result["fi_before"]["importances_std"],
-                }
-            )
-            pred_before_df = pred_before_df.sort_values("Mean Importance", ascending=False)
+            scores_before = shift_result["scores_before"]
+            pred_before_df = _importance_dataframe(scores_before.feature_names, scores_before.mean, scores_before.std)
             st.dataframe(
                 pred_before_df.style.format({"Mean Importance": "{:.4f}", "Std Deviation": "{:.4f}"}), width="stretch"
             )
 
             st.markdown("**Importance: After Drift**")
-            pred_after_df = pd.DataFrame(
-                {
-                    "Feature": feature_names,
-                    "Mean Importance": shift_result["fi_after"]["importances_mean"],
-                    "Std Deviation": shift_result["fi_after"]["importances_std"],
-                }
-            )
-            pred_after_df = pred_after_df.sort_values("Mean Importance", ascending=False)
+            scores_after = shift_result["scores_after"]
+            pred_after_df = _importance_dataframe(scores_after.feature_names, scores_after.mean, scores_after.std)
             st.dataframe(pred_after_df.style.format({"Mean Importance": "{:.4f}", "Std Deviation": "{:.4f}"}), width="stretch")

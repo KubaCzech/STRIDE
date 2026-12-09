@@ -22,9 +22,9 @@ from .models import MODELS, BaseModel, MLPModel, RandomForestModel
 from .results import DetectionResult, DriftDescription, Explanation
 from .xai import (
     ClusterDriftDetector,
-    DecisionBoundaryDriftAnalyzer,
+    DecisionBoundaryExplainer,
     DescriptiveStatisticsDetector,
-    FeatureImportanceDriftAnalyzer,
+    FeatureImportanceExplainer,
     StatisticalTestsDetector,
 )
 
@@ -49,10 +49,10 @@ __all__ = [
     # Core Analyzers
     "BinaryErrorDriftDescriptor",
     "ClusterDriftDetector",
-    "DecisionBoundaryDriftAnalyzer",
+    "DecisionBoundaryExplainer",
     "DescriptiveStatisticsDetector",
     "StatisticalTestsDetector",
-    "FeatureImportanceDriftAnalyzer",
+    "FeatureImportanceExplainer",
     # Results
     "DetectionResult",
     "DriftDescription",

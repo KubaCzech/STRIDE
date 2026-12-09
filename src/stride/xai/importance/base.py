@@ -1,5 +1,10 @@
+"""Names of the feature importance methods and of the strategies that localize a drift."""
+
+__all__ = ["AbstainStrategy", "FeatureImportanceMethod"]
+
+
 class FeatureImportanceMethod:
-    """Enum-like class for feature importance methods."""
+    """Names of the feature importance methods."""
 
     PFI = "permutation"
     SHAP = "shap"
@@ -7,17 +12,17 @@ class FeatureImportanceMethod:
 
     @classmethod
     def all_available(cls) -> list[str]:
-        """Return list of all available methods."""
+        """Return the names of all methods."""
         return [cls.PFI, cls.SHAP, cls.LIME]
 
 
 class AbstainStrategy:
-    """Enum-like class for abstention strategies in drift localization."""
+    """Names of the strategies that leave samples out of the drift locus."""
 
     CONFIDENCE_THRESHOLD = "confidence_threshold"
     CONFORMAL = "conformal"
 
     @classmethod
     def all_available(cls) -> list[str]:
-        """Return list of all available abstention strategies."""
+        """Return the names of all strategies."""
         return [cls.CONFIDENCE_THRESHOLD, cls.CONFORMAL]

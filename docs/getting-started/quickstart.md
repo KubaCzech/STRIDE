@@ -96,36 +96,19 @@ for idx, (x_row, y_true) in enumerate(zip(X_det.to_dict(orient="records"), y_det
 When drift is detected, determine which features drove the shift. STRIDE uses an auxiliary temporal discriminator that classifies whether instances belong to the reference window ($t=0$) or detection window ($t=1$):
 
 ```python
-from stride.xai.importance import FeatureImportanceDriftAnalyzer
+from stride.xai.importance import FeatureImportanceExplainer
 
-analyzer = FeatureImportanceDriftAnalyzer(
-    X_before=X_ref,
-    y_before=y_ref,
-    X_after=X_det,
-    y_after=y_det,
-)
+# 1. Covariate shift, P(X): the discriminator sees the features only
+covariate_shift = FeatureImportanceExplainer(analyses="drift", include_target=False).explain(X_ref, y_ref, X_det, y_det)
 
-# 1. Analyze Covariate Shift (P(X)) - data drift without labels
-covariate_shift = analyzer.compute_drift_importance(
-    importance_method="permutation",
-    include_target=False,
-    random_state=42,
-)
-
-# 2. Analyze Real Concept Drift (P(Y | X)) - joint distribution with labels
-concept_drift = analyzer.compute_drift_importance(
-    importance_method="permutation",
-    include_target=True,
-    random_state=42,
-)
+# 2. Real concept drift, P(Y | X): the discriminator sees the label as well
+concept_drift = FeatureImportanceExplainer(analyses="drift", include_target=True).explain(X_ref, y_ref, X_det, y_det)
 
 print("\nCovariate Shift Attributions (P(X)):")
-for name, score in zip(covariate_shift["feature_names"], covariate_shift["importance_mean"]):
-    print(f"  {name:10s}: {score:.4f}")
+print(covariate_shift.to_frame("drift_importance"))
 
 print("\nConcept Drift Attributions (P(Y | X)):")
-for name, score in zip(concept_drift["feature_names"], concept_drift["importance_mean"]):
-    print(f"  {name:10s}: {score:.4f}")
+print(concept_drift.to_frame("drift_importance"))
 ```
 
 By comparing attributions with and without target concatenation, analysts determine whether distribution changes stem from feature displacement alone or true modifications to the posterior decision boundary $P(Y \mid X)$.

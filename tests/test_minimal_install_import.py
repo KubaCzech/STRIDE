@@ -13,10 +13,10 @@ from stride.drift import BinaryErrorDriftDescriptor
 from stride.exceptions import OptionalDependencyError
 from stride.models import MLPModel, RandomForestModel
 from stride.plotting.stream import plot_feature_space, visualize_data_stream
-from stride.xai.boundary.analysis import DecisionBoundaryDriftAnalyzer
+from stride.xai.boundary.analysis import DecisionBoundaryExplainer
 from stride.xai.boundary.ssnp import SSNP
 from stride.xai.clustering.xmeans import run_xmeans
-from stride.xai.importance.analysis import FeatureImportanceDriftAnalyzer
+from stride.xai.importance.analysis import FeatureImportanceExplainer
 from stride.xai.importance.methods import calculate_feature_importance
 from stride.xai.recurrence.methods import cluster_windows
 from stride.xai.stats import (
@@ -55,8 +55,8 @@ class TestMinimalInstallImport(unittest.TestCase):
             self.assertTrue(hasattr(stride, "MLPModel"))
             self.assertTrue(hasattr(stride, "DescriptiveStatisticsDetector"))
             self.assertTrue(hasattr(stride, "StatisticalTestsDetector"))
-            self.assertTrue(hasattr(stride, "DecisionBoundaryDriftAnalyzer"))
-            self.assertTrue(hasattr(stride, "FeatureImportanceDriftAnalyzer"))
+            self.assertTrue(hasattr(stride, "DecisionBoundaryExplainer"))
+            self.assertTrue(hasattr(stride, "FeatureImportanceExplainer"))
 
     def test_core_algorithms_execute_without_optional_dependencies(self):
         """Verify that core models, datasets, statistics, and descriptors execute cleanly."""
@@ -102,15 +102,14 @@ class TestMinimalInstallImport(unittest.TestCase):
 
         # 6. Core feature importance (Permutation / PFI)
         pfi_res = calculate_feature_importance(rf, X, y, method="permutation", n_repeats=2, random_state=42)
-        self.assertEqual(pfi_res["method"], "PFI")
-        self.assertEqual(len(pfi_res["importances_mean"]), 4)
+        self.assertEqual(pfi_res.method, "PFI")
+        self.assertEqual(len(pfi_res.mean), 4)
 
-        # 7. Core 2D decision boundary drift analyzer (uses DummyProjector, no TF required)
-        analyzer_2d = DecisionBoundaryDriftAnalyzer(X[:30, :2], y[:30], X[30:, :2], y[30:], random_state=42)
-        res_boundary = analyzer_2d.analyze()
-        self.assertIn("pre", res_boundary)
-        self.assertIn("post", res_boundary)
-        self.assertTrue(res_boundary["is_2d"])
+        # 7. Core 2D decision boundary explainer (no projection, no TF required)
+        boundary = DecisionBoundaryExplainer(grid_size=50).explain(X[:30, :2], y[:30], X[30:, :2], y[30:])
+        self.assertIn("map_before", boundary.details)
+        self.assertIn("map_after", boundary.details)
+        self.assertFalse(boundary.details["projected"])
 
         # 8. Core stream visualization (powered by matplotlib/seaborn in core dependencies)
         fig_feat = plot_feature_space(
@@ -214,9 +213,9 @@ class TestOptionalDependencyGuardrails(unittest.TestCase):
 
     def test_feature_importance_analyzer_shap_raises_optional_dependency_error(self):
         with patch.dict("sys.modules", {"shap": None}):
-            analyzer = FeatureImportanceDriftAnalyzer(self.X[:20], self.y[:20], self.X[20:], self.y[20:])
+            explainer = FeatureImportanceExplainer(method="shap")
             with self.assertRaises(OptionalDependencyError) as ctx:
-                analyzer.compute_drift_importance(importance_method="shap")
+                explainer.explain(self.X[:20], self.y[:20], self.X[20:], self.y[20:])
             self.assertEqual(ctx.exception.package_name, "shap")
             self.assertIn("pip install stride-xai[xai]", str(ctx.exception))
 
@@ -255,10 +254,9 @@ class TestOptionalDependencyGuardrails(unittest.TestCase):
                 self.assertEqual(ctx.exception.extra_name, "deeplearning")
                 self.assertIn("pip install stride-xai[deeplearning]", str(ctx.exception))
 
-            # 2. DecisionBoundaryDriftAnalyzer on high-dimensional (>2D) data
-            analyzer_hd = DecisionBoundaryDriftAnalyzer(self.X[:20], self.y[:20], self.X[20:], self.y[20:], random_state=42)
+            # 2. DecisionBoundaryExplainer on data with more than two features
             with self.assertRaises(OptionalDependencyError) as ctx:
-                analyzer_hd.analyze()
+                DecisionBoundaryExplainer().explain(self.X[:20], self.y[:20], self.X[20:], self.y[20:])
             self.assertEqual(ctx.exception.package_name, "tensorflow")
             self.assertEqual(ctx.exception.extra_name, "deeplearning")
             self.assertIn("pip install stride-xai[deeplearning]", str(ctx.exception))

@@ -105,11 +105,14 @@ print(f"Abstention rate:        {results['rejection_rate']:.2%}")
 
 ## Python API Usage
 
+`FeatureImportanceExplainer` runs two analyses in one call of `explain`: the drift importance (which features tell the windows apart) and the predictive importance (which features a model of the label relies on, before and after):
+
 ```python
 from stride.datasets import SeaDriftDataset
-from stride.xai.importance import FeatureImportanceDriftAnalyzer
+from stride.models import RandomForestModel
+from stride.xai.importance import FeatureImportanceExplainer
 
-# 1. Generate SEA stream (features 0 and 1 determine label; feature 2 is noise)
+# 1. SEA stream: features 0 and 1 decide the label, feature 2 is noise
 dataset = SeaDriftDataset()
 X, y = dataset.generate(
     n_samples_before=1000,
@@ -121,30 +124,91 @@ X, y = dataset.generate(
 X_ref, y_ref = X.iloc[:1000], y.iloc[:1000]
 X_det, y_det = X.iloc[1000:], y.iloc[1000:]
 
-# 2. Initialize analyzer
-analyzer = FeatureImportanceDriftAnalyzer(X_ref, y_ref, X_det, y_det)
-
-# 3. Compute Permutation Feature Importance
-res = analyzer.compute_drift_importance(
-    importance_method="permutation",
+# 2. Configure the explainer
+explainer = FeatureImportanceExplainer(
+    method="permutation",
+    model=RandomForestModel(random_state=42),
     include_target=True,
 )
 
-print("Drift Attribution Scores:")
-for name, mean_score, std_score in zip(res["feature_names"], res["importance_mean"], res["importance_std"]):
-    print(f"  {name:10s} -> Importance: {mean_score:+.4f} (+/- {std_score:.4f})")
+# 3. Compare the two windows
+explanation = explainer.explain(X_ref, y_ref, X_det, y_det)
+
+print(explanation.to_frame("drift_importance").sort_values("importance", ascending=False))
+print(explanation.to_frame("predictive_importance"))
+print(f"Discriminator accuracy: {explanation.details['discriminator_accuracy']:.3f}")
 ```
 
-### Return Dictionary Structure
+The classifier is given as an unfitted instance and copied for every fit. To run one analysis only, pass `analyses="drift"` or `analyses="predictive"`.
 
-`compute_drift_importance()` returns a dictionary containing:
+### Localizing the drift
 
-| Key | Type | Description |
-| :--- | :--- | :--- |
-| `model` | `BaseModel` | Fitted temporal discriminator instance. |
-| `accuracy` | `float` | Discriminator classification accuracy separating reference from detection window. |
-| `importance_mean` | `list[float]` | Mean importance score assigned to each feature. |
-| `importance_std` | `list[float]` | Standard deviation of importance scores across permutations or samples. |
-| `feature_names` | `list[str]` | Ordered feature column names corresponding to scores. |
-| `importance_result`| `dict[str, Any]` | Raw explainer output containing detailed SHAP values or permutation arrays. |
-| `abstain_fraction` | `float` | Proportion of instances abstained upon (if conformal strategy enabled). |
+With an abstention strategy the importance is measured on the drift locus only, the samples the discriminator can assign to their window:
+
+```python
+localized = FeatureImportanceExplainer(
+    model=RandomForestModel(random_state=42),
+    analyses="drift",
+    abstain_strategy="confidence_threshold",
+    tau=0.15,
+).explain(X_ref, y_ref, X_det, y_det)
+
+print(f"Share of the samples in the drift locus: {localized.details['drift_coverage']:.2%}")
+print(f"Accuracy of the discriminator on the locus: {localized.details['selective_accuracy']:.3f}")
+```
+
+A locus with fewer than `min_samples` samples is reported, but the importance is then measured on all samples; a warning says so and `details["drift_locus_fallback"]` is true.
+
+### Results
+
+`explain` returns an [`Explanation`](../api/base.md) with one table and one figure per analysis:
+
+| Table | Columns |
+| :--- | :--- |
+| `drift_importance` | `feature`, `importance`, `std` |
+| `predictive_importance` | `feature`, `importance_before`, `std_before`, `importance_after`, `std_after`, `change` (after minus before) |
+
+`explanation.details` holds:
+
+| Key | Content |
+| :--- | :--- |
+| `method` | Name of the importance method. |
+| `discriminator`, `discriminator_accuracy` | The fitted temporal discriminator and its accuracy on both windows. |
+| `drift_locus` | Boolean array over the samples of the reference window followed by those of the detection window. |
+| `drift_coverage`, `rejection_rate` | Share of the samples inside the locus, and one minus it. |
+| `selective_accuracy` | Accuracy of the discriminator on the locus. |
+| `drift_locus_fallback` | Whether the locus was smaller than `min_samples`. |
+| `include_target`, `target_importance` | Whether the discriminator saw the label, and the importance of the label (`None` without it). |
+| `drift_scores` | `ImportanceScores` of the discriminator: `mean`, `std` and the single `scores` per feature. |
+| `model_before`, `model_after` | The classifiers of the label fitted on each window. |
+| `accuracy_before`, `accuracy_after` | Their accuracy on their own window. |
+| `scores_before`, `scores_after` | Their `ImportanceScores`. |
+
+The keys of an analysis that was not run are absent.
+
+### Visualization
+
+```python
+fig = explanation.plot("drift_importance", plot_type="bar")
+fig_shift = explanation.plot("predictive_importance", plot_type="box")
+```
+
+`plot_type="bar"` shows the mean with its standard deviation, `"box"` the distribution of the single scores. The functions behind the figures are `plot_drift_importance(explanation)` and `plot_predictive_importance_shift(explanation)`.
+
+---
+
+## Configuration Reference
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `method` | `str` | `"permutation"` | `"permutation"`, `"shap"` or `"lime"`. The last two need the `xai` extra. |
+| `model` | classifier instance | `MLPModel()` | Unfitted classifier; copied for every fit. SHAP and LIME need `predict_proba`. |
+| `analyses` | `str` or sequence | `("drift", "predictive")` | Which analyses to run. |
+| `include_target` | `bool` | `True` | Whether the discriminator sees the label, so that it can use a change of $P(Y \mid X)$. |
+| `abstain_strategy` | `str \| None` | `None` | `None`, `"confidence_threshold"` or `"conformal"`. |
+| `tau` | `float` | `0.15` | Margin of indifference of `"confidence_threshold"`, in $[0, 0.5]$. |
+| `alpha` | `float` | `0.05` | Significance level of `"conformal"`, in $(0, 1)$. |
+| `min_samples` | `int` | `20` | Smallest drift locus on which the importance is measured. |
+| `n_bootstraps` | `int` | `25` | Number of bootstrap samples of `"conformal"`. |
+| `n_repeats` | `int` | `30` | Number of permutations per feature of `"permutation"`. |
+| `random_state` | `int \| None` | `42` | Seed of the permutations, of the samples explained by SHAP and LIME and of the bootstrap. The classifier keeps its own seed. |

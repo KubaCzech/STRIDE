@@ -43,6 +43,28 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 | `compute_desc_stats_for_clusters(...)`, `compare_desc_stats_for_clusters(...)` | `cluster_statistics(X_before, X_after, cluster_labels_before, cluster_labels_after)`: one row per cluster, feature and statistic |
 | `plot_feature_shift_heatmap(detector.stats_shifts, threshold)`, `plot_clustering_heatmap(detector.stats_shifts, threshold)` | `plot_feature_shift_heatmap(result)`, `plot_clustering_heatmap(result)`; the threshold is read from the result |
 | `plot_permutation_tests({name: detector})`, `plot_cluster_fate({name: detector})` | `plot_permutation_tests({name: result})`, `plot_cluster_fate({name: result})` |
+| `DecisionBoundaryDriftAnalyzer(X_before, y_before, X_after, y_after, random_state=42)` | `DecisionBoundaryExplainer(model, grid_size, ssnp_epochs, ssnp_patience, random_state)` |
+| `analyzer.analyze(model_class=Model, model_params={...}, grid_size=..., feature_names=[...])` returning a dictionary | `explainer.explain(X_before, y_before, X_after, y_after)` returning an `Explanation`; the classifier is an instance, `model=Model(...)`, and the feature names are the columns of the windows |
+| `results["pre"]`, `results["post"]` with the keys `clf`, `X_2d`, `y_train`, `grid_labels`, `grid_probs`, `grid_bounds` | `explanation.details["map_before"]`, `["map_after"]`: a `DecisionMap` with `model`, `X_2d`, `y`, `labels`, `confidence`, `bounds` |
+| `results["disagreement"]["drift_rate"]`, `["viz_tree"]` | `explanation.details["disagreement_rate"]`, `["tree"]` |
+| `results["disagreement"]["disagreement_table"]` with the text columns `Rule Label`, `Rule`, `Drift Conf.`, `Samples`, `Coverage`, `Visual Area`, `Leaf_ID` | `explanation.to_frame("rules")` with the columns `rule`, `region`, `confidence`, `samples`, `coverage`, `area`, `leaf`; the shares are numbers between 0 and 1 |
+| `results["disagreement"]["drift_leaf_ids"]` | `explanation.to_frame("rules")["leaf"]` |
+| `results["ssnp_model"]`, `results["is_2d"]` | `explanation.details["projector"]`, `not explanation.details["projected"]` |
+| `DummyProjector` | `IdentityProjector` |
+| `visualize_decision_boundary(results, title=...)` | `plot_decision_boundary(explanation, title=...)` or `explanation.plot("boundaries", title=...)` |
+| `plot_categorical_drift_map(ssnp_model, viz_tree, drift_leaf_ids, grid_bounds, grid_size, is_2d)` | `plot_categorical_drift_map(explanation)` or `explanation.plot("drift_map")` |
+| `compute_disagreement_analysis(clf_pre, clf_post, X_eval_raw, X_eval_scaled, X_grid_high_scaled, ...)` returning a dictionary | `compute_disagreement_analysis(model_before, model_after, X, X_scaled, X_grid, ...)` returning a `DisagreementAnalysis` with `rate`, `rules`, `tree` and `leaves` |
+| `get_disagreement_table(tree, feature_names, X_raw, X_scaled, scaler)` returning `(table, leaf_ids)` | `disagreement_rules(tree, feature_names, X, X_scaled, scaler)` returning the table |
+| `FeatureImportanceDriftAnalyzer(X_before, y_before, X_after, y_after, feature_names)` | `FeatureImportanceExplainer(method, model, analyses, include_target, abstain_strategy, tau, alpha, min_samples, n_bootstraps, n_repeats, random_state)` |
+| `analyzer.compute_drift_importance(importance_method=..., model_class=Model, model_params={...}, ...)` | `FeatureImportanceExplainer(method=..., model=Model(...), analyses="drift", ...).explain(X_before, y_before, X_after, y_after)` |
+| `analyzer.compute_predictive_importance_shift(...)` | The same call with `analyses="predictive"`; by default `explain` runs both analyses |
+| `result["importance_mean"]`, `["importance_std"]`, `["feature_names"]` | `explanation.to_frame("drift_importance")` with the columns `feature`, `importance`, `std` |
+| `result["importance_result"]` | `explanation.details["drift_scores"]`: an `ImportanceScores` with `mean`, `std` and `scores` |
+| `result["model"]`, `["accuracy"]`, `["drifting_mask"]` | `explanation.details["discriminator"]`, `["discriminator_accuracy"]`, `["drift_locus"]`; `drift_coverage`, `selective_accuracy`, `rejection_rate` and `drift_locus_fallback` keep their names |
+| `result["fi_before"]["importances_mean"]`, `result["fi_after"]["importances_mean"]` | `explanation.to_frame("predictive_importance")` with `importance_before`, `importance_after`, their standard deviations and `change`; the scores are `explanation.details["scores_before"]`, `["scores_after"]` |
+| `calculate_feature_importance(...)` returning a dictionary with `importances_mean`, `importances_std`, `importances`, `method` | The same call returning an `ImportanceScores` with `mean`, `std`, `scores`, `method` and `feature_names` |
+| `visualize_drift_importance(result, feature_names, plot_type, include_target)` | `plot_drift_importance(explanation, plot_type)` or `explanation.plot("drift_importance", plot_type=...)` |
+| `visualize_predictive_importance_shift(result, feature_names, plot_type)` | `plot_predictive_importance_shift(explanation, plot_type)` or `explanation.plot("predictive_importance", plot_type=...)` |
 
 ### Changed
 - **Data-layer detectors follow the core contracts** (breaking; see the migration table). `DescriptiveStatisticsDriftDetector` is now `DescriptiveStatisticsDetector` and `StatisticalTestsDriftDetector` is `StatisticalTestsDetector`:
@@ -79,6 +101,16 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - Packaging: the licence is declared as the SPDX expression `MIT`, and `THIRD_PARTY_NOTICES.md` is shipped in the wheel and the source distribution next to `LICENSE`.
 - **Datasets**: multi-window datasets use string feature names (`x0, x1, ...`) instead of integer column names.
 - **Decision Boundary Analysis** (`DecisionBoundaryDriftAnalyzer`): the SSNP projection is trained on the before and after windows together instead of the before window alone; both maps still share one projection. On Linear Weight Inversion the post-drift map now matches the post-drift classifier on 92% of points instead of 52%, and the boundary rotation becomes visible. On SEA the post-drift match rises from 91% to 97%; on Random Tree it falls from 96–97% to 75–79%; RBF is unchanged and Hyperplane (2 features, no SSNP) is unaffected.
+- **The explanation-layer analyzers for two windows follow the core contracts** (breaking; see the migration table). `DecisionBoundaryDriftAnalyzer` is now `DecisionBoundaryExplainer` and `FeatureImportanceDriftAnalyzer` is now `FeatureImportanceExplainer`:
+    - All settings are constructor parameters; `explain(X_before, y_before, X_after, y_after)` takes the windows and returns an `Explanation` with tables, details and figures. One configured explainer is reused for any number of window pairs.
+    - The classifier is given as an unfitted instance (`model=RandomForestModel(n_estimators=50)`) in place of a class with a dictionary of parameters. It is copied for every fit and keeps its own `random_state`; `DecisionBoundaryDriftAnalyzer` replaced that seed with its own.
+    - `FeatureImportanceExplainer.explain` runs the drift importance and the predictive importance; `analyses` selects one of them. The two result dictionaries with different key names are replaced by the tables `drift_importance` and `predictive_importance` and by `ImportanceScores` objects.
+    - The rules of the decision boundary analysis hold numbers: `confidence`, `coverage` and `area` are shares between 0 and 1 instead of text such as `"12.3%"`. Without disagreement the table is empty with its usual columns (it was `None`, or a frame with the single column `No Drift Regions Found`).
+    - The methods are unchanged. On 56 recorded analyses (decision maps for two and for more features with three classifiers; drift importance with six settings and predictive importance on three window pairs with two classifiers; LIME) the new classes give the same grids, rules, disagreement rates, drift loci and importance scores as the 0.4.0 classes, to 2e-15.
+    - Wrong parameters raise `ConfigurationError` when `explain` runs; an unknown `abstain_strategy`, `tau` or `alpha` out of range raised a plain `ValueError`.
+    - `visualize_decision_boundary`, `visualize_drift_importance` and `visualize_predictive_importance_shift` are renamed to `plot_decision_boundary`, `plot_drift_importance` and `plot_predictive_importance_shift`, and all four figures take the explanation as their only data argument. The panels of the boundary figure are titled "Before drift" and "After drift"; for two features its axes carry the names of the features instead of `x1` and `x2`.
+    - The conformal drift locus gives every bootstrap copy of a classifier with a seed a new seed. Before, this happened only when `random_state` was written out in `model_params`.
+    - Arrays without column names get the feature names `x0, x1, ...` (they were `Feature 0, ...` in the rules and `Feature_0, ...` in the importance), as in the other analyzers.
 
 ### Added
 - **Core contracts for the analyzers** (first step of the unified API for 1.0.0):
@@ -101,6 +133,11 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - `stride.xai.clustering`: `plot_permutation_tests` (observed drift strength against the permutation distribution), `plot_cluster_fate` (tracked, disappeared and appeared clusters) and `plot_cluster_changes_by_class` (both windows per class with centroid shifts and cluster fates).
 - `stride.xai.clustering.plot_feature_shift_heatmap`: signed change of a per-cluster statistic for every feature and cluster, with changes beyond the threshold outlined.
 - Dashboard Statistical Tests tab: Kolmogorov-Smirnov, Anderson-Darling, Wasserstein and Jensen-Shannon per feature and class with configurable significance level and thresholds, the share of flagged pairs per test, and a feature table with highlighted flags. The tab explains which features changed; it does not report a drift decision.
+- `DecisionMap`, `DisagreementAnalysis`, `RULE_COLUMNS` and `IdentityProjector` in `stride.xai.boundary`; `ImportanceScores` (with `to_frame()`), `confidence_locus` and `conformal_locus` in `stride.xai.importance`. The two ways to find a drift locus were private static methods.
+- `explanation.details["rule_map"]` of the decision boundary analysis: the number of the rule of every grid point, so the drift map is drawn without running the projection again.
+- `explanation.details["target_importance"]` of the feature importance analysis: the importance of the label for the discriminator, which was computed and thrown away.
+- `n_repeats` and `random_state` of `FeatureImportanceExplainer` reach the importance method; they were fixed at 30 and 42.
+- `__all__` in `stride.xai.boundary` and `stride.xai.importance` lists the plotting functions when Matplotlib is installed.
 
 ### Removed
 - **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.
@@ -111,6 +148,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `RandomRBFDriftDataset` and `CSVDataset`, which were no longer registered in `DATASETS` (`RBFDriftDataset` and imported CSV datasets replace them), and `stride.xai.recurrence.visualization.show_distance_median`.
 - `requirements.txt`: `pyproject.toml` is the only place where dependencies are declared. Install with `pip install -e ".[all]"`, or `uv sync --extra all` for the locked versions.
 - The `drift` extra (`river` is a core dependency). `icecream` is no longer installed by the `dashboard` and `all` extras, and `ruff` only by `dev`.
+- `DecisionBoundaryDriftAnalyzer`, `FeatureImportanceDriftAnalyzer`, `DummyProjector`, `get_disagreement_table`, `visualize_decision_boundary`, `visualize_drift_importance` and `visualize_predictive_importance_shift` under these names (see the migration table).
 
 ### Fixed
 - Descriptive statistics detector (found in the INSECTS analysis):
@@ -145,7 +183,13 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `stride.xai.recurrence`: comparing windows with the `minimal_distance` measure replaced the stored prototypes with data frames, after which `plot_prototype_comparison` and `plot_window_detail` failed.
 - `stride.xai.recurrence` exported no plotting function, because its import list named two functions that do not exist.
 - `stride.ConfigurationError` was missing from the top-level package, unlike the other exceptions.
-
+- The decision boundary analysis reported every error of the SSNP projection as a missing `tensorflow`. Only a failed import is reported that way now; an error during training reaches the caller.
+- Creating a `DecisionBoundaryDriftAnalyzer` imported TensorFlow and reseeded the global random generators of Python and NumPy even for data with two features. The explainer does both only when it trains a projection.
+- The `model_params` dictionary passed to the decision boundary analysis was changed in place (`random_state` was written into it).
+- Rules of disagreement with the same coverage were ordered by their area as text, so `9.5%` came before `12.3%`. They are ordered by the numbers.
+- SHAP importance drew its samples from the global NumPy generator and gave different scores on every run; it uses `random_state`. LIME importance no longer reseeds the global generator.
+- The legend of the boundary figure listed only the classes of the reference window.
+- The figure of the predictive importance said "NN" for every classifier.
 ## [0.4.0] - 2026-10-17
 
 ### Added

@@ -36,69 +36,61 @@ All AI agents generating or modifying code in STRIDE must strictly adhere to the
 ### Class Template
 
 ```python
-class DecisionBoundaryDriftAnalyzer:
-    """Analyze decision boundary shifts between data stream windows.
+class DecisionBoundaryExplainer(ExplanationLayerMixin, WindowPairAnalyzer):
+    """Show how the decision boundary of a classifier moves between two windows.
 
-    Projects high-dimensional feature spaces into a 2D manifold using Self-Supervised
-    Neighbor Projection (SSNP) or passthrough projections, fits classifiers on pre-drift
-    and post-drift windows, and characterizes geometric boundary changes.
+    Projects high-dimensional feature spaces into a 2D plane using Self-Supervised
+    Neighbor Projection (SSNP), fits one classifier per window, and describes the
+    regions in which the two classifiers disagree.
+
+    Args:
+        model: Unfitted classifier; copied for every window.
+        grid_size: Number of grid points along each axis of the plane.
+        random_state: Seed of the projection and of the disagreement tree.
 
     Attributes:
-        random_state: Pseudo-random seed used for stochastic operations.
-        X_before: Pre-drift feature matrix of shape `(n_samples, n_features)`.
-        y_before: Pre-drift target labels.
-        X_after: Post-drift feature matrix.
-        y_after: Post-drift target labels.
+        explanation_: The result of the last call of `explain`.
 
     Examples:
-        >>> analyzer = DecisionBoundaryDriftAnalyzer(X_ref, y_ref, X_det, y_det)
-        >>> report = analyzer.analyze(grid_size=200)
+        >>> explainer = DecisionBoundaryExplainer(grid_size=200)
+        >>> explanation = explainer.explain(X_ref, y_ref, X_det, y_det)
     """
 ```
 
 ### Method / Function Template
 
 ```python
-def compute_drift_importance(
-    self,
-    importance_method: str = "permutation",
-    include_target: bool = True,
-    model_class: type[BaseModel] | None = None,
-    model_params: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Analyze data drift or concept drift feature attributions.
-
-    When `include_target=True`, analyzes Concept Drift ($P(Y \mid X)$ shifts) by
-    concatenating features and labels $[X, Y]$ to classify the temporal window.
-    When `include_target=False`, analyzes Covariate Shift ($P(X)$ shifts) using
-    only feature representations $X$.
+def calculate_feature_importance(
+    model: Any,
+    X: Any,
+    y: Any,
+    method: str = "permutation",
+    feature_names: Sequence[str] | None = None,
+    n_repeats: int = 30,
+    random_state: int | None = 42,
+) -> ImportanceScores:
+    """Measure how much a fitted classifier relies on every feature.
 
     Args:
-        importance_method: Explainability method to calculate importance
-            ("permutation", "shap", or "lime").
-        include_target: Whether to append the target label $Y$ into the
-            discriminator input matrix.
-        model_class: Classifier wrapper class used for temporal discrimination.
-            Defaults to `MLPModel`.
-        model_params: Optional initialization dictionary passed to `model_class`.
+        model: Fitted classifier. SHAP and LIME need `predict_proba`.
+        X: Features of shape `(n_samples, n_features)`.
+        y: Labels of the samples.
+        method: `"permutation"`, `"shap"` or `"lime"`.
+        feature_names: Names of the features. By default the columns of `X` when it
+            is a data frame, `x0, x1, ...` otherwise.
+        n_repeats: Number of permutations per feature; used by `"permutation"` only.
+        random_state: Seed of the permutations and of the choice of the explained samples.
 
     Returns:
-        Dictionary containing:
-            - 'model': Trained classifier instance.
-            - 'accuracy': Discriminator classification accuracy.
-            - 'importance_result': Detailed attribution metrics dictionary.
-            - 'importance_mean': Mean importance array across evaluated features.
-            - 'importance_std': Standard deviation array across permutations.
-            - 'feature_names': List of feature names corresponding to the scores.
+        The scores of the features.
 
     Raises:
-        OptionalDependencyError: If `importance_method="shap"` and `shap`
-            is not installed.
-        ValueError: If `importance_method` is not one of {"permutation", "shap", "lime"}.
+        ConfigurationError: If `method` is not one of the three names.
+        OptionalDependencyError: If `shap` or `lime` is asked for and not installed.
 
     Examples:
-        >>> analyzer = FeatureImportanceDriftAnalyzer(X_ref, y_ref, X_det, y_det)
-        >>> res = analyzer.compute_drift_importance(importance_method="permutation")
+        >>> scores = calculate_feature_importance(model, X, y, method="permutation")
+        >>> scores.to_frame()
     """
 ```
 

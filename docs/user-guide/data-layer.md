@@ -183,4 +183,4 @@ fig = plot_test_heatmap(StatisticalTestsDetector().detect(X_ref, y_ref, X_det, y
    - Every class-feature pair is tested on its own, so without any change a test at level $\alpha$ still flags about a share $\alpha$ of the pairs. This is why a measure signals drift only above `drift_thr`.
    - The evidence holds the individual p-values, so downstream pipelines can apply Bonferroni or Benjamini-Hochberg adjustments when strict error control is required.
 3. **Integration with Downstream xAI**:
-   - Features flagged as drifting at the data layer should be compared against the temporal discriminator attributions computed by `FeatureImportanceDriftAnalyzer` to distinguish harmless covariate shifts from performance-degrading concept drift.
+   - Features flagged as drifting at the data layer should be compared against the temporal discriminator attributions computed by `FeatureImportanceExplainer` to distinguish harmless covariate shifts from performance-degrading concept drift.

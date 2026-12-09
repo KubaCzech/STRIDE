@@ -36,8 +36,8 @@ In 0.4.0 all five analysers took the two windows the same way, as the first cons
 | `DescriptiveStatisticsDetector` (moved in stage 3; was `DescriptiveStatisticsDriftDetector` with `detect(stat_type, thr=0.2, features=None)` returning `tuple[bool, dict]`) | `detect(X_before, y_before, X_after, y_after)` | `DetectionResult` | `result_` |
 | `StatisticalTestsDetector` (moved in stage 3; was `StatisticalTestsDriftDetector` with `detect(test_type)` returning `bool`) | `detect(X_before, y_before, X_after, y_after)` | `DetectionResult` | `result_` |
 | `ClusterDriftDetector` (moved in stage 3; was `ClusterBasedDriftDetector` with `detect()` returning `tuple[bool, dict[int, dict]]` and 44 public attributes) | `detect(X_before, y_before, X_after, y_after)`, `explain(X_before, y_before, X_after, y_after)` | `DetectionResult`, `Explanation` | `result_`, `explanation_` |
-| `DecisionBoundaryDriftAnalyzer` | `analyze(model_class, model_params, grid_size, ...)` | `dict[str, Any]` | none |
-| `FeatureImportanceDriftAnalyzer` | `compute_drift_importance(...)`, `compute_predictive_importance_shift(...)` | `dict[str, Any]` | none |
+| `DecisionBoundaryExplainer` (moved in stage 3; was `DecisionBoundaryDriftAnalyzer` with `analyze(model_class, model_params, grid_size, ...)` returning `dict[str, Any]`) | `explain(X_before, y_before, X_after, y_after)` | `Explanation` | `ExplanationLayerMixin`, `WindowPairAnalyzer` |
+| `FeatureImportanceExplainer` (moved in stage 3; was `FeatureImportanceDriftAnalyzer` with `compute_drift_importance(...)` and `compute_predictive_importance_shift(...)` returning `dict[str, Any]`) | `explain(X_before, y_before, X_after, y_after)` | `Explanation` | `ExplanationLayerMixin`, `WindowPairAnalyzer` |
 
 Other contracts:
 
@@ -60,9 +60,9 @@ Other contracts:
 | `tabs/data_visualization.py` | `stride.xai.stats`, `stride.plotting` | `class_statistics`, `visualize_data_stream` |
 | `tabs/statistical_tests.py` | `stride.xai.stats`, `stride.results` | `StatisticalTestsDetector`, `DetectionResult` |
 | `tabs/drift_detection.py` | `stride.drift` | `BinaryErrorDriftDescriptor`, `run_drift_detection` |
-| `tabs/feature_importance_analysis.py` | `stride.xai.importance` | `FeatureImportanceDriftAnalyzer`, `FeatureImportanceMethod`, `AbstainStrategy`, two plotting functions |
+| `tabs/feature_importance_analysis.py` | `stride.xai.importance` | `FeatureImportanceExplainer`, `FeatureImportanceMethod`, `AbstainStrategy` |
 | `tabs/clustering_analysis.py` | `stride.xai.clustering`, `stride.results` | `ClusterDriftDetector`, `DetectionResult`, four plotting functions |
-| `tabs/decision_boundary.py` | **`stride.xai.boundary.analysis`**, **`stride.xai.boundary.visualization`** | `DecisionBoundaryDriftAnalyzer`, `visualize_decision_boundary`, `plot_categorical_drift_map` |
+| `tabs/decision_boundary.py` | `stride.xai.boundary` (since stage 3; it reached into `.analysis` and `.visualization`) | `DecisionBoundaryExplainer` |
 | `tabs/prototype_analysis.py` | **`stride.xai.recurrence.methods`**, **`.visualization`**, **`.full_window_storage`**, **`.protree.explainers`** | `cluster_windows`, `get_drift_from_clusters`, `median_mask`, `plot_cluster_timeline`, `FullWindowStorage`, `APete` |
 
 Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis.py` 631, `drift_detection.py` 608, the remaining five 72–258.
@@ -84,7 +84,7 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
     - `xai/recurrence/protree/utils.py`: `parse_int_float_str`
     - Outside the `protree` copies, stage 1 removed `RandomRBFDriftDataset`, `CSVDataset` and `show_distance_median`. An earlier version of this list named `ImportedCSVDataset` by mistake; `load_datasets` uses it.
 5. **Public names used only inside their own module** (should become private): `DriftBlendResult`, `FeatureAlignmentResult`, `RiverDatasetType`, `StationaryDataset`, `INamedStream`, `IRealStream`, `Airline`, `get_disagreement_table`, `transform_labels_with_mapping`, `get_final_labels`, `reduce_dimensions`, `evaluate_threshold`, `KMeans`, `SM_A`, `IModelAdapter`, `SKLearnAdapter`, `RiverAdapter`, `get_euclidean_predictions`, `get_euclidean_prototype_assignment`, `vector_entropy_hubness`, `pprint_dict`. Result classes among them (`DriftBlendResult`, `FeatureAlignmentResult`) are returned to the user and should be exported instead.
-6. **No `__all__`** in `stride.xai.stats` (added in stage 3; `stride.xai.clustering` now lists its plotting functions too), `stride.xai.importance`, `stride.xai.recurrence.protree`, `stride.xai.recurrence.protree.explainers` and `stride.datasets.protree_data`. In the packages that have one, the plotting functions are imported but left out of it.
+6. **No `__all__`** in `stride.xai.stats` (added in stage 3; `stride.xai.clustering`, `stride.xai.boundary` and `stride.xai.importance` now list their plotting functions too), `stride.xai.recurrence.protree`, `stride.xai.recurrence.protree.explainers` and `stride.datasets.protree_data`. In the packages that have one, the plotting functions are imported but left out of it.
 7. **Imports from the layout before 0.4.0.** Four tracked notebooks import from `src.*` and no longer run: `DDM.ipynb`, `common.ipynb`, `data_drift_with_desc_stats.ipynb`, `prototype_drift_analysis.ipynb`. `tests/test_adwin.py` imports from the legacy `DDM` package. Resolved in stage 1: the notebooks and the test import from `stride`.
 8. **Unused compatibility aliases.** `stride/__init__.py` defines `DDM`, `clustering`, `decision_boundary`, `feature_importance`, `recurrence` and `descriptive_statistics`; nothing in the dashboard, the tests or the documentation uses them. Resolved in stage 1: the aliases are removed.
 9. **The dashboard is not installable.** The wheel contains only `stride`; `dashboard/` sits in the repository root and starts with `streamlit run dashboard/app.py` from a clone. `DatasetRegistry` stores uploads in `data/imported_datasets` relative to the working directory.
@@ -103,9 +103,9 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
         - `plot_window_detail` prints and returns nothing; the other plots return a figure.
         - `create_prototypes_for_stream` stores `explainer=None` and `drift=False` for every window.
     - *Explanation layer, `stride.xai.importance`.*
-        - SHAP draws its sample with the global NumPy generator and ignores `random_state`; LIME reseeds the global generator.
-        - The plot of the predictive importance shift says "NN" in its titles and legend for every model.
-        - The result dictionaries of the two analyses share no key names (`importance_mean` against `fi_before["importances_mean"]`).
+        - SHAP draws its sample with the global NumPy generator and ignores `random_state`; LIME reseeds the global generator. Fixed in stage 3.
+        - The plot of the predictive importance shift says "NN" in its titles and legend for every model. Fixed in stage 3.
+        - The result dictionaries of the two analyses share no key names (`importance_mean` against `fi_before["importances_mean"]`). Resolved in stage 3: both analyses return tables and `ImportanceScores`.
     - *Explanation layer, `stride.xai.boundary`.*
         - Each window gets its own grid around its samples, so the two panels of the boundary plot cover different areas of the projection.
         - `SSNP.fit` returns the Keras training history, not the estimator; `SSNP.save_model` needs a path ending in `.keras` although its argument is called `saved_model_folder`; an unfitted model raises a plain `Exception`.
