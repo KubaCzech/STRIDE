@@ -1,4 +1,4 @@
-"""Characterisation tests of the decision boundary analysis (`stride.xai.boundary`).
+"""Characterisation tests of the decision boundary analysis (`stride.boundary`).
 
 The class depends on the first feature before the drift and on the second one afterwards, so the
 two classifiers disagree on about half of the samples.
@@ -23,7 +23,7 @@ from sklearn.tree import DecisionTreeClassifier
 from stride.base import Layer
 from stride.exceptions import ConfigurationError, DimensionalityError
 from stride.results import Explanation
-from stride.xai.boundary import (
+from stride.boundary import (
     RULE_COLUMNS,
     DecisionBoundaryExplainer,
     DecisionMap,
@@ -38,7 +38,7 @@ from stride.xai.boundary import (
 try:
     import tensorflow  # noqa: F401
 
-    from stride.xai.boundary.ssnp import SSNP
+    from stride.boundary.ssnp import SSNP
 
     HAS_TF = True
 except ImportError:

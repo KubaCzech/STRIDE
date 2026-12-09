@@ -98,11 +98,11 @@ nav:
       - Drift Detection & Descriptors: api/drift.md
       - Estimator Models: api/models.md
       - Visualizations: api/plotting.md
-      - "xAI: Decision Boundary": api/xai-boundary.md
-      - "xAI: Clustering Dynamics": api/xai-clustering.md
-      - "xAI: Feature Importance": api/xai-importance.md
-      - "xAI: Recurring Concepts": api/xai-recurrence.md
-      - "xAI: Statistical Tests": api/xai-stats.md
+      - Statistical Detectors: api/stats.md
+      - Clustering Dynamics: api/clustering.md
+      - Decision Boundary: api/boundary.md
+      - Feature Importance: api/importance.md
+      - Recurring Concepts: api/recurrence.md
       - Exception Hierarchy: api/exceptions.md
   - Developer Guide:
       - Contributing: developer/contributing.md

@@ -3,7 +3,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 
-from stride.xai.importance import AbstainStrategy, FeatureImportanceExplainer, FeatureImportanceMethod
+from stride.importance import AbstainStrategy, FeatureImportanceExplainer, FeatureImportanceMethod
 
 
 def _new_model(model_class, model_params):

@@ -1,4 +1,4 @@
-"""Characterisation tests of the feature importance analysis (`stride.xai.importance`).
+"""Characterisation tests of the feature importance analysis (`stride.importance`).
 
 The data have three features with known roles: `shifted` moves by three standard deviations between
 the windows, `stable` decides the class before the drift and `relabelled` decides it afterwards.
@@ -20,7 +20,7 @@ from stride.base import Layer
 from stride.exceptions import ConfigurationError
 from stride.models import MLPModel, RandomForestModel
 from stride.results import Explanation
-from stride.xai.importance import (
+from stride.importance import (
     AbstainStrategy,
     FeatureImportanceExplainer,
     FeatureImportanceMethod,

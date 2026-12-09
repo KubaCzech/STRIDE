@@ -6,7 +6,7 @@ from collections.abc import Iterable, Sequence
 import numpy as np
 import pandas as pd
 
-from stride.exceptions import ConfigurationError
+from stride.exceptions import ConfigurationError, DataValidationError
 from stride.validation import check_in_range
 
 __all__ = [
@@ -126,10 +126,10 @@ def apply_sigmoid_drift(arr1: np.ndarray, arr2: np.ndarray, drift_point: int, dr
         Array of the shape of the inputs with every element taken from `arr1` or `arr2`.
 
     Raises:
-        ValueError: If the arrays have different shapes.
+        DataValidationError: If the arrays have different shapes.
     """
     if arr1.shape != arr2.shape:
-        raise ValueError(f"Arrays must have the same shape. Got {arr1.shape} and {arr2.shape}")
+        raise DataValidationError(f"Arrays must have the same shape. Got {arr1.shape} and {arr2.shape}")
 
     total_samples = arr1.shape[0]
     indices = np.arange(total_samples)

@@ -158,4 +158,4 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D417"]
 "dashboard/*" = ["D417"]
-"src/stride/xai/stats/visualization.py" = ["D417"]  # Wrapped by @plot decorator: docstrings document wrapper (X_before, etc.) not inner helper parameters (ax, old_vals, etc.)
+"src/stride/stats/visualization.py" = ["D417"]  # Wrapped by @plot decorator: docstrings document wrapper (X_before, etc.) not inner helper parameters (ax, old_vals, etc.)

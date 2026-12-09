@@ -22,12 +22,11 @@ The STRIDE framework is architected into three distinct layers:
 │ └─ __init__.py             │ │ ├─ drift/               │
 │                            │ │ ├─ models/              │
 │                            │ │ ├─ plotting/            │
-│                            │ │ ├─ xai/                 │
-│                            │ │ │  ├─ boundary/         │
-│                            │ │ │  ├─ importance/       │
-│                            │ │ │  ├─ clustering/       │
-│                            │ │ │  ├─ recurrence/       │
-│                            │ │ │  └─ stats/            │
+│                            │ │ ├─ stats/               │
+│                            │ │ ├─ clustering/          │
+│                            │ │ ├─ boundary/            │
+│                            │ │ ├─ importance/          │
+│                            │ │ └─ recurrence/          │
 │                            │ │ └─ exceptions.py        │
 └────────────────────────────┘ └─────────────────────────┘
 ```
@@ -49,12 +48,12 @@ The STRIDE framework is architected into three distinct layers:
   - `DualADWIN`: Adaptive sliding window detector maintaining dual warning ($\delta_{\text{warn}}$) and drift ($\delta_{\text{drift}}$) instances with $O(\log W)$ memory and adaptive Hoeffding bounds.
   - River detector wrappers (DDM, EDDM, ADWIN).
 
-### 2.3 Explainability (xAI) Modules (`stride.xai`)
-- **Decision Boundary (`stride.xai.boundary`)**: Estimates and projects multidimensional decision boundaries (via grid sampling or SSNP) to visually depict how the separator evolves between reference and drift windows. SSNP and TensorFlow dependencies are lazily loaded.
-- **Feature Importance (`stride.xai.importance`)**: Quantifies per-feature attribution deltas before and after drift using permutation importance, SHAP values, and LIME. Supports selective discriminator abstention (`confidence_threshold` margin and `conformal` p-value hypothesis testing) to isolate localized drift loci ($S_{\text{drift}}$), preventing noise fitting and elevating selective accuracy.
-- **Clustering Dynamics (`stride.xai.clustering`)**: Analyzes feature-space topology, centroid movements, and cluster dispersion shifts across stream windows.
-- **Recurring Concept Analysis (`stride.xai.recurrence`)**: Extracts window prototypes (ProTree), computes pairwise concept distance matrices, and performs clustering to recognize reappearing concepts.
-- **Descriptive Statistics (`stride.xai.stats`)**: Computes univariate and multivariate distribution divergence metrics across windows.
+### 2.3 Analysis Methods (one subpackage per method, directly under `stride`)
+- **Decision Boundary (`stride.boundary`)**: Estimates and projects multidimensional decision boundaries (via grid sampling or SSNP) to visually depict how the separator evolves between reference and drift windows. SSNP and TensorFlow dependencies are lazily loaded.
+- **Feature Importance (`stride.importance`)**: Quantifies per-feature attribution deltas before and after drift using permutation importance, SHAP values, and LIME. Supports selective discriminator abstention (`confidence_threshold` margin and `conformal` p-value hypothesis testing) to isolate localized drift loci ($S_{\text{drift}}$), preventing noise fitting and elevating selective accuracy.
+- **Clustering Dynamics (`stride.clustering`)**: Analyzes feature-space topology, centroid movements, and cluster dispersion shifts across stream windows.
+- **Recurring Concept Analysis (`stride.recurrence`)**: Extracts window prototypes (ProTree), computes pairwise concept distance matrices, and performs clustering to recognize reappearing concepts.
+- **Descriptive Statistics (`stride.stats`)**: Computes univariate and multivariate distribution divergence metrics across windows.
 
 ### 2.4 Classifiers under Drift (`stride.models`)
 - Lightweight Scikit-learn wrappers (`MLPModel`, `RandomForestModel`) with unified signatures, standard scikit-learn estimator compatibility, and model serialization support.

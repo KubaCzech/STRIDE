@@ -7,6 +7,11 @@ import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin
 
 
+__all__ = [
+    "BaseModel",
+]
+
+
 class BaseModel(BaseEstimator, ClassifierMixin, ABC):
     """Abstract base class for all STRIDE classifier models."""
 

@@ -8,8 +8,8 @@ import pandas as pd
 from sklearn.preprocessing import OrdinalEncoder, MinMaxScaler
 
 from stride.datasets.protree_data.utils import BinaryScaler
-from stride.xai.recurrence.protree.meta import RANDOM_SEED
-from stride.xai.recurrence.protree.transformations import MultilabelHotEncoder
+from stride.recurrence.protree.meta import RANDOM_SEED
+from stride.recurrence.protree.transformations import MultilabelHotEncoder
 
 DEFAULT_DATA_DIR = os.environ.get("DEFAULT_DATA_DIR", "./data")
 

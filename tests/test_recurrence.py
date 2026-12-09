@@ -1,4 +1,4 @@
-"""Characterisation tests of the recurring-concept analysis (`stride.xai.recurrence`).
+"""Characterisation tests of the recurring-concept analysis (`stride.recurrence`).
 
 They record what the code does today, on a stream whose concepts are far apart, so that the
 refactoring of the public API cannot change the behaviour unnoticed.
@@ -21,8 +21,8 @@ from river import forest
 from stride.base import Layer
 from stride.exceptions import ConfigurationError, DimensionalityError
 from stride.results import Explanation
-from stride.xai import recurrence
-from stride.xai.recurrence import (
+from stride import recurrence
+from stride.recurrence import (
     MEASURES,
     WINDOW_MEASURES,
     FullWindowStorage,
@@ -30,7 +30,7 @@ from stride.xai.recurrence import (
     cluster_windows,
     get_drift_from_clusters,
 )
-from stride.xai.recurrence.methods import (
+from stride.recurrence.methods import (
     clustered_labels_accuracy,
     create_prototypes_for_stream,
     median_mask,
@@ -38,7 +38,7 @@ from stride.xai.recurrence.methods import (
     prepare_dataset_from_generator,
     threshold_test,
 )
-from stride.xai.recurrence.visualization import (
+from stride.recurrence.visualization import (
     describe_window,
     plot_cluster_timeline,
     plot_distance_to_all_windows,

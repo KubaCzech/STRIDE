@@ -3,6 +3,11 @@ import os
 from typing import Any
 
 
+__all__ = [
+    "DatasetRegistry",
+]
+
+
 class DatasetRegistry:
     def __init__(self, data_dir: str = "data/imported_datasets", registry_file: str = "registry.json") -> None:
         # Ensure paths are absolute or relative to the project root as needed.

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from stride.models import MLPModel, RandomForestModel
-from stride.xai.importance import AbstainStrategy, FeatureImportanceExplainer
+from stride.importance import AbstainStrategy, FeatureImportanceExplainer
 
 FEATURES = ["f0", "f1", "f2", "f3"]
 

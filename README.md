@@ -82,7 +82,7 @@ STRIDE exposes a clean programmatic API under the `stride` namespace. After inst
 
 ```python
 from stride.datasets import HyperplaneDriftDataset
-from stride.xai.stats import StatisticalTestsDetector, StatisticalTestType
+from stride.stats import StatisticalTestsDetector, StatisticalTestType
 from stride.models import RandomForestModel
 
 # 1. Generate a synthetic streaming dataset with rotating hyperplane drift
@@ -257,12 +257,11 @@ STRIDE/
 │   │   │   ├── mlp.py              # Multi-Layer Perceptron
 │   │   │   └── random_forest.py    # Random Forest
 │   │   ├── plotting/               # Stream-level matplotlib visualizations
-│   │   └── xai/                    # Explainable AI analyzers
-│   │       ├── boundary/           # Decision boundary maps (SDBM / SSNP)
-│   │       ├── clustering/         # X-means clustering dynamics
-│   │       ├── importance/         # SHAP & Permutation Feature Importance
-│   │       ├── recurrence/         # ProTree prototype & HDBSCAN concept detection
-│   │       └── stats/              # Statistical tests (KS, AD, Wasserstein)
+│   │   ├── stats/                  # Descriptive statistics & statistical tests (KS, AD, Wasserstein)
+│   │   ├── clustering/             # X-means clustering dynamics
+│   │   ├── boundary/               # Decision boundary maps (SDBM / SSNP)
+│   │   ├── importance/             # SHAP & Permutation Feature Importance
+│   │   └── recurrence/             # ProTree prototype & HDBSCAN concept detection
 ├── tests/                          # Automated test suite
 ├── pyproject.toml                  # PEP 621 package metadata, dependencies, extras, and ruff config
 └── uv.lock                         # Locked dependency versions (`uv sync`)

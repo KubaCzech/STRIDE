@@ -7,7 +7,7 @@ import numpy as np
 
 from stride.exceptions import ConfigurationError
 from stride.models import MLPModel, RandomForestModel
-from stride.xai.importance import AbstainStrategy, FeatureImportanceExplainer, confidence_locus, conformal_locus
+from stride.importance import AbstainStrategy, FeatureImportanceExplainer, confidence_locus, conformal_locus
 
 FEATURES = ["f_drift", "f_cluster", "f_noise1", "f_noise2"]
 

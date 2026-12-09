@@ -4,8 +4,13 @@ import pandas as pd
 import numpy as np
 import seaborn as sns
 
-from stride.xai.recurrence import RecurringConceptAnalyzer, cluster_windows, get_drift_from_clusters, median_mask
-from stride.xai.recurrence.visualization import plot_cluster_timeline
+from stride.recurrence import (
+    RecurringConceptAnalyzer,
+    cluster_windows,
+    get_drift_from_clusters,
+    median_mask,
+    plot_cluster_timeline,
+)
 
 
 def render_prototype_analysis_tab(X, y, window_length):  # noqa: C901

@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from sklearn.decomposition import PCA
 
-from stride.exceptions import OptionalDependencyError
+from stride.exceptions import ConfigurationError, DataValidationError, OptionalDependencyError
 
 try:
     import matplotlib.pyplot as plt
@@ -29,6 +29,16 @@ except ImportError:
     _HAS_MATPLOTLIB = False
 
 from ._renderers import _plot_distribution_comparison
+
+
+__all__ = [
+    "plot_class_distribution",
+    "plot_class_share_over_time",
+    "plot_data_stream",
+    "plot_feature_over_time",
+    "plot_feature_space",
+    "plot_feature_target_relationship",
+]
 
 
 def _ensure_matplotlib() -> None:
@@ -58,7 +68,7 @@ def _mark_change_points(
         ax.axvline(cp, color="black", linewidth=0.9)
     if segment_labels is not None:
         if len(segment_labels) != len(bounds) - 1:
-            raise ValueError(f"Expected {len(bounds) - 1} segment labels, got {len(segment_labels)}.")
+            raise ConfigurationError(f"Expected {len(bounds) - 1} segment labels, got {len(segment_labels)}.")
         for label, lo, hi in zip(segment_labels, bounds[:-1], bounds[1:]):
             ax.text((lo + hi) / 2, 1.02, label, transform=ax.get_xaxis_transform(), ha="center", fontsize=8, color="dimgray")
     ax.set_xlim(0, n_samples)
@@ -375,7 +385,7 @@ def plot_class_share_over_time(
         The Matplotlib Figure holding the chart.
 
     Raises:
-        ValueError: If the number of `segment_labels` does not match the number of segments.
+        ConfigurationError: If the number of `segment_labels` does not match the number of segments.
     """
     _ensure_matplotlib()
     labels = pd.Series(np.asarray(y))
@@ -440,13 +450,13 @@ def plot_feature_over_time(
         The Matplotlib Figure with one panel per class.
 
     Raises:
-        ValueError: If `values` and `y` differ in length, or the number of `segment_labels`
-            does not match the number of segments.
+        DataValidationError: If `values` and `y` differ in length.
+        ConfigurationError: If the number of `segment_labels` does not match the number of segments.
     """
     _ensure_matplotlib()
     feature = str(getattr(values, "name", None) or "feature")
     if len(values) != len(y):
-        raise ValueError("`values` and `y` must have the same length.")
+        raise DataValidationError("`values` and `y` must have the same length.")
     frame = pd.DataFrame({"value": np.asarray(values, dtype=float), "label": np.asarray(y)})
     n = len(frame)
     classes = sorted(frame["label"].unique())

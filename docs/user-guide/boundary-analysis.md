@@ -74,7 +74,7 @@ The whole analysis is one call of `DecisionBoundaryExplainer.explain`. The param
 ```python
 from stride.datasets import HyperplaneDriftDataset
 from stride.models import MLPModel
-from stride.xai.boundary import DecisionBoundaryExplainer
+from stride.boundary import DecisionBoundaryExplainer
 
 # 1. A rotating hyperplane with six features
 dataset = HyperplaneDriftDataset()
@@ -145,7 +145,7 @@ fig.savefig("boundary_shift.png", dpi=300, bbox_inches="tight")
 fig_map = explanation.plot("drift_map")
 ```
 
-The same figures are available as the functions `plot_decision_boundary(explanation)` and `plot_categorical_drift_map(explanation)` of `stride.xai.boundary`.
+The same figures are available as the functions `plot_decision_boundary(explanation)` and `plot_categorical_drift_map(explanation)` of `stride.boundary`.
 
 ---
 

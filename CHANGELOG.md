@@ -9,10 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Migration from 0.4.0
 
-Version 1.0.0 moves every analyzer to one contract: the parameters go to the constructor, the data go to the method, and the method returns a result object. The old names have no aliases. This table grows as the analyzers are moved.
+Version 1.0.0 moves every analyzer to one contract: the parameters go to the constructor, the data go to the method, and the method returns a result object. The old names have no aliases. This table lists every change of a name or a signature.
 
 | 0.4.0 | Now |
 | :--- | :--- |
+| `from stride.xai.stats import ...`, `stride.xai.clustering`, `stride.xai.boundary`, `stride.xai.importance`, `stride.xai.recurrence` | `from stride.stats import ...`, `stride.clustering`, `stride.boundary`, `stride.importance`, `stride.recurrence`: the package `stride.xai` is gone |
+| `from stride.xai import ClusterDriftDetector` | `from stride import ClusterDriftDetector` or `from stride.clustering import ClusterDriftDetector` |
 | `DescriptiveStatisticsDriftDetector(X_before, y_before, X_after, y_after, decision_thr)` | `DescriptiveStatisticsDetector(statistics, thr, drift_thr, decision_thr)` |
 | `detector.detect(stat_type, thr=0.2)` returning `(drift_flag, drift_details)` | `detector.detect(X_before, y_before, X_after, y_after)` returning a `DetectionResult` |
 | `detector.detect(..., features=[...])` | Pass the columns to compare: `detector.detect(X_before[features], y_before, X_after[features], y_after)` |
@@ -77,7 +79,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 | `from stride.drift.binary_descriptor import ...`, `from stride.drift._types import DriftDescription` | `from stride.drift import ...` |
 | `prepare_dataset_from_generator`, `create_prototypes_for_stream`, `storage.compute_distance_matrix`, `cluster_windows` and `get_drift_from_clusters` called one after the other | `RecurringConceptAnalyzer(window_size, measure, ...).explain(X, y)`; the single functions remain |
 | `visualize_distance_matrix(matrix, drift_positions, title)` | `plot_distance_matrix(matrix, drift_positions, title)` or `explanation.plot("distance_matrix")` |
-| `from stride.xai.recurrence.methods import create_prototypes_for_stream, ...` | `from stride.xai.recurrence import ...` |
+| `from stride.xai.recurrence.methods import create_prototypes_for_stream, ...` | `from stride.recurrence import ...` |
 | `visualize_data_stream(X, y, ...)` | `plot_data_stream(X, y, ...)`; `feature_names` is optional |
 | `plot_feature_target_relationship(X, n_features, feature_names, X_before, X_after, y_before, y_after, class_colors, ...)` | `plot_feature_target_relationship(X_before, y_before, X_after, y_after, feature_names=None, class_colors=None, ...)` |
 | `plot_feature_space(n_features, feature_names, X_before, X_after, y_before, y_after, class_colors, ...)` | `plot_feature_space(X_before, y_before, X_after, y_after, feature_names=None, class_colors=None, ...)` |
@@ -120,7 +122,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - Per-cluster statistic changes are absolute differences in standard deviations of the standardised feature instead of relative changes, which were unstable for values near zero.
     - Appeared and disappeared clusters count only towards the cluster-count criterion; missing statistics are no longer counted as drift; criteria without evaluations are excluded from the weighted score (`effective_weights`).
 - **Cluster IDs**: clusters of the reference window are numbered `0 … n-1` and clusters found only in the detection window from `n` on, instead of interleaving new clusters with the reference clusters of the following classes.
-- `stride.xai.clustering.plot_clusters_by_class`: the before and after panels of a class share their axes, so a displacement of the class is visible directly instead of being hidden by two different scales; the new `classes` argument plots selected classes only.
+- `stride.clustering.plot_clusters_by_class`: the before and after panels of a class share their axes, so a displacement of the class is visible directly instead of being hidden by two different scales; the new `classes` argument plots selected classes only.
 - Dashboard Data Comparison tab: removed the relative change column of the descriptive statistics, which exploded for values near zero.
 - Notebooks `DDM`, `common`, `data_drift_with_desc_stats` and `prototype_drift_analysis` import from `stride` instead of the removed `src` layout.
 - **Python 3.11 is the minimum** (breaking). Python 3.10 reached its end of life in October 2026, and `river` 0.23 publishes no wheels for it, so installing on 3.10 needed a Rust compiler. Supported versions: 3.11 to 3.14.
@@ -173,6 +175,8 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - `get_dataset` raises `ConfigurationError` for an unknown name instead of returning `None`.
     - `display_name` stays on the datasets as a plain label, as on the analyzers and the models; `BaseDataset` builds it from `name` unless a class sets it.
     - The generated data are unchanged: 92 recorded streams (every built-in dataset with several parameter sets, the semi-synthetic schedules with their ground truth, imported files, and the streams the dashboard generates by default) are identical.
+- **Package layout by method** (breaking; see the migration table). The subpackages of `stride.xai` moved one level up: `stride.stats`, `stride.clustering`, `stride.boundary`, `stride.importance` and `stride.recurrence`, next to `stride.drift`. Half of what `stride.xai` held are detectors of the data layer and not explanations, so the name described the package wrongly; the layer of an analyzer is given by its base class and by `layers()`. `stride.xai` has no alias. The distribution is still named `stride-xai`, and the optional dependency groups `xai` and `xai-full` keep their names.
+- **Errors of arguments and data use the exceptions of `stride.exceptions` everywhere.** The 30 places that still raised a plain `ValueError` (feature matching, drift blending, the scaler and the reducer of `stride.common`, the plots of the statistics and of the clusters, X-means) raise `ConfigurationError` for a parameter and `DataValidationError` for data. Both are subclasses of `ValueError`, so code that catches `ValueError` works as before. `SSNP` raised a plain `Exception` for a model that is not fitted and for missing labels; it raises scikit-learn's `NotFittedError` and `ConfigurationError`. Wrong use of an object (a scaler or reducer that is not fitted) still raises `RuntimeError`.
 
 ### Added
 - **Core contracts for the analyzers** (first step of the unified API for 1.0.0):
@@ -181,46 +185,49 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - `stride.validation`: `check_window_pair`, `check_window_sequence`, `check_features`, `check_labels`, `check_option` and `check_in_range`. Inputs may be data frames, arrays or lists and are never changed.
     - `stride.exceptions.DataValidationError` for inputs with wrong content (text features, missing values, different feature names in the two windows).
 - `DualADWIN` follows the new contracts: `process(stream)` returns the positions of the detections, `reset()` starts anew, `describe()` returns the last detection, `n_seen_` counts the observations, and the parameters are available through `get_params`/`set_params`. `update`, `drift_detected`, `warning_detected`, `width` and `estimation` behave as before.
-- `stride.xai.stats`: `class_statistics` (table of the class-wise statistics of both windows), `relative_change` and `binned_divergences` (Jensen-Shannon and Kullback-Leibler divergences that do not depend on the sample size); the subpackage defines `__all__`.
+- `stride.stats`: `class_statistics` (table of the class-wise statistics of both windows), `relative_change` and `binned_divergences` (Jensen-Shannon and Kullback-Leibler divergences that do not depend on the sample size); the subpackage defines `__all__`.
 - `THIRD_PARTY_NOTICES.md`: origin, licence and changes of the adapted third-party code (`ssnp.py`, the `protree` copy).
 - Cluster detector: a permutation test of the drift strength (`n_permutations`, `permutation_alpha`; p-value and permutation strengths in the result), `alpha` (optional size-aware significance tests), `xmeans_repeat`, `novelty_quantile` and `n_jobs` (parallel permutations).
 - `ClusterDriftDetector.explain`: the description of the cluster changes without the permutation test, as an `Explanation` with the tables `clusters`, `evidence`, `centroids` and `criteria` and the figures `changes`, `clusters`, `centroids` and `feature_shifts`. `detect` fills the same explanation as `explanation_`.
-- `stride.xai.clustering.cluster_statistics`: mean, median and standard deviation per cluster and feature in both windows, and their change, as one table.
-- `stride.xai.clustering.__all__` lists the plotting functions.
-- `stride.xai.clustering`: `assign_to_reference`, `calculate_shift_significance`, `bic_score`; `run_xmeans(repeat=...)` keeps the run with the best BIC.
+- `stride.clustering.cluster_statistics`: mean, median and standard deviation per cluster and feature in both windows, and their change, as one table.
+- `stride.clustering.__all__` lists the plotting functions.
+- `stride.clustering`: `assign_to_reference`, `calculate_shift_significance`, `bic_score`; `run_xmeans(repeat=...)` keeps the run with the best BIC.
 - Dashboard clustering tab, focused on explaining the change instead of deciding whether drift occurred: a table of changes per cluster (disappeared, appeared, moved, statistics changed, wider/narrower, grew/shrank; sizes and share of the class; key features in standard deviations), the class-wise cluster plots, centroid shifts and a feature × cluster heatmap shown together, and detailed tables in expanders. Detector settings (cluster range, matching mode, per-cluster significance tests); the permutation check is hidden behind `SHOW_PERMUTATION_CHECK`; results cached per pair of windows.
 - Summary plots for comparing many detections and for streams with known change points, used in `notebooks/insects_drift_analysis.ipynb`:
     - `stride.plotting`: `plot_class_share_over_time` (stacked class shares along the stream) and `plot_feature_over_time` (class-wise mean of a feature along the stream with segment means).
-    - `stride.xai.stats`: `plot_statistic_shift_heatmap` (class × feature relative change of a descriptive statistic) and `plot_test_heatmap` (class × feature test statistic with the drifting pairs marked).
-    - `stride.xai.clustering`: `plot_permutation_tests` (observed drift strength against the permutation distribution), `plot_cluster_fate` (tracked, disappeared and appeared clusters) and `plot_cluster_changes_by_class` (both windows per class with centroid shifts and cluster fates).
-- `stride.xai.clustering.plot_feature_shift_heatmap`: signed change of a per-cluster statistic for every feature and cluster, with changes beyond the threshold outlined.
+    - `stride.stats`: `plot_statistic_shift_heatmap` (class × feature relative change of a descriptive statistic) and `plot_test_heatmap` (class × feature test statistic with the drifting pairs marked).
+    - `stride.clustering`: `plot_permutation_tests` (observed drift strength against the permutation distribution), `plot_cluster_fate` (tracked, disappeared and appeared clusters) and `plot_cluster_changes_by_class` (both windows per class with centroid shifts and cluster fates).
+- `stride.clustering.plot_feature_shift_heatmap`: signed change of a per-cluster statistic for every feature and cluster, with changes beyond the threshold outlined.
 - Dashboard Statistical Tests tab: Kolmogorov-Smirnov, Anderson-Darling, Wasserstein and Jensen-Shannon per feature and class with configurable significance level and thresholds, the share of flagged pairs per test, and a feature table with highlighted flags. The tab explains which features changed; it does not report a drift decision.
-- `DecisionMap`, `DisagreementAnalysis`, `RULE_COLUMNS` and `IdentityProjector` in `stride.xai.boundary`; `ImportanceScores` (with `to_frame()`), `confidence_locus` and `conformal_locus` in `stride.xai.importance`. The two ways to find a drift locus were private static methods.
+- `DecisionMap`, `DisagreementAnalysis`, `RULE_COLUMNS` and `IdentityProjector` in `stride.boundary`; `ImportanceScores` (with `to_frame()`), `confidence_locus` and `conformal_locus` in `stride.importance`. The two ways to find a drift locus were private static methods.
 - `explanation.details["rule_map"]` of the decision boundary analysis: the number of the rule of every grid point, so the drift map is drawn without running the projection again.
 - `explanation.details["target_importance"]` of the feature importance analysis: the importance of the label for the discriminator, which was computed and thrown away.
 - `n_repeats` and `random_state` of `FeatureImportanceExplainer` reach the importance method; they were fixed at 30 and 42.
-- `__all__` in `stride.xai.boundary` and `stride.xai.importance` lists the plotting functions when Matplotlib is installed.
+- `__all__` in `stride.boundary` and `stride.importance` lists the plotting functions when Matplotlib is installed.
 - `stride.drift.create_detector` builds a detector of river by its name; `DETECTOR_TYPES`, `LOOKBACK_METHODS`, `LOOKFORWARD_METHODS` and `DRIFT_SUMMARY_COLUMNS` list the accepted names and the columns of the drift summary.
 - `__all__` of `stride.drift` lists `run_drift_detection`, `generate_error_stream` and the other functions; they could be imported but were not listed.
-- `stride.xai.recurrence` exports `create_prototypes_for_stream`, `prepare_dataset_from_generator`, `median_mask`, `median_mask_2d`, `threshold_test` and `clustered_labels_accuracy`, which had to be imported from `stride.xai.recurrence.methods`, and lists the plotting functions in `__all__` when Matplotlib is installed. `MEASURES`, `STRATEGIES` and `WINDOW_MEASURES` list the accepted names.
+- `stride.recurrence` exports `create_prototypes_for_stream`, `prepare_dataset_from_generator`, `median_mask`, `median_mask_2d`, `threshold_test` and `clustered_labels_accuracy`, which had to be imported from `stride.recurrence.methods`, and lists the plotting functions in `__all__` when Matplotlib is installed. `MEASURES`, `STRATEGIES` and `WINDOW_MEASURES` list the accepted names.
 - An optional `ax` for the single-panel figures that lacked it: `plot_centers_shift`, `plot_clustering_heatmap`, `plot_feature_shift_heatmap`, `plot_categorical_drift_map`, `plot_drift_importance`, `plot_predictive_importance_shift`, `plot_distance_matrix`, `plot_distance_to_all_windows` and `plot_threshold_analysis_results`. They draw into a figure of the caller and leave its layout alone.
 - `tests/test_plotting_conventions.py` checks the conventions on every public plotting function, so a new function that breaks them fails the tests.
 - `BaseDataset.default_params()`, `set_params()` and a `get_params()` that reports the parameters of the object; `MultiWindowDataset` as the base of the streams with several drifts.
 - `tests/test_dataset_contract.py` runs every built-in dataset against the contract; `tests/test_dashboard_dataset_params.py` checks that every field of a dashboard form is a parameter of its dataset.
 - Docstrings for every dataset class and for the registry functions of `stride.datasets`.
+- `__all__` in every module of STRIDE that defines public names, and `DriftBlendResult` (the result of `DriftBlender.blend`) exported from `stride.datasets`. `tests/test_public_api.py` keeps the lists complete: every package and module lists its public names, and every listed name exists.
+- `docs/api/base.md` states the package layout and what the public API is.
 
 ### Removed
 - **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.
 - The `features` argument of the descriptive statistics detector; pass the columns to compare instead.
-- `stride.xai.clustering`: `compute_desc_stats_for_clusters` and `compare_desc_stats_for_clusters` (replaced by `cluster_statistics`), the unused `show` argument of `plot_clustering_heatmap`, and the helpers of `stride.xai.clustering.statistics` that only the detector used (`assess_statistics_shifts`, `calculate_centroid_shifts`, `calculate_avg_distances`, `calculate_avg_distance_from_centroid`).
-- **Imports from the layout before 0.4.0** (breaking): the `src` and `DDM` compatibility packages and the aliases `stride.DDM`, `stride.clustering`, `stride.decision_boundary`, `stride.feature_importance`, `stride.recurrence` and `stride.descriptive_statistics`. Use `stride.drift`, `stride.xai.clustering`, `stride.xai.boundary`, `stride.xai.importance`, `stride.xai.recurrence` and `stride.xai.stats`.
+- `stride.clustering`: `compute_desc_stats_for_clusters` and `compare_desc_stats_for_clusters` (replaced by `cluster_statistics`), the unused `show` argument of `plot_clustering_heatmap`, and the helpers of `stride.clustering.statistics` that only the detector used (`assess_statistics_shifts`, `calculate_centroid_shifts`, `calculate_avg_distances`, `calculate_avg_distance_from_centroid`).
+- **Imports from the layout before 0.4.0** (breaking): the `src` and `DDM` compatibility packages and the aliases `stride.DDM`, `stride.clustering`, `stride.decision_boundary`, `stride.feature_importance`, `stride.recurrence` and `stride.descriptive_statistics`. Use `stride.drift`, `stride.clustering`, `stride.boundary`, `stride.importance`, `stride.recurrence` and `stride.stats`; three of these names are packages again, with the contents that 0.4.0 had under `stride.xai`.
 - `stride.xai.recurrence.visualisation` (alias of `stride.xai.recurrence.visualization`).
-- `RandomRBFDriftDataset` and `CSVDataset`, which were no longer registered in `DATASETS` (`RBFDriftDataset` and imported CSV datasets replace them), and `stride.xai.recurrence.visualization.show_distance_median`.
+- `RandomRBFDriftDataset` and `CSVDataset`, which were no longer registered in `DATASETS` (`RBFDriftDataset` and imported CSV datasets replace them), and `stride.recurrence.visualization.show_distance_median`.
 - `requirements.txt`: `pyproject.toml` is the only place where dependencies are declared. Install with `pip install -e ".[all]"`, or `uv sync --extra all` for the locked versions.
 - The `drift` extra (`river` is a core dependency). `icecream` is no longer installed by the `dashboard` and `all` extras, and `ruff` only by `dev`.
 - `DecisionBoundaryDriftAnalyzer`, `FeatureImportanceDriftAnalyzer`, `DummyProjector`, `get_disagreement_table`, `visualize_decision_boundary`, `visualize_drift_importance` and `visualize_predictive_importance_shift` under these names (see the migration table).
 - `BinaryErrorDriftDescriptor` with `describe_drift`, `post_process_drift_ends`, the `find_drift_*` methods and the attributes `error_history`, `complete_error_history`, `current_index`, `last_detected_drift`, `assume_warning`, `previous_was_warning`, `warning_grace_period_left` and `ddm`; `visualization_and_correction`; the modules `stride.drift.binary_descriptor` and `stride.drift._types` (see the migration table).
 - `BaseDataset.get_settings_schema()` and `get_available_settings()`: deprecated in 0.4.0, and they made the package import `dashboard`.
+- Four helpers that were used only inside their own module are private: `transform_labels_with_mapping` and `get_final_labels` (`stride.clustering.matching`), `reduce_dimensions` (`stride.clustering.visualization`) and `evaluate_threshold` (`stride.recurrence.methods`). None was exported by a package.
 
 ### Fixed
 - Descriptive statistics detector (found in the INSECTS analysis):
@@ -229,7 +236,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - the relative change was divided by `|before + 1e-10|`, which gave a meaningless large number for a statistic of exactly 0; it is now 0 for an unchanged value and infinite otherwise;
     - classes missing from one window were compared against a statistic of 0.
 - Statistical tests detector (found in the INSECTS analysis): the histogram estimates of the Jensen-Shannon and Kullback-Leibler divergences grew as the windows shrank (two samples of 100 values from one distribution gave a Jensen-Shannon divergence of 0.08 on 30 bins, above the threshold of 0.05, and Kullback-Leibler flagged most unchanged pairs). `binned_divergences` limits the number of bins by the sample size, bins both samples on their common range, adds half a count to every bin and subtracts the value expected without a change.
-- `import stride` failed after `pip install stride-xai` without extras: `plotly` was imported unconditionally by `stride.drift` and `stride.xai.recurrence.visualization`, and `typing-extensions`, which `river` imports, was not declared. `visualization_and_correction` and `plot_cluster_timeline` now raise `OptionalDependencyError` when `plotly` is missing.
+- `import stride` failed after `pip install stride-xai` without extras: `plotly` was imported unconditionally by `stride.drift` and `stride.recurrence.visualization`, and `typing-extensions`, which `river` imports, was not declared. `visualization_and_correction` and `plot_cluster_timeline` now raise `OptionalDependencyError` when `plotly` is missing.
 - `pip install "stride-xai[deeplearning]"` selected TensorFlow 2.22, which needs NumPy 2 and crashed in `SSNP.fit` with the `numpy<2.0` that the package required; the package now requires NumPy 2.
 - `plot_boxplot` required the `show_` argument although its documentation gave `PlotOptions.Median` as the default.
 - `plot_violin` required the `show_` argument although its documentation gave `PlotOptions.Median` as the default, and rejected `PlotOptions.Both`.
@@ -239,7 +246,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - Dashboard clustering tab: the "average distance to center change" table and the per-class contribution table (3+ classes) raised errors; the centroid-shift plot failed with more than 20 clusters; class-wise plots failed for text labels.
 - Feature Importance tab failed with LIME on RBF, Mixed and SEA multi-window datasets (integer feature names).
 - Prototype Analysis failed on NumPy 2.4 (`np.in1d` removed).
-- `stride.xai.boundary` did not export `visualize_decision_boundary`.
+- `stride.boundary` did not export `visualize_decision_boundary`.
 - Documentation: code examples that did not run with the current API.
 - `notebooks/xai_api_usage.ipynb`: was partly unexecuted and contained a debugging cell, raw NumPy reprs and nested dictionaries in the outputs, and an outdated description of cluster matching; it now runs end to end with tables instead of raw dictionaries and uses only the four dashboard tests; added the class-wise cluster plot of both blocks.
 - Statistical tests detector: Wasserstein and Anderson-Darling raised errors and KS/JS/KL returned meaningless values for a class missing from one window (such classes are now skipped and excluded from the share of flagged pairs); Anderson-Darling raised an error for a feature with a single value in both windows.
@@ -252,8 +259,8 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - Dashboard Drift Detection tab could not be used with the default model: since `MLPModel` standardizes its features, the tab reported that the model does not support online learning and stopped. The model is now built without the scaling step for test-then-train.
 - Dashboard Data Comparison tab failed on Python 3.14: the class distribution figure of `visualize_data_stream` used a categorical axis, which Matplotlib cannot pickle there, and Streamlit pickles the figures it caches. `plot_class_distribution` now draws the bars at numeric positions with the same labels.
 - Dashboard Decision Boundary tab kept the result of the previous windows when another "Before" or "After" window of the same length, or another dataset of the same shape, was selected.
-- `stride.xai.recurrence`: comparing windows with the `minimal_distance` measure replaced the stored prototypes with data frames, after which `plot_prototype_comparison` and `plot_window_detail` failed.
-- `stride.xai.recurrence` exported no plotting function, because its import list named two functions that do not exist.
+- `stride.recurrence`: comparing windows with the `minimal_distance` measure replaced the stored prototypes with data frames, after which `plot_prototype_comparison` and `plot_window_detail` failed.
+- `stride.recurrence` exported no plotting function, because its import list named two functions that do not exist.
 - `stride.ConfigurationError` was missing from the top-level package, unlike the other exceptions.
 - The decision boundary analysis reported every error of the SSNP projection as a missing `tensorflow`. Only a failed import is reported that way now; an error during training reaches the caller.
 - Creating a `DecisionBoundaryDriftAnalyzer` imported TensorFlow and reseeded the global random generators of Python and NumPy even for data with two features. The explainer does both only when it trains a projection.

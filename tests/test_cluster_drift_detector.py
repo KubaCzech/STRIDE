@@ -17,9 +17,9 @@ from sklearn.preprocessing import StandardScaler
 from stride.base import Layer
 from stride.exceptions import ConfigurationError, DimensionalityError
 from stride.results import EVIDENCE_COLUMNS, DetectionResult, Explanation
-from stride.xai.clustering import ClusterDriftDetector, cluster_statistics
-from stride.xai.clustering._comparison import CRITERIA, Settings, drift_strength, measure_clusters
-from stride.xai.clustering.matching import merge_clusters
+from stride.clustering import ClusterDriftDetector, cluster_statistics
+from stride.clustering._comparison import CRITERIA, Settings, drift_strength, measure_clusters
+from stride.clustering.matching import merge_clusters
 
 HAS_PYCLUSTERING = importlib.util.find_spec("pyclustering") is not None
 HAS_MATPLOTLIB = importlib.util.find_spec("matplotlib") is not None and importlib.util.find_spec("seaborn") is not None
@@ -71,7 +71,7 @@ def _assert_labels_follow_class_clustering(test: unittest.TestCase, detector, da
     X-Means partition; in ``"reference"`` matching every new sample that is not in an
     appeared cluster carries the nearest reference cluster *of its own class*.
     """
-    from stride.xai.clustering.xmeans import reshape_clusters, run_xmeans
+    from stride.clustering.xmeans import reshape_clusters, run_xmeans
 
     X_before, y_before, X_after, y_after = data
     scaler = StandardScaler().fit(X_before)
@@ -549,7 +549,7 @@ class TestClusterDriftDetectorScoring(unittest.TestCase):
 @unittest.skipUnless(HAS_PYCLUSTERING, "pyclustering not installed")
 class TestRunXMeansSmallInput(unittest.TestCase):
     def test_empty_input(self):
-        from stride.xai.clustering.xmeans import run_xmeans
+        from stride.clustering.xmeans import run_xmeans
 
         centers, clusters = run_xmeans(np.empty((0, 3)), k_init=2, k_max=10)
 
@@ -557,7 +557,7 @@ class TestRunXMeansSmallInput(unittest.TestCase):
         self.assertEqual(clusters, [])
 
     def test_fewer_samples_than_k_init(self):
-        from stride.xai.clustering.xmeans import run_xmeans
+        from stride.clustering.xmeans import run_xmeans
 
         X = np.array([[1.0, 2.0, 3.0]])
         centers, clusters = run_xmeans(X, k_init=2, k_max=10)

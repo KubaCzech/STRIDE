@@ -8,7 +8,7 @@ The data layer in STRIDE characterizes changes of the feature distribution betwe
 
 In streaming environments, input features frequently drift due to external environmental changes, sensor degradation, or seasonal behavior. Monitoring the data layer shows which features changed, in which class, and by how much, independently of classifier accuracy.
 
-STRIDE provides two complementary detector classes in `stride.xai.stats`:
+STRIDE provides two complementary detector classes in `stride.stats`:
 
 1. **`StatisticalTestsDetector`**: Non-parametric two-sample tests and distribution distances that evaluate whether feature values in a detection window are drawn from the same distribution as in a reference window.
 2. **`DescriptiveStatisticsDetector`**: Relative changes of summary statistics (mean, standard deviation, minimum, maximum, median) and of the class imbalance ratio, which quantify the size of the displacement.
@@ -37,7 +37,7 @@ The `StatisticalTestsDetector` compares every feature between a reference window
 
 ```python
 from stride.datasets import HyperplaneDriftDataset
-from stride.xai.stats import StatisticalTestsDetector, StatisticalTestType
+from stride.stats import StatisticalTestsDetector, StatisticalTestType
 
 # 1. Generate streaming data with rotating hyperplane drift
 dataset = HyperplaneDriftDataset()
@@ -123,7 +123,7 @@ A plain histogram estimate depends on the sample size: with 30 bins, two samples
 The `DescriptiveStatisticsDetector` computes, within every class, the relative change of summary statistics of each feature:
 
 ```python
-from stride.xai.stats import DescriptiveStatisticsDetector, StatisticsType
+from stride.stats import DescriptiveStatisticsDetector, StatisticsType
 
 detector = DescriptiveStatisticsDetector(
     statistics=StatisticsType.All,
@@ -153,7 +153,7 @@ The imbalance ratio (`StatisticsType.ImbalanceRatio`) applies the same formula t
 The table of the statistics themselves, without a decision, is available from `class_statistics`:
 
 ```python
-from stride.xai.stats import class_statistics
+from stride.stats import class_statistics
 
 table = class_statistics(X_ref, y_ref, X_det, y_det, statistics=["mean", "median", "std"])
 print(table.head())  # columns: class, feature, statistic, before, after
@@ -166,7 +166,7 @@ print(table.head())  # columns: class, feature, statistic, before, after
 Two heatmaps show the evidence of a result with one row per class and one column per feature:
 
 ```python
-from stride.xai.stats import plot_statistic_shift_heatmap, plot_test_heatmap
+from stride.stats import plot_statistic_shift_heatmap, plot_test_heatmap
 
 fig = plot_statistic_shift_heatmap(DescriptiveStatisticsDetector().detect(X_ref, y_ref, X_det, y_det), statistic="mean")
 fig = plot_test_heatmap(StatisticalTestsDetector().detect(X_ref, y_ref, X_det, y_det), "kolmogorov_smirnov")

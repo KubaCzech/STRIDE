@@ -6,7 +6,7 @@ import streamlit as st
 
 from stride.exceptions import DriftDetectionError
 from stride.results import DetectionResult
-from stride.xai.stats import StatisticalTestsDetector
+from stride.stats import StatisticalTestsDetector
 
 DRIFT_STYLE = "background-color: rgba(231, 76, 60, 0.25)"
 

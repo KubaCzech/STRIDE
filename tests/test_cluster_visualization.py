@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from stride.results import DetectionResult, Explanation, evidence_frame
-from stride.xai.clustering.visualization import (
+from stride.clustering.visualization import (
     cluster_color,
     colors,
     plot_centers_shift,

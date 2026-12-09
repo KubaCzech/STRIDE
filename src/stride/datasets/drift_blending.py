@@ -6,6 +6,15 @@ import numpy as np
 import pandas as pd
 from sklearn.neighbors import NearestNeighbors
 
+from stride.exceptions import ConfigurationError, DataValidationError
+
+
+__all__ = [
+    "DriftBlendResult",
+    "DriftBlender",
+    "DriftSchedule",
+]
+
 
 class DriftSchedule(str, Enum):
     """Supported drift transition schedules."""
@@ -58,11 +67,11 @@ class DriftBlender:
             random_state: Random seed for deterministic stream generation.
 
         Raises:
-            ValueError: If `schedule` is not one of {"abrupt", "gradual", "incremental", "recurring"}.
+            ConfigurationError: If `schedule` is not one of {"abrupt", "gradual", "incremental", "recurring"}.
         """
         valid_schedules = [s.value for s in DriftSchedule]
         if schedule not in valid_schedules:
-            raise ValueError(f"Unsupported schedule '{schedule}'. Supported schedules are: {valid_schedules}")
+            raise ConfigurationError(f"Unsupported schedule '{schedule}'. Supported schedules are: {valid_schedules}")
 
         self.schedule = schedule
         self.n_samples = n_samples
@@ -91,12 +100,12 @@ class DriftBlender:
             and ground-truth change-point metadata.
 
         Raises:
-            ValueError: If input datasets are empty or column schemas do not match.
+            DataValidationError: If input datasets are empty or column schemas do not match.
         """
         if len(X_a) == 0 or len(X_b) == 0:
-            raise ValueError("Input concept datasets must not be empty.")
+            raise DataValidationError("Input concept datasets must not be empty.")
         if list(X_a.columns) != list(X_b.columns):
-            raise ValueError("Feature columns in X_a and X_b must match. Please align them first.")
+            raise DataValidationError("Feature columns in X_a and X_b must match. Please align them first.")
 
         rng = np.random.RandomState(self.random_state)
         n_total = self.n_samples or (len(X_a) + len(X_b))
@@ -115,7 +124,7 @@ class DriftBlender:
         elif self.schedule == DriftSchedule.RECURRING.value:
             return self._blend_recurring(X_a, y_a, X_b, y_b, n_total, idx_a, idx_b, rng)
         else:
-            raise ValueError(f"Unknown schedule: {self.schedule}")
+            raise ConfigurationError(f"Unknown schedule: {self.schedule}")
 
     def _blend_abrupt(
         self,

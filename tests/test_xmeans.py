@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from stride.xai.clustering.xmeans import run_xmeans
+from stride.clustering.xmeans import run_xmeans
 
 
 def _cluster_signature(centers: np.ndarray, clusters: list[list[int]]) -> tuple:

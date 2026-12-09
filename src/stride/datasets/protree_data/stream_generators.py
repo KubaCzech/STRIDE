@@ -6,8 +6,8 @@ from typing import TypeAlias, Literal
 import numpy as np
 from sklearn.tree import DecisionTreeClassifier
 
-from stride.xai.recurrence.protree import TDataBatch, TTarget
-from stride.xai.recurrence.protree.meta import RANDOM_SEED
+from stride.recurrence.protree import TDataBatch, TTarget
+from stride.recurrence.protree.meta import RANDOM_SEED
 
 TStreamGenerator: TypeAlias = Literal["sine", "plane", "random_tree", "rbf", "mixed", "sea", "stagger"]
 

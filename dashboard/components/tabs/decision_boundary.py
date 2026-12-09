@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
-from stride.xai.boundary import DecisionBoundaryExplainer
+from stride.boundary import DecisionBoundaryExplainer
 
 
 def data_fingerprint(*windows) -> str:

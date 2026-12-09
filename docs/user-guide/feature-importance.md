@@ -68,7 +68,7 @@ STRIDE incorporates **selective classification with conformal prediction** (*Vov
 
 ```python
 from stride.datasets import SeaDriftDataset
-from stride.xai.importance import AbstainStrategy, FeatureImportanceExplainer
+from stride.importance import AbstainStrategy, FeatureImportanceExplainer
 
 X, y = SeaDriftDataset().generate(n_samples_before=1000, n_samples_after=1000, drift_width=50, random_seed=42)
 X_ref, y_ref = X.iloc[:1000], y.iloc[:1000]
@@ -105,7 +105,7 @@ print(f"Abstention rate:        {explanation.details['rejection_rate']:.2%}")
 ```python
 from stride.datasets import SeaDriftDataset
 from stride.models import RandomForestModel
-from stride.xai.importance import FeatureImportanceExplainer
+from stride.importance import FeatureImportanceExplainer
 
 # 1. SEA stream: features 0 and 1 decide the label, feature 2 is noise
 dataset = SeaDriftDataset()

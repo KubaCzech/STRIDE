@@ -3,7 +3,7 @@ from stride.exceptions import ConfigurationError
 from ._multi_window import MultiWindowDataset
 from .base import BaseDataset
 from .benchmarks import get_sample_wine_quality_data
-from .drift_blending import DriftBlender, DriftSchedule
+from .drift_blending import DriftBlender, DriftBlendResult, DriftSchedule
 from .feature_matching import FeatureAlignmentResult, FeatureMatcher
 from .hyperplane_drift import HyperplaneDriftDataset
 from .linear_weight_inversion_drift import LinearWeightInversionDriftDataset
@@ -113,6 +113,7 @@ __all__ = [
     "FeatureMatcher",
     "FeatureAlignmentResult",
     "DriftBlender",
+    "DriftBlendResult",
     "DriftSchedule",
     "SemiSyntheticDriftDataset",
     "get_sample_wine_quality_data",

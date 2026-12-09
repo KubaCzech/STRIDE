@@ -37,7 +37,7 @@ print(f"Reference window: {X_ref.shape[0]} samples | Detection window: {X_det.sh
 Before evaluating predictive models, assess whether the distribution of the features within every class changed between the two windows, using non-parametric two-sample hypothesis testing:
 
 ```python
-from stride.xai.stats import StatisticalTestsDetector, StatisticalTestType
+from stride.stats import StatisticalTestsDetector, StatisticalTestType
 
 # The configuration goes to the constructor, the two windows go to `detect`
 detector = StatisticalTestsDetector(tests=StatisticalTestType.KolmogorovSmirnov, alpha=0.05)
@@ -93,7 +93,7 @@ for description in descriptor.describe_all():
 When drift is detected, determine which features drove the shift. STRIDE uses an auxiliary temporal discriminator that classifies whether instances belong to the reference window ($t=0$) or detection window ($t=1$):
 
 ```python
-from stride.xai.importance import FeatureImportanceExplainer
+from stride.importance import FeatureImportanceExplainer
 
 # 1. Covariate shift, P(X): the discriminator sees the features only
 covariate_shift = FeatureImportanceExplainer(analyses="drift", include_target=False).explain(X_ref, y_ref, X_det, y_det)

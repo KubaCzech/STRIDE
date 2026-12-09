@@ -10,7 +10,7 @@ from sklearn.base import clone
 from stride.base import Layer
 from stride.exceptions import ConfigurationError, DriftDetectionError
 from stride.results import DetectionResult
-from stride.xai.stats import StatisticalTestsDetector, StatisticalTestType, binned_divergences
+from stride.stats import StatisticalTestsDetector, StatisticalTestType, binned_divergences
 
 MEASURES = ["kolmogorov_smirnov", "anderson_darling", "wasserstein", "jensen_shannon", "kullback_leibler"]
 HYPOTHESIS_TESTS = ["kolmogorov_smirnov", "anderson_darling"]

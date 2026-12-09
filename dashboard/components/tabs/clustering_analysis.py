@@ -5,7 +5,7 @@ import streamlit as st
 import matplotlib.pyplot as plt
 
 from stride.results import DetectionResult
-from stride.xai.clustering import (
+from stride.clustering import (
     ClusterDriftDetector,
     plot_centers_shift,
     plot_clusters_by_class,

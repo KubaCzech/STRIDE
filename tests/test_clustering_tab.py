@@ -12,7 +12,7 @@ except ImportError as error:
     raise unittest.SkipTest("the dashboard tests need the 'dashboard' extra") from error
 
 from dashboard.components.tabs.clustering_analysis import _findings_dataframe
-from stride.xai.clustering import ClusterDriftDetector
+from stride.clustering import ClusterDriftDetector
 
 
 def _blobs(centers_per_class: dict, seed: int) -> tuple[pd.DataFrame, np.ndarray]:

@@ -6,6 +6,11 @@ from stride.base import ModelLayerMixin, StreamAnalyzer
 from stride.results import DriftDescription
 
 
+__all__ = [
+    "DualADWIN",
+]
+
+
 class DualADWIN(ModelLayerMixin, StreamAnalyzer):
     r"""Dual-threshold ADWIN wrapper providing explicit warning and drift signals.
 

@@ -2,6 +2,11 @@ from sklearn.ensemble import RandomForestClassifier
 from .base import BaseModel
 
 
+__all__ = [
+    "RandomForestModel",
+]
+
+
 class RandomForestModel(BaseModel):
     """Wrapper for RandomForestClassifier."""
 

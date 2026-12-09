@@ -7,7 +7,7 @@ import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import MinMaxScaler
 
-from stride.xai.boundary import DecisionBoundaryExplainer
+from stride.boundary import DecisionBoundaryExplainer
 
 
 class _RecordingSSNP:
@@ -46,11 +46,11 @@ class TestDecisionBoundaryProjection(unittest.TestCase):
         _RecordingSSNP.fit_calls = []
 
     def _explain(self, ssnp=_RecordingSSNP):
-        fake_module = types.ModuleType("stride.xai.boundary.ssnp")
+        fake_module = types.ModuleType("stride.boundary.ssnp")
         fake_module.SSNP = ssnp
         fake_tensorflow = types.ModuleType("tensorflow")
         fake_tensorflow.random = types.SimpleNamespace(set_seed=lambda seed: None)
-        with mock.patch.dict(sys.modules, {"stride.xai.boundary.ssnp": fake_module, "tensorflow": fake_tensorflow}):
+        with mock.patch.dict(sys.modules, {"stride.boundary.ssnp": fake_module, "tensorflow": fake_tensorflow}):
             explainer = DecisionBoundaryExplainer(model=LogisticRegression(), grid_size=10)
             return explainer.explain(self.X_before, self.y_before, self.X_after, self.y_after)
 

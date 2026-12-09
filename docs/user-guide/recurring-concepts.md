@@ -57,7 +57,7 @@ A **drift** is a window whose concept differs from the concept before it. The co
 import numpy as np
 import pandas as pd
 
-from stride.xai.recurrence import RecurringConceptAnalyzer
+from stride.recurrence import RecurringConceptAnalyzer
 
 # A stream of 12 windows with two classes. The classes lie elsewhere in concept B
 # than in concept A, and the stream goes from A to B and back to A.
@@ -141,7 +141,7 @@ fig = explanation.plot("timeline")  # concept of every window (Plotly)
 The analyzer is a composition of public functions, which can be used separately, for example to cluster the same prototypes again with another distance without training the forest a second time:
 
 ```python
-from stride.xai.recurrence import cluster_windows, get_drift_from_clusters
+from stride.recurrence import cluster_windows, get_drift_from_clusters
 
 distances = storage.compute_distance_matrix(measure="minimal_distance")
 labels = cluster_windows(distances, fix_outliers=True)

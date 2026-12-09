@@ -13,13 +13,13 @@ from stride.drift import ErrorRateDriftDescriptor
 from stride.exceptions import OptionalDependencyError
 from stride.models import MLPModel, RandomForestModel
 from stride.plotting.stream import plot_feature_space, plot_data_stream
-from stride.xai.boundary.analysis import DecisionBoundaryExplainer
-from stride.xai.boundary.ssnp import SSNP
-from stride.xai.clustering.xmeans import run_xmeans
-from stride.xai.importance.analysis import FeatureImportanceExplainer
-from stride.xai.importance.methods import calculate_feature_importance
-from stride.xai.recurrence.methods import cluster_windows
-from stride.xai.stats import (
+from stride.boundary.analysis import DecisionBoundaryExplainer
+from stride.boundary.ssnp import SSNP
+from stride.clustering.xmeans import run_xmeans
+from stride.importance.analysis import FeatureImportanceExplainer
+from stride.importance.methods import calculate_feature_importance
+from stride.recurrence.methods import cluster_windows
+from stride.stats import (
     DescriptiveStatisticsDetector,
     StatisticalTestType,
     StatisticalTestsDetector,
@@ -170,7 +170,7 @@ class TestFreshImportWithoutOptionalDependencies(unittest.TestCase):
 
     def test_plotly_figures_raise_optional_dependency_error(self):
         from stride.drift import plot_drift_detection
-        from stride.xai.recurrence import visualization
+        from stride.recurrence import visualization
 
         with patch.dict("sys.modules", {"plotly": None, "plotly.graph_objects": None}):
             with self.assertRaises(OptionalDependencyError) as ctx:
@@ -246,7 +246,7 @@ class TestOptionalDependencyGuardrails(unittest.TestCase):
     def test_tensorflow_ssnp_missing_raises_optional_dependency_error(self):
         with patch.dict("sys.modules", {"tensorflow": None}):
             # 1. Direct SSNP class instantiation
-            with patch("stride.xai.boundary.ssnp._HAS_TF", False):
+            with patch("stride.boundary.ssnp._HAS_TF", False):
                 with self.assertRaises(OptionalDependencyError) as ctx:
                     SSNP()
                 self.assertEqual(ctx.exception.package_name, "tensorflow")

@@ -1,4 +1,4 @@
-from stride.xai.stats import class_statistics
+from stride.stats import class_statistics
 from stride.plotting import plot_data_stream
 import pandas as pd
 import streamlit as st

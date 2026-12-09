@@ -5,6 +5,11 @@ from sklearn.preprocessing import StandardScaler
 from .base import BaseModel
 
 
+__all__ = [
+    "MLPModel",
+]
+
+
 class MLPModel(BaseModel):
     """Wrapper for MLPClassifier with optional feature standardization."""
 

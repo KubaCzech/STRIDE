@@ -9,6 +9,14 @@ from scipy.stats import ks_2samp, wasserstein_distance
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
+from stride.exceptions import ConfigurationError, DataValidationError
+
+
+__all__ = [
+    "FeatureAlignmentResult",
+    "FeatureMatcher",
+]
+
 
 @dataclass
 class FeatureAlignmentResult:
@@ -64,16 +72,18 @@ class FeatureMatcher:
             random_state: Random seed for stochastic operations.
 
         Raises:
-            ValueError: If an unsupported strategy, scaler type, or scaler mode is provided.
+            ConfigurationError: If an unsupported strategy, scaler type, or scaler mode is provided.
         """
         if match_strategy not in self.SUPPORTED_STRATEGIES:
-            raise ValueError(
+            raise ConfigurationError(
                 f"Unsupported match_strategy '{match_strategy}'. Supported strategies are: {self.SUPPORTED_STRATEGIES}"
             )
         if scaler_type not in self.SUPPORTED_SCALERS:
-            raise ValueError(f"Unsupported scaler_type '{scaler_type}'. Supported scalers are: {self.SUPPORTED_SCALERS}")
+            raise ConfigurationError(
+                f"Unsupported scaler_type '{scaler_type}'. Supported scalers are: {self.SUPPORTED_SCALERS}"
+            )
         if scaler_mode not in self.SUPPORTED_SCALER_MODES:
-            raise ValueError(
+            raise ConfigurationError(
                 f"Unsupported scaler_mode '{scaler_mode}'. Supported scaler modes are: {self.SUPPORTED_SCALER_MODES}"
             )
 
@@ -98,12 +108,12 @@ class FeatureMatcher:
 
         Raises:
             TypeError: If either `X_a` or `X_b` is not a DataFrame.
-            ValueError: If input feature DataFrames are empty.
+            DataValidationError: If input feature DataFrames are empty.
         """
         if not isinstance(X_a, pd.DataFrame) or not isinstance(X_b, pd.DataFrame):
             raise TypeError("Both X_a and X_b must be pandas DataFrames.")
         if X_a.empty or X_b.empty:
-            raise ValueError("Input feature DataFrames must not be empty.")
+            raise DataValidationError("Input feature DataFrames must not be empty.")
 
         X_a_work = X_a.copy()
         X_b_work = X_b.copy()
@@ -118,7 +128,7 @@ class FeatureMatcher:
         elif self.match_strategy == "subspace":
             X_a_matched, X_b_matched, mapping, aligned_names = self._match_subspace(X_a_work, X_b_work)
         else:
-            raise ValueError(f"Unknown match strategy: {self.match_strategy}")
+            raise ConfigurationError(f"Unknown match strategy: {self.match_strategy}")
 
         # Step 2: Distribution Normalization
         if self.align_distributions and self.scaler_type is not None:
@@ -143,7 +153,7 @@ class FeatureMatcher:
     ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str], list[str]]:
         common_cols = [c for c in X_a.columns if c in X_b.columns]
         if not common_cols:
-            raise ValueError(
+            raise DataValidationError(
                 "No overlapping column names found between X_a and X_b for exact matching. "
                 f"X_a columns: {list(X_a.columns)}, X_b columns: {list(X_b.columns)}"
             )
@@ -157,13 +167,13 @@ class FeatureMatcher:
         self, X_a: pd.DataFrame, X_b: pd.DataFrame
     ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str], list[str]]:
         if not self.manual_mapping:
-            raise ValueError("manual_mapping dictionary must be provided when match_strategy='manual'.")
+            raise ConfigurationError("manual_mapping dictionary must be provided when match_strategy='manual'.")
 
         for col_a, col_b in self.manual_mapping.items():
             if col_a not in X_a.columns:
-                raise ValueError(f"Column '{col_a}' not found in X_a columns: {list(X_a.columns)}")
+                raise ConfigurationError(f"Column '{col_a}' not found in X_a columns: {list(X_a.columns)}")
             if col_b not in X_b.columns:
-                raise ValueError(f"Column '{col_b}' not found in X_b columns: {list(X_b.columns)}")
+                raise ConfigurationError(f"Column '{col_b}' not found in X_b columns: {list(X_b.columns)}")
 
         cols_a = list(self.manual_mapping.keys())
         cols_b = [self.manual_mapping[c] for c in cols_a]
@@ -183,7 +193,7 @@ class FeatureMatcher:
         num_b = X_b.select_dtypes(include=[np.number]).columns.tolist()
 
         if not num_a or not num_b:
-            raise ValueError("Statistical matching requires numeric columns in both datasets.")
+            raise DataValidationError("Statistical matching requires numeric columns in both datasets.")
 
         # Compute cost matrix using standardized Wasserstein distance
         # Standardizing per column ensures scale-invariant distribution distance
