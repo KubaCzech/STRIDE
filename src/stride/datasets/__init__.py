@@ -64,6 +64,7 @@ def load_datasets() -> dict[str, BaseDataset]:
 
 
 DATASETS = load_datasets()
+"""One instance of every dataset by its key: the built-in generators and the datasets saved with `DatasetRegistry`."""
 
 
 def reload_datasets() -> None:

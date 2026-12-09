@@ -63,6 +63,10 @@ markdown_extensions:
       line_spans: __span
       pygments_lang_class: true
   - pymdownx.inlinehilite
+  # docs/changelog.md includes CHANGELOG.md of the repository root
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
   - pymdownx.tabbed:
       alternate_style: true
   - pymdownx.arithmatex:
@@ -98,6 +102,7 @@ nav:
       - Drift Detection & Descriptors: api/drift.md
       - Estimator Models: api/models.md
       - Visualizations: api/plotting.md
+      - Scaling & Dimensionality Reduction: api/common.md
       - Statistical Detectors: api/stats.md
       - Clustering Dynamics: api/clustering.md
       - Decision Boundary: api/boundary.md

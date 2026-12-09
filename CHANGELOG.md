@@ -380,7 +380,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - Ground-truth change-point markers, shaded transition regions, and detector latency metrics in the Drift Detection tab.
     - Ground-truth drifting features banner in the Feature Importance Analysis tab.
 - **Agentic Release Governance**:
-    - Release management standards ([`.agents/rules/release_standards.md`](.agents/rules/release_standards.md)) and autonomous deployment skill ([`.agents/skills/release-management/SKILL.md`](.agents/skills/release-management/SKILL.md)).
+    - Release management standards (`.agents/rules/release_standards.md`) and autonomous deployment skill (`.agents/skills/release-management/SKILL.md`).
 
 ## [0.1.0] - 2026-10-05
 

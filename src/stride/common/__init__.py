@@ -38,6 +38,7 @@ class ReducerType(Enum):
 
 
 NON_TRANSFORMABLES = {ReducerType.TSNE, ReducerType.LLE, ReducerType.MDS}
+"""Reducers that cannot project new data after fitting: `DataDimensionsReducer.transform` raises for them."""
 
 
 class DataScaler:

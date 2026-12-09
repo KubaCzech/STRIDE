@@ -21,6 +21,7 @@ descriptions = descriptor.describe_all()
 | Class / Function | Description |
 | :--- | :--- |
 | `ErrorRateDriftDescriptor` | Model-layer analyzer for a stream: feeds the errors of a model to a detector of river (DDM, EDDM, ADWIN, ...) or to `DualADWIN` and describes every detected drift by its onset, detection and end. |
+| `ADWIN` | The ADWIN detector of [river](https://riverml.xyz/latest/api/drift/ADWIN/), re-exported; see its documentation there. |
 | `DualADWIN` | Two coupled ADWIN estimators for an early warning ($\delta_{\text{warn}}$) and a confirmed drift ($\delta_{\text{drift}}$). |
 | `DriftDescription` | Positions of the onset, the detection and the end of a drift, its duration and the error rates there. |
 | `estimate_drift_start`, `estimate_drift_end` | The stateless estimates behind the descriptor, on any sequence of errors. |

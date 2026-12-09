@@ -11,7 +11,7 @@ Recurring concept detection addresses streams that alternate between distinct re
 ```python
 from stride.recurrence import RecurringConceptAnalyzer
 
-explanation = RecurringConceptAnalyzer(window_size=1000).explain(X, y)
+explanation = RecurringConceptAnalyzer(window_size=250).explain(X, y)  # a stream of 2000 samples: 8 windows
 explanation.to_frame("windows")
 ```
 
