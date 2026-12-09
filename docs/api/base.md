@@ -75,6 +75,7 @@ The analyzers move to these contracts one by one; this table lists the ones that
 | `stride.xai.clustering.ClusterDriftDetector` | window pair | data, explanation |
 | `stride.xai.boundary.DecisionBoundaryExplainer` | window pair | explanation |
 | `stride.xai.importance.FeatureImportanceExplainer` | window pair | explanation |
+| `stride.xai.recurrence.RecurringConceptAnalyzer` | window sequence | explanation |
 
 ### Validation
 

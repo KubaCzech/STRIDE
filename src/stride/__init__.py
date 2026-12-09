@@ -25,6 +25,7 @@ from .xai import (
     DecisionBoundaryExplainer,
     DescriptiveStatisticsDetector,
     FeatureImportanceExplainer,
+    RecurringConceptAnalyzer,
     StatisticalTestsDetector,
 )
 
@@ -53,6 +54,7 @@ __all__ = [
     "DescriptiveStatisticsDetector",
     "StatisticalTestsDetector",
     "FeatureImportanceExplainer",
+    "RecurringConceptAnalyzer",
     # Results
     "DetectionResult",
     "DriftDescription",

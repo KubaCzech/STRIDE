@@ -4,11 +4,8 @@ import pandas as pd
 import numpy as np
 import seaborn as sns
 
-from stride.xai.recurrence.methods import cluster_windows, get_drift_from_clusters, median_mask
+from stride.xai.recurrence import RecurringConceptAnalyzer, cluster_windows, get_drift_from_clusters, median_mask
 from stride.xai.recurrence.visualization import plot_cluster_timeline
-from river import forest
-from stride.xai.recurrence.protree.explainers import APete
-from stride.xai.recurrence.full_window_storage import FullWindowStorage
 
 
 def render_prototype_analysis_tab(X, y, window_length):  # noqa: C901
@@ -23,8 +20,6 @@ def render_prototype_analysis_tab(X, y, window_length):  # noqa: C901
         st.session_state.prototype_labels = None
     if "prototype_drift_locations" not in st.session_state:
         st.session_state.prototype_drift_locations = None
-    if "prototype_dataset" not in st.session_state:
-        st.session_state.prototype_dataset = None
     if "prototype_processing_complete" not in st.session_state:
         st.session_state.prototype_processing_complete = False
 
@@ -102,93 +97,19 @@ def render_prototype_analysis_tab(X, y, window_length):  # noqa: C901
                 progress_bar = st.progress(0)
                 status_text = st.empty()
 
-                # Generate dataset from dashboard X, y
-                status_text.text("Generating dataset...")
-                X_np = X.to_numpy() if hasattr(X, "to_numpy") else X
-                y_np = y.to_numpy() if hasattr(y, "to_numpy") else y
-
-                dataset = []
-                for i in range(num_windows):
-                    start_idx = i * window_size
-                    end_idx = start_idx + window_size
-                    if end_idx <= total_samples:
-                        x_block = X_np[start_idx:end_idx]
-                        y_block = y_np[start_idx:end_idx]
-                        dataset.append([x_block, y_block])
-                    progress_bar.progress((i + 1) / (num_windows * 3))
-
-                st.session_state.prototype_dataset = dataset
-
-                # Setup model and storage
-                status_text.text("Creating prototypes...")
-                model = forest.ARFClassifier(seed=42)
-                storage = FullWindowStorage()
-
-                # Get feature names from dashboard
-                feature_names = list(X.columns) if hasattr(X, "columns") else [f"f{k}" for k in range(X.shape[1])]
-
-                # Process each window
-                for i in range(len(dataset)):
-                    status_text.text(f"Processing window {i + 1}/{num_windows}...")
-                    x_block, y_block = dataset[i]
-
-                    # Convert to dicts for River
-                    x_dicts = []
-                    for row in x_block:
-                        if hasattr(row, "tolist"):
-                            row = row.tolist()
-                        row_dict = {feature_names[k]: v for k, v in enumerate(row)}
-                        x_dicts.append(row_dict)
-
-                    y_list = y_block.tolist() if hasattr(y_block, "tolist") else list(y_block)
-
-                    # Learn from data
-                    for x, y_val in zip(x_dicts, y_list):
-                        model.learn_one(x, y_val)
-
-                    # Create prototypes
-                    current_explainer = APete(model=model, alpha=0.01)
-                    current_prototypes = current_explainer.select_prototypes(x_dicts, y_list)
-
-                    # In case a class has 0 or 1 prototypes, run prototype selection just for this class to fix this
-                    for class_name in set(y_block):
-                        class_prototypes = current_prototypes[class_name]
-                        if len(class_prototypes) in [0, 1, 2]:
-                            # Change alpha threshold to make less prototypes
-                            current_explainer = APete(model=model, alpha=0.05)
-
-                            # Create prototypes for the class with missing prototypes
-                            x_block_missing_class = []
-                            for x, y in zip(x_dicts, y_list):
-                                if y == class_name:
-                                    x_block_missing_class.append(x)
-
-                            y_block_missing_class = tuple([class_name] * len(x_block_missing_class))
-                            x_block_missing_class = tuple(x_block_missing_class)
-
-                            missing_prototypes = current_explainer.select_prototypes(
-                                x_block_missing_class, y_block_missing_class
-                            )
-                            current_prototypes[class_name] = missing_prototypes[class_name]
-
-                    # Store window data
-                    storage.store_window(
-                        iteration=i, x=x_dicts, y=y_list, prototypes=current_prototypes, explainer=None, drift=False
-                    )
-
-                    progress_bar.progress((num_windows + i + 1) / (num_windows * 3))
-
-                # Compute distance matrix
-                status_text.text("Computing distance matrix...")
-                matrix = storage.compute_distance_matrix(measure=measure)
-                progress_bar.progress(2 * num_windows / (num_windows * 3))
-
-                # Cluster windows
-                status_text.text("Clustering windows...")
-                labels = cluster_windows(matrix, fix_outliers=fix_outliers, median_mask_width=median_filter_width)
-
-                # Detect drifts
-                drift_locations = get_drift_from_clusters(labels)
+                # Prototypes of every window, distances between the windows and their clusters
+                status_text.text(f"Creating prototypes for {num_windows} windows and clustering them...")
+                analyzer = RecurringConceptAnalyzer(
+                    window_size=window_size,
+                    measure=measure,
+                    fix_outliers=fix_outliers,
+                    median_filter_width=median_filter_width,
+                )
+                explanation = analyzer.explain(X, y)
+                storage = explanation.details["storage"]
+                matrix = explanation.to_frame("distances")
+                labels = explanation.details["labels"]
+                drift_locations = explanation.details["drift_windows"]
 
                 # Store results in session state
                 st.session_state.prototype_storage = storage

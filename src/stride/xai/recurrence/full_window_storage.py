@@ -1,19 +1,45 @@
+"""Storage of the windows of a stream with their prototypes, and the comparison of windows."""
+
 from __future__ import annotations
 
 from copy import deepcopy
 from typing import Literal
+
 import numpy as np
 import pandas as pd
 
-from stride.xai.recurrence.protree import TPrototypes, TDataBatch, TTarget
+from stride.exceptions import ConfigurationError
+from stride.validation import check_option
+from stride.xai.recurrence.protree import TDataBatch, TPrototypes, TTarget
 from stride.xai.recurrence.protree.explainers import TExplainer
+
+__all__ = ["WINDOW_MEASURES", "FullWindowStorage"]
+
+WINDOW_MEASURES: tuple[str, ...] = (
+    "centroid_displacement",
+    "minimal_distance",
+    "prototype_reassignment_impact",
+    "mutual_information",
+    "rand_index",
+    "completeness",
+    "fowlkes_mallows",
+)
+"""Measures that compare the prototypes of two windows. The first three are distances (0 for equal
+windows); the last four are similarities of the partitions the prototypes induce (higher is closer)."""
 
 
 class FullWindowStorage:
-    """Stores data for every window during the stream, enabling distance computations."""
+    """Keep every window of a stream with its prototypes and compare the windows with each other.
 
-    def __init__(self):
-        """Initialize storage for all windows."""
+    Attributes:
+        windows: Samples and labels of every stored window, by its number.
+        prototypes: Prototypes of every stored window: per class a list of samples.
+        explainers: Prototype selector of every stored window, or None. Needed for
+            `distance="tree"` only.
+        drift_detected: Whether drift was reported at the window, as given when it was stored.
+    """
+
+    def __init__(self) -> None:
         self.windows: dict[int, tuple[TDataBatch, TTarget]] = {}
         self.prototypes: dict[int, TPrototypes] = {}
         self.explainers: dict[int, TExplainer] = {}
@@ -39,7 +65,7 @@ class FullWindowStorage:
             Tuple of (x, y, prototypes, explainer)
         """
         if iteration not in self.windows:
-            raise ValueError(f"Window at iteration {iteration} not found")
+            raise ConfigurationError(f"Window at iteration {iteration} not found")
 
         x, y = self.windows[iteration]
         prototypes = self.prototypes[iteration]
@@ -224,4 +250,4 @@ class FullWindowStorage:
 
                 return mean_centroid_displacement(prototypes_a, prototypes_b)
 
-        return 0.0
+        raise ConfigurationError(f"measure must be one of {', '.join(WINDOW_MEASURES)}; got {measure!r}.")

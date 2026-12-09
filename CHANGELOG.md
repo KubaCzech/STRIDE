@@ -75,6 +75,9 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 | `visualization_and_correction(descriptions, error_rate, size, visualize=False)` returning a list of dictionaries | `summarize_drifts(descriptions, error_rate, size)` returning a data frame with the same columns and `detected_at` |
 | `visualization_and_correction(descriptions, error_rate, size, visualize=True)` | `plot_drift_detection(descriptions, error_rate, size)`, which returns the figure; call `.show()` on it |
 | `from stride.drift.binary_descriptor import ...`, `from stride.drift._types import DriftDescription` | `from stride.drift import ...` |
+| `prepare_dataset_from_generator`, `create_prototypes_for_stream`, `storage.compute_distance_matrix`, `cluster_windows` and `get_drift_from_clusters` called one after the other | `RecurringConceptAnalyzer(window_size, measure, ...).explain(X, y)`; the single functions remain |
+| `visualize_distance_matrix(matrix, drift_positions, title)` | `plot_distance_matrix(matrix, drift_positions, title)` or `explanation.plot("distance_matrix")` |
+| `from stride.xai.recurrence.methods import create_prototypes_for_stream, ...` | `from stride.xai.recurrence import ...` |
 
 ### Changed
 - **Data-layer detectors follow the core contracts** (breaking; see the migration table). `DescriptiveStatisticsDriftDetector` is now `DescriptiveStatisticsDetector` and `StatisticalTestsDriftDetector` is `StatisticalTestsDetector`:
@@ -132,6 +135,14 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - `generate_error_stream` accepts data frames and series as well as arrays.
     - The module `stride.drift.binary_descriptor` (690 lines) is split into `descriptor`, `detection`, `visualization` and `_changepoints`.
     - The method is unchanged. 1057 recorded comparisons (seven error streams with six detectors, four lookback and three lookforward methods, both directions of change, burn-in and ADWIN parameters; the drift and warning flags of every element with `DualADWIN`; the summary tables; the error stream of a classifier) give the same descriptions and flags as before.
+- **The recurring concept analysis has an analyzer** (see the migration table). `RecurringConceptAnalyzer` is the analyzer of the explanation layer for a stream cut into windows:
+    - `explain(X, y)` takes the stream as a data frame or an array, cuts it into windows of `window_size`, trains a copy of the online forest, selects the prototypes of every window, computes the distances between the windows and clusters them. It returns an `Explanation` with the tables `windows` (concept of every window, where it changes and where an earlier concept returns), `concepts` (windows and occurrences of every concept) and `distances`, the figures `timeline`, `distance_matrix` and `prototypes`, and the `FullWindowStorage` under `details["storage"]`.
+    - The parameters (`measure`, `strategy`, `alpha`, `fallback_alpha`, `min_cluster_size`, `fix_outliers`, `median_filter_width`, the model) are constructor parameters and are validated when `explain` runs. The analyzer accepts the three distances; the four similarity measures of `FullWindowStorage` are not offered because a similarity is not a distance to cluster on.
+    - The method is unchanged: on 248 recorded comparisons (four streams, two forests, frames and arrays, three distances, two strategies, three clustering settings) the prototypes, the distance matrices, the concepts and the drift windows are the same as with the functions called by hand.
+    - The prototype analysis tab of the dashboard runs the analyzer. It no longer repeats the pipeline in its own code and shows one progress message instead of a bar per window.
+- `visualize_distance_matrix` is renamed to `plot_distance_matrix`.
+- `create_prototypes_for_stream` takes `alpha` and `fallback_alpha` (they were fixed at 0.01 and 0.05) and `cluster_windows` takes `min_cluster_size` (fixed at 3).
+- `FullWindowStorage` raises `ConfigurationError` for an unknown measure. It returned the distance 0.0, so a misspelled measure gave a matrix of zeros. An unknown window number raises `ConfigurationError` as well (a `ValueError` as before).
 
 ### Added
 - **Core contracts for the analyzers** (first step of the unified API for 1.0.0):
@@ -161,6 +172,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `__all__` in `stride.xai.boundary` and `stride.xai.importance` lists the plotting functions when Matplotlib is installed.
 - `stride.drift.create_detector` builds a detector of river by its name; `DETECTOR_TYPES`, `LOOKBACK_METHODS`, `LOOKFORWARD_METHODS` and `DRIFT_SUMMARY_COLUMNS` list the accepted names and the columns of the drift summary.
 - `__all__` of `stride.drift` lists `run_drift_detection`, `generate_error_stream` and the other functions; they could be imported but were not listed.
+- `stride.xai.recurrence` exports `create_prototypes_for_stream`, `prepare_dataset_from_generator`, `median_mask`, `median_mask_2d`, `threshold_test` and `clustered_labels_accuracy`, which had to be imported from `stride.xai.recurrence.methods`, and lists the plotting functions in `__all__` when Matplotlib is installed. `MEASURES`, `STRATEGIES` and `WINDOW_MEASURES` list the accepted names.
 
 ### Removed
 - **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.

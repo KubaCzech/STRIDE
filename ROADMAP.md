@@ -11,7 +11,7 @@ Baseline: version 0.4.0, commit `77400da` (2026-12-08).
 | 0 | Decisions and API inventory | done |
 | 1 | Repository cleanup | done |
 | 2 | Test and CI safety net | done |
-| 3 | Unified public API | in progress: core contracts, the data-layer detectors, the cluster detector, the two explainers for window pairs and the error-rate descriptor done |
+| 3 | Unified public API | in progress: core contracts, the data-layer detectors, the cluster detector, the two explainers for window pairs, the error-rate descriptor and the recurring concept analyzer done; every analyzer is on the contracts |
 | 4 | Dashboard as a thin client | not started |
 | 5 | Quality tooling | not started |
 | 6 | Documentation, README and images | not started |
@@ -239,16 +239,16 @@ Branches: `refactor/stage-2-ci-matrix`, `refactor/stage-2-tests`
 
 **Goal.** A user learns one contract and can use every method. Classes where there is state, functions where there is none.
 
-Branches: `refactor/stage-3-<topic>`, one per bullet group. Done so far: `refactor/stage-3-core`, `refactor/stage-3-data-layer`, `refactor/stage-3-clustering`, `refactor/stage-3-explainers`, `refactor/stage-3-error-rate`.
+Branches: `refactor/stage-3-<topic>`, one per bullet group. Done so far: `refactor/stage-3-core`, `refactor/stage-3-data-layer`, `refactor/stage-3-clustering`, `refactor/stage-3-explainers`, `refactor/stage-3-error-rate`, `refactor/stage-3-recurrence`.
 
-- [ ] Implement the class hierarchy described under "Class hierarchy" below. Today the entry methods are `detect(stat_type, thr)`, `detect(test_type)`, `detect()`, `analyze(...)` and two `compute_*` methods, returning `tuple[bool, dict]`, `bool` or `dict[str, Any]`.
+- [x] Implement the class hierarchy described under "Class hierarchy" below. Today the entry methods are `detect(stat_type, thr)`, `detect(test_type)`, `detect()`, `analyze(...)` and two `compute_*` methods, returning `tuple[bool, dict]`, `bool` or `dict[str, Any]`.
     - [x] The contracts: `stride.base` (`DriftAnalyzer`, the three input shapes, the three layer mixins), `stride.results` (`DetectionResult`, `DriftDescription`, `Explanation`) and `stride.validation`.
     - [x] `DualADWIN` (model layer, stream). It was moved first because nothing in its behaviour had to change.
     - [x] `DescriptiveStatisticsDetector` and `StatisticalTestsDetector` (data layer, window pair; formerly `DescriptiveStatisticsDriftDetector` and `StatisticalTestsDriftDetector`), together with the detector issues listed below. Their plots, the two dashboard tabs, the documentation and the four notebooks use the new API.
     - [x] `ClusterDriftDetector` (data and explanation layers; formerly `ClusterBasedDriftDetector`). `detect` returns a `DetectionResult`, `explain` an `Explanation` without the permutation test. The method did not change: 85 recorded comparisons give the same decisions, strengths, p-values, cluster IDs and flags. The dashboard tab, the documentation and three notebooks use the new API.
     - [x] `DecisionBoundaryExplainer` and `FeatureImportanceExplainer` (explanation layer; formerly `DecisionBoundaryDriftAnalyzer` and `FeatureImportanceDriftAnalyzer`). `explain` returns an `Explanation`; the classifier is an unfitted instance that is copied for every fit. The methods did not change: 56 recorded analyses give the same grids, rules, drift loci and importance scores. The localization of the drift locus became two functions (`confidence_locus`, `conformal_locus`). The two dashboard tabs, the documentation and the notebook use the new API.
     - [x] `ErrorRateDriftDescriptor` (model layer, stream; formerly `BinaryErrorDriftDescriptor`). The detector is a template that is copied at every reset; `describe` and `describe_all` replace the loop with `post_process_drift_ends`; the onset and end estimates are functions; the table and the figure of the drifts are separate and change nothing. The method did not change: 1057 recorded comparisons give the same descriptions and flags. The dashboard tab, the documentation and two notebooks use the new API.
-    - [ ] The recurring concept analysis (explanation layer, window sequence).
+    - [x] `RecurringConceptAnalyzer` (explanation layer, window sequence): one call for the steps that the dashboard and the notebook repeated by hand (windows, prototypes, distances, clusters). The steps stay public functions. The method did not change: 248 recorded comparisons give the same prototypes, distances, concepts and drift windows.
 - [ ] Decide whether the package layout follows the layers (for example `stride.data`, `stride.model`, `stride.explain` instead of `xai.stats`, `drift`, `xai.boundary`, ...). Version 1.0.0 is the one moment to rename.
 - [x] Try the published `protree` as a dependency in place of the copy (decision 3). Result: the copy stays. `protree` 0.1.2 (the newest release, November 2025) installs next to NumPy 2.4 and 2.5 because it declares no version limits, but its prototype selection calls `np.in1d`, which NumPy 2.4 removed, and it has the defect in `_l2_distance_matrix` that stage 2 fixed in the copy. `THIRD_PARTY_NOTICES.md` lists the seven changes of the copy; if the author releases a fixed version, the copy can be replaced by the dependency without touching the public API.
 - [ ] Result objects (dataclasses) instead of nested dictionaries under different names (`stat_shifts`, `drift_details`, `drift_flag`, `drift_flags`), with a conversion to a data frame. `ClusterBasedDriftDetector` alone exposed 44 public attributes. Done for the two statistics detectors, the cluster detector and the decision boundary and feature importance explainers (`DecisionMap`, `DisagreementAnalysis`, `ImportanceScores`); open for the error rate and recurrence analyzers.

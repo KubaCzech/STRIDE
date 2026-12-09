@@ -386,7 +386,7 @@ def plot_window_detail(storage: FullWindowStorage, window_nr: int):
     print(f"\n{'=' * 60}\n")
 
 
-def visualize_distance_matrix(
+def plot_distance_matrix(
     matrix: pd.DataFrame, drift_positions: list[int] | None = None, title: str = "Window Distance Matrix"
 ) -> Figure:
     """Visualize the distance matrix as a heatmap.

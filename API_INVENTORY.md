@@ -98,11 +98,11 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
         - Lookback and lookforward methods answer differently for the same detection: on a step from no errors to only errors at sample 300 (detection at 400) the onset is 301 with `cusum`, 280 with `gradient` and 250 with `threshold`; without a change they return the start of the lookback window, not "no onset".
         - On a degrading stream (error rate 5 % to 50 %) `FHDDM` with confidence 1e-6 reports nothing, and `EDDM` reports several drifts and raises a false alarm on a stable stream.
     - *Explanation layer, `stride.xai.recurrence`.*
-        - `compute_distance_matrix` writes 0 on the diagonal and mirrors the upper triangle also for `mutual_information`, `rand_index`, `completeness` and `fowlkes_mallows`, which are similarities (the highest value means identical windows) and are not all symmetric.
+        - `compute_distance_matrix` writes 0 on the diagonal and mirrors the upper triangle also for `mutual_information`, `rand_index`, `completeness` and `fowlkes_mallows`, which are similarities (the highest value means identical windows) and are not all symmetric. Open: `RecurringConceptAnalyzer` accepts only the three distances; the storage still builds the matrix this way for the similarities.
         - `threshold_test` loops over `range(i - 1)` and never compares neighbouring windows.
-        - An unknown measure gives 0.0 instead of an error.
+        - An unknown measure gives 0.0 instead of an error. Fixed in stage 3: `ConfigurationError`.
         - `plot_window_detail` prints and returns nothing; the other plots return a figure.
-        - `create_prototypes_for_stream` stores `explainer=None` and `drift=False` for every window.
+        - `create_prototypes_for_stream` stores `explainer=None` and `drift=False` for every window. Still so: `RecurringConceptAnalyzer` therefore offers neither `distance="tree"` nor the four similarity measures.
     - *Explanation layer, `stride.xai.importance`.*
         - SHAP draws its sample with the global NumPy generator and ignores `random_state`; LIME reseeds the global generator. Fixed in stage 3.
         - The plot of the predictive importance shift says "NN" in its titles and legend for every model. Fixed in stage 3.
