@@ -11,6 +11,7 @@ import stride
 from stride.datasets import DATASETS, BaseDataset, DatasetRegistry, ImportedCSVDataset, RiverDataset, RiverDatasetType
 from stride.exceptions import (
     ConfigurationError,
+    DataValidationError,
     DimensionalityError,
     DriftDetectionError,
     OptionalDependencyError,
@@ -21,7 +22,14 @@ from stride.models import MODELS, BaseModel
 
 class TestExceptions(unittest.TestCase):
     def test_every_exception_derives_from_the_base(self):
-        for exception in (OptionalDependencyError, DriftDetectionError, DimensionalityError, ConfigurationError):
+        exceptions = (
+            OptionalDependencyError,
+            DriftDetectionError,
+            DimensionalityError,
+            DataValidationError,
+            ConfigurationError,
+        )
+        for exception in exceptions:
             with self.subTest(exception=exception.__name__):
                 self.assertTrue(issubclass(exception, StrideError))
                 self.assertIs(getattr(stride, exception.__name__), exception)

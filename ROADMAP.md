@@ -11,7 +11,7 @@ Baseline: version 0.4.0, commit `77400da` (2026-12-08).
 | 0 | Decisions and API inventory | done |
 | 1 | Repository cleanup | done |
 | 2 | Test and CI safety net | done |
-| 3 | Unified public API | not started |
+| 3 | Unified public API | in progress: core contracts done, analyzers next |
 | 4 | Dashboard as a thin client | not started |
 | 5 | Quality tooling | not started |
 | 6 | Documentation, README and images | not started |
@@ -239,16 +239,22 @@ Branches: `refactor/stage-2-ci-matrix`, `refactor/stage-2-tests`
 
 **Goal.** A user learns one contract and can use every method. Classes where there is state, functions where there is none.
 
-Branches: `refactor/stage-3-<topic>`, one per bullet group
+Branches: `refactor/stage-3-<topic>`, one per bullet group. Done so far: `refactor/stage-3-core`.
 
 - [ ] Implement the class hierarchy described under "Class hierarchy" below. Today the entry methods are `detect(stat_type, thr)`, `detect(test_type)`, `detect()`, `analyze(...)` and two `compute_*` methods, returning `tuple[bool, dict]`, `bool` or `dict[str, Any]`.
+    - [x] The contracts: `stride.base` (`DriftAnalyzer`, the three input shapes, the three layer mixins), `stride.results` (`DetectionResult`, `DriftDescription`, `Explanation`) and `stride.validation`.
+    - [x] `DualADWIN` (model layer, stream). It was moved first because nothing in its behaviour had to change.
+    - [ ] `DescriptiveStatisticsDriftDetector` and `StatisticalTestsDriftDetector` (data layer), together with the detector issues listed below.
+    - [ ] `ClusterBasedDriftDetector` (data and explanation layers).
+    - [ ] `DecisionBoundaryDriftAnalyzer` and `FeatureImportanceDriftAnalyzer` (explanation layer).
+    - [ ] `BinaryErrorDriftDescriptor` (model layer) and the recurring concept analysis (explanation layer, window sequence).
 - [ ] Decide whether the package layout follows the layers (for example `stride.data`, `stride.model`, `stride.explain` instead of `xai.stats`, `drift`, `xai.boundary`, ...). Version 1.0.0 is the one moment to rename.
-- [ ] Try the published `protree` as a dependency in place of the copy (decision 3).
+- [x] Try the published `protree` as a dependency in place of the copy (decision 3). Result: the copy stays. `protree` 0.1.2 (the newest release, November 2025) installs next to NumPy 2.4 and 2.5 because it declares no version limits, but its prototype selection calls `np.in1d`, which NumPy 2.4 removed, and it has the defect in `_l2_distance_matrix` that stage 2 fixed in the copy. `THIRD_PARTY_NOTICES.md` lists the seven changes of the copy; if the author releases a fixed version, the copy can be replaced by the dependency without touching the public API.
 - [ ] Result objects (dataclasses) instead of nested dictionaries under different names (`stat_shifts`, `drift_details`, `drift_flag`, `drift_flags`), with a conversion to a data frame. `ClusterBasedDriftDetector` alone exposes 44 public attributes.
 - [ ] Stateless code as functions: statistics, metrics, matching, plotting.
 - [ ] One signature convention for the plotting functions: the same argument order, an optional `ax`, no unused `show` parameter, always returning a `Figure`.
 - [ ] One `generate` contract for the 16 dataset classes, and the dashboard-only methods (`display_name`, `get_settings_schema`) separated from the generators.
-- [ ] Input validation in one place, raising the exceptions of `stride.exceptions`.
+- [ ] Input validation in one place, raising the exceptions of `stride.exceptions`. The place exists (`stride.validation`, used through `WindowPairAnalyzer._validate_windows` and `WindowSequenceAnalyzer._split_windows`); every analyzer uses it once it is moved to the contracts.
 - [ ] Split the long modules (`clustering/clustering.py` 607 lines, `drift/binary_descriptor.py` 670 lines) along their responsibilities.
 - [ ] Fix the detector issues found in the INSECTS analysis:
     - `DescriptiveStatisticsDriftDetector` flags only increases of a statistic;
@@ -281,7 +287,7 @@ The class names are proposals; the present names map onto them in the migration 
 
 | Class | Responsibility |
 | :--- | :--- |
-| `DriftAnalyzer` | Identity and configuration: name, the layers of the class (collected from its mixins), parameters with `get_params`/`set_params` and a readable `repr`, and the settings schema from which the dashboard builds its forms. No data handling. |
+| `DriftAnalyzer` | Identity and configuration: name, the layers of the class (collected from its mixins), parameters with `get_params`/`set_params` and a readable `repr` (inherited from scikit-learn's `BaseEstimator`), and `default_params()`, from which the dashboard builds its forms. The core holds no form schema, in line with the rule that it contains no UI code. No data handling. |
 | `WindowPairAnalyzer` | Everything that five classes repeat today: validation of the two windows, conversion to data frames, feature names, the list of classes including classes missing from one window and non-numeric labels. |
 | `StreamAnalyzer` | Online processing: `update(x)`, `reset()`, and a loop over a whole stream. |
 | `WindowSequenceAnalyzer` | Splitting a stream into windows and keeping results per window. |
@@ -292,7 +298,9 @@ The class names are proposals; the present names map onto them in the migration 
 Rules:
 
 - **Parameters in the constructor, data in the method** (confirmed by the owner): `Detector(alpha=0.05).detect(X_before, y_before, X_after, y_after)`. Today the data go into the constructor, so every comparison needs a new object and the dashboard cannot describe a detector before it has data. A configured object is reused for any number of window pairs.
-- **Results are objects**, returned by the method and kept as `result_`. They replace the nested dictionaries and convert to a data frame.
+- **Results are objects**, returned by the method and kept as `result_` (detection) or `explanation_` (explanation). They replace the nested dictionaries and convert to a data frame with `to_frame()`. An `Explanation` draws its figures on request with `plot(name)`, so the plotting functions stay stateless functions.
+- **Entry methods name their inputs.** A concrete class writes `detect(X_before, y_before, X_after, y_after)` itself and starts it with `self._validate_windows(...)`; the mixins only declare the method. The signature is then visible in the documentation and in an editor, at the cost of three repeated lines per class.
+- **Validation errors are `ValueError`s.** `DimensionalityError` (shape), `DataValidationError` (content) and `ConfigurationError` (parameter) derive from `StrideError` and from `ValueError`, so replacing the 53 plain `ValueError`s does not break code that catches them.
 - **A class can belong to two layers.** `ClusterDriftDetector` implements `detect` and `explain`; its explanation (which clusters were tracked, appeared or disappeared) comes from the same computation as its decision.
 - **Mixins are listed first**, as in scikit-learn: `class ClusterDriftDetector(DataLayerMixin, ExplanationLayerMixin, WindowPairAnalyzer)`.
 - **Three levels at most.** The mixins define the contract of a layer; the intermediate classes hold the code that depends on the shape of the input. Stateless helpers (statistics, matching, plotting) stay functions.

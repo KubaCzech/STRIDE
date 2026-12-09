@@ -5,9 +5,10 @@ A comprehensive research framework for detecting, characterizing, and explaining
 concept drift in machine learning pipelines.
 """
 
-from . import common, datasets, drift, models, plotting, xai
+from . import base, common, datasets, drift, models, plotting, results, validation, xai
 from .exceptions import (
     ConfigurationError,
+    DataValidationError,
     DimensionalityError,
     DriftDetectionError,
     OptionalDependencyError,
@@ -18,6 +19,7 @@ from .exceptions import (
 from .datasets import DriftBlender, FeatureMatcher, SemiSyntheticDriftDataset
 from .drift import BinaryErrorDriftDescriptor
 from .models import MODELS, BaseModel, MLPModel, RandomForestModel
+from .results import DetectionResult, DriftDescription, Explanation
 from .xai import (
     ClusterBasedDriftDetector,
     DecisionBoundaryDriftAnalyzer,
@@ -30,11 +32,14 @@ __version__ = "0.4.0"
 __all__ = [
     "__version__",
     # Subpackages
+    "base",
     "common",
     "datasets",
     "drift",
     "models",
     "plotting",
+    "results",
+    "validation",
     "xai",
     # Datasets & Semi-Synthetic Drift
     "DriftBlender",
@@ -46,6 +51,10 @@ __all__ = [
     "DecisionBoundaryDriftAnalyzer",
     "DescriptiveStatisticsDriftDetector",
     "FeatureImportanceDriftAnalyzer",
+    # Results
+    "DetectionResult",
+    "DriftDescription",
+    "Explanation",
     # Models
     "BaseModel",
     "MLPModel",
@@ -55,6 +64,7 @@ __all__ = [
     "StrideError",
     "DriftDetectionError",
     "DimensionalityError",
+    "DataValidationError",
     "ConfigurationError",
     "OptionalDependencyError",
 ]

@@ -1,6 +1,10 @@
 import unittest
-from river.drift import ADWIN as RiverADWIN
 
+import numpy as np
+from river.drift import ADWIN as RiverADWIN
+from sklearn.base import clone
+
+from stride.base import Layer, ModelLayerMixin, StreamAnalyzer
 from stride.drift import ADWIN, DualADWIN, BinaryErrorDriftDescriptor
 from stride.drift.binary_descriptor import DriftDescription
 
@@ -66,6 +70,64 @@ class TestADWINUnit(unittest.TestCase):
         for _ in range(50):
             dual.update(1)
         self.assertAlmostEqual(dual.estimation, 1.0)
+
+
+class TestDualADWINContract(unittest.TestCase):
+    """DualADWIN as a model-layer analyzer of a stream (`stride.base`)."""
+
+    @staticmethod
+    def _errors() -> list[int]:
+        rng = np.random.default_rng(0)
+        return np.concatenate([rng.random(600) < 0.05, rng.random(600) < 0.5]).astype(int).tolist()
+
+    def test_it_is_a_stream_analyzer_of_the_model_layer(self):
+        self.assertTrue(issubclass(DualADWIN, StreamAnalyzer))
+        self.assertTrue(issubclass(DualADWIN, ModelLayerMixin))
+        self.assertEqual(DualADWIN.layers(), (Layer.MODEL,))
+        self.assertEqual((DualADWIN.name, DualADWIN.display_name), ("dual_adwin", "Dual ADWIN"))
+
+    def test_parameters(self):
+        dual = DualADWIN(delta_warn=0.1, clock=16)
+
+        self.assertEqual(dual.get_params()["delta_warn"], 0.1)
+        self.assertEqual(repr(dual), "DualADWIN(clock=16, delta_warn=0.1)")
+        self.assertEqual(DualADWIN.default_params()["delta_drift"], 0.002)
+        self.assertEqual(clone(dual).adwin_warn.delta, 0.1)
+
+    def test_process_finds_the_degradation_and_describes_it(self):
+        dual = DualADWIN()
+        self.assertIsNone(dual.describe())
+
+        detections = dual.process(self._errors())
+
+        self.assertEqual(len(detections), 1)
+        self.assertGreater(detections[0], 600)
+        self.assertLess(detections[0], 700)
+        self.assertEqual(dual.n_seen_, 1200)
+        description = dual.describe()
+        self.assertEqual(description.detected_at, detections[0])
+        self.assertGreater(description.error_rate_at_detection, 0.05)
+
+    def test_process_gives_the_same_detections_as_updates(self):
+        errors = self._errors()
+        by_updates = DualADWIN()
+        detected = []
+        for position, error in enumerate(errors):
+            by_updates.update(error)
+            if by_updates.drift_detected:
+                detected.append(position)
+
+        self.assertEqual(DualADWIN().process(errors), detected)
+
+    def test_new_parameters_rebuild_the_detectors(self):
+        dual = DualADWIN()
+        dual.process(self._errors())
+
+        dual.set_params(delta_drift=0.01)
+
+        self.assertEqual(dual.adwin_drift.delta, 0.01)
+        self.assertEqual((dual.n_seen_, dual.width), (0, 0))
+        self.assertIsNone(dual.describe())
 
 
 class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):

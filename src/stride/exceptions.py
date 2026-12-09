@@ -37,12 +37,25 @@ class OptionalDependencyError(StrideError):
 
 
 class DriftDetectionError(StrideError):
-    """Raised when drift detection calculation fails or inputs are invalid."""
+    """Raised when a drift computation fails on data that passed validation."""
 
 
-class DimensionalityError(StrideError):
-    """Raised when input feature dimensions violate method constraints (e.g. n_features < 2)."""
+class DimensionalityError(StrideError, ValueError):
+    """Raised when an input has a wrong shape.
+
+    Examples: features that are not two-dimensional, windows with different numbers of features,
+    labels whose number differs from the number of samples, or too few samples or features for
+    the method. It is also a `ValueError`.
+    """
 
 
-class ConfigurationError(StrideError):
-    """Raised when invalid parameters or configurations are provided."""
+class DataValidationError(StrideError, ValueError):
+    """Raised when an input has the right shape but wrong content.
+
+    Examples: non-numeric features, missing values, or two windows with different feature names.
+    It is also a `ValueError`.
+    """
+
+
+class ConfigurationError(StrideError, ValueError):
+    """Raised when a parameter has a value that is not allowed. It is also a `ValueError`."""
