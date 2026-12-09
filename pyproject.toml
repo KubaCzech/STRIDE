@@ -47,6 +47,9 @@ dependencies = [
     "seaborn",
 ]
 
+[project.scripts]
+stride-dashboard = "stride.dashboard.cli:main"
+
 [project.urls]
 Homepage = "https://michalredm.github.io/stride-website/"
 Documentation = "https://kubaczech.github.io/STRIDE/"
@@ -121,8 +124,6 @@ name = "stride"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# The dashboard is imported from the repository root until it becomes part of the package.
-pythonpath = ["."]
 addopts = "-ra"
 
 [tool.coverage.run]
@@ -157,5 +158,5 @@ convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D417"]
-"dashboard/*" = ["D417"]
+"src/stride/dashboard/*" = ["D417"]
 "src/stride/stats/visualization.py" = ["D417"]  # Wrapped by @plot decorator: docstrings document wrapper (X_before, etc.) not inner helper parameters (ax, old_vals, etc.)

@@ -5,7 +5,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from dashboard.utils import accepted_params, default_dataset_params
+from stride.dashboard.utils import accepted_params, default_dataset_params
 from stride.datasets import (
     DATASETS,
     DatasetRegistry,

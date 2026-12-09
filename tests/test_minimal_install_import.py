@@ -134,6 +134,8 @@ class TestMinimalInstallImport(unittest.TestCase):
 
 
 # Imports every module of `stride` in a fresh interpreter in which the optional packages cannot be imported.
+# The modules of the dashboard need Streamlit by design and are left out; the package itself and its start
+# command are not, because the command has to report the missing extra.
 _IMPORT_ALL_WITHOUT_OPTIONAL = """
 import importlib, pkgutil, sys
 
@@ -144,6 +146,8 @@ import stride
 
 failed = []
 for module in pkgutil.walk_packages(stride.__path__, "stride."):
+    if module.name.startswith("stride.dashboard.") and module.name != "stride.dashboard.cli":
+        continue
     try:
         importlib.import_module(module.name)
     except Exception as error:

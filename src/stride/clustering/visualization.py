@@ -17,6 +17,7 @@ from matplotlib.colors import ListedColormap, BoundaryNorm
 from stride.common import DataDimensionsReducer, ReducerType
 from stride.exceptions import DataValidationError
 from stride.plotting._axes import figure_and_axes
+from stride.plotting._labels import format_class_label
 from stride.results import DetectionResult, Explanation
 
 from .statistics import STATISTICS
@@ -71,14 +72,6 @@ MISSING_COLOR = "#7f8c8d"
 def cluster_color(label: int) -> str:
     """Colour of a cluster ID; the palette repeats for IDs beyond its length."""
     return colors[int(label) % len(colors)]
-
-
-def _class_name(label) -> str:
-    """Display name of a class label: integral numbers without decimals, others as-is."""
-    if isinstance(label, (int, float, np.integer, np.floating)) and not isinstance(label, (bool, np.bool_)):
-        if float(label).is_integer():
-            return str(int(label))
-    return str(label)
 
 
 def _axis_labels(X) -> tuple[str, str]:
@@ -275,7 +268,7 @@ def plot_clusters_by_class(
 
         mask_before = np.array(y_before) == cl
         _plot_clusters(
-            X_before[mask_before], cluster_labels_before[mask_before], title=f"Before Drift – Class {_class_name(cl)}"
+            X_before[mask_before], cluster_labels_before[mask_before], title=f"Before Drift – Class {format_class_label(cl)}"
         )
 
         # second data block
@@ -283,7 +276,9 @@ def plot_clusters_by_class(
         plt.sca(ax_after)
 
         mask_after = np.array(y_after) == cl
-        _plot_clusters(X_after[mask_after], cluster_labels_after[mask_after], title=f"After Drift – Class {_class_name(cl)}")
+        _plot_clusters(
+            X_after[mask_after], cluster_labels_after[mask_after], title=f"After Drift – Class {format_class_label(cl)}"
+        )
         # Shared axes hide the tick labels of the right panel by default.
         ax_after.tick_params(labelleft=True)
 
@@ -709,7 +704,7 @@ def plot_cluster_changes_by_class(
                     markeredgecolor="black",
                     markeredgewidth=1.3,
                 )
-        ax.set_title(f"Class {_class_name(cl)}")
+        ax.set_title(f"Class {format_class_label(cl)}")
         summary = "\n".join(f"{n} {state}" for state, n in counts.items())
         box = {"facecolor": "white", "alpha": 0.75, "edgecolor": "none", "pad": 2}
         ax.text(

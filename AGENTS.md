@@ -8,7 +8,7 @@ Welcome to the **STRIDE** (Explainable AI & Drift Detection Framework) repositor
 
 STRIDE is a research framework and interactive **Streamlit dashboard** for detecting, characterizing, and explaining concept drift in machine learning pipelines using Explainable AI (xAI). It combines synthetic stream generation, statistical drift detection, decision boundary shifts, feature importance shifts (SHAP/permutation), clustering dynamics, and prototype-based recurring concept analysis.
 
-The codebase is split into core algorithmic modules under `src/` and an interactive multi-tab application under `dashboard/`.
+The codebase is one package under `src/stride/`: the core algorithmic modules, and an interactive multi-tab application in the subpackage `stride.dashboard` (`src/stride/dashboard/`), the only part that knows Streamlit.
 
 ---
 
@@ -20,7 +20,7 @@ Before writing or modifying any code, identify your target area and **read the c
 | :--- | :--- | :--- | :--- |
 | **Python Package & Core API** | `src/stride/**`, `src/**`, `pyproject.toml` | [`.agents/rules/python_package_standards.md`](.agents/rules/python_package_standards.md)<br>[`.agents/rules/documentation_standards.md`](.agents/rules/documentation_standards.md)<br>[`.agents/rules/ml_and_drift_standards.md`](.agents/rules/ml_and_drift_standards.md) | • Standard PyPA `src/stride/` layout<br>• Zero Streamlit UI logic in core<br>• No `plt.show()` in library; return `Figure`/`Axes` |
 | **Documentation & API Reference** | `docs/**`, `mkdocs.yml`, `src/stride/**` | [`.agents/rules/documentation_standards.md`](.agents/rules/documentation_standards.md) | • Google-style docstrings only<br>• No type duplication in docstrings<br>• Zero broken links with `mkdocs build --strict`<br>• Sync `docs/api/*.md` with new modules |
-| **Streamlit Dashboard & UI** | `dashboard/**`, `streamlit_app.py` | [`.agents/rules/dashboard_standards.md`](.agents/rules/dashboard_standards.md)<br>[`.agents/skills/developing-with-streamlit/SKILL.md`](.agents/skills/developing-with-streamlit/SKILL.md) | • Isolate model/dataset state per key<br>• Use `width="stretch"` (no `use_container_width`)<br>• Gating expensive computation with `st.fragment`/`st.form` |
+| **Streamlit Dashboard & UI** | `src/stride/dashboard/**` | [`.agents/rules/dashboard_standards.md`](.agents/rules/dashboard_standards.md)<br>[`.agents/skills/developing-with-streamlit/SKILL.md`](.agents/skills/developing-with-streamlit/SKILL.md) | • Isolate model/dataset state per key<br>• Use `width="stretch"` (no `use_container_width`)<br>• Gating expensive computation with `st.fragment`/`st.form` |
 | **ML Models, Drift & xAI** | `src/stride/**`, `src/**` | [`.agents/rules/ml_and_drift_standards.md`](.agents/rules/ml_and_drift_standards.md)<br>[`.agents/context/architecture.md`](.agents/context/architecture.md) | • Fixed random seeds for stream reproducibility<br>• Consistent interface for data generators (`X, y`)<br>• Handle high-dimensional projections cleanly |
 | **CI, Linting & Testing** | `.github/workflows/**`, `tests/**` | [`.agents/rules/ci_standards.md`](.agents/rules/ci_standards.md) | • Pass ruff check and ruff format with zero errors<br>• All tests pass via `unittest discover tests`<br>• `mkdocs build --strict` passes with 0 warnings |
 | **Agent Context & Config** | `.agents/**`, `AGENTS.md` | [`.agents/rules/agent_maintenance_standards.md`](.agents/rules/agent_maintenance_standards.md)<br>[`.agents/skills/agent-maintenance/SKILL.md`](.agents/skills/agent-maintenance/SKILL.md) | • Update `acs.yaml` triggers on new paths<br>• Maintain roadmap status in `project_context.md` |
@@ -51,7 +51,7 @@ Always run these commands with the project virtual environment activated (`.venv
 
 | Purpose | Working Directory | Command |
 | :--- | :--- | :--- |
-| **Run Dashboard** | Root | `streamlit run dashboard/app.py` |
+| **Run Dashboard** | Root | `stride-dashboard` (or `python -m stride.dashboard`) |
 | **Lint (Ruff)** | Root | `ruff check .` |
 | **Format Check (Ruff)** | Root | `ruff format --check .` |
 | **Run Tests** | Root | `pytest` (with coverage: `pytest --cov`) |
@@ -91,7 +91,7 @@ Always run these commands with the project virtual environment activated (`.venv
 - `AGENTS.md`: Master entry point & rule routing matrix (this file)
 - `README.md`: Public project documentation & research overview
 - `.github/`: GitHub configuration, Actions workflows (`ci.yml`), PR template, and issue templates
-- `dashboard/`: Streamlit dashboard (`app.py`, `components/`, `assets/`, `config/`, `views/`)
+- `src/stride/dashboard/`: Streamlit dashboard (`app.py`, `cli.py`, `components/`, `assets/`, `config/`)
 - `src/`: Core framework algorithms (`datasets`, `DDM`, `decision_boundary`, `feature_importance`, `clustering`, `recurrence`, `models`)
 - `tests/`: Automated test suite (`test_dashboard_regression.py`, etc.)
 - `.agents/`: Agent configuration, rules, context, and workspace skills

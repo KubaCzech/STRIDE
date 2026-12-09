@@ -3,9 +3,9 @@ import streamlit as st
 import pandas as pd
 from stride.datasets import DATASETS, reload_datasets, DatasetRegistry
 from stride.models import MODELS
-from dashboard.components.modals.dataset_settings import open_dataset_settings_modal
-from dashboard.components.modals.dataset_stitcher import open_dataset_stitcher_modal
-from dashboard.components.modals.model_settings import open_model_settings_modal
+from stride.dashboard.components.modals.dataset_settings import open_dataset_settings_modal
+from stride.dashboard.components.modals.dataset_stitcher import open_dataset_stitcher_modal
+from stride.dashboard.components.modals.model_settings import open_model_settings_modal
 
 
 def _render_import_dataset_modal(dataset_key):

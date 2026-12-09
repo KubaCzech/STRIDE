@@ -8,7 +8,7 @@ STRIDE includes a reactive [Streamlit](https://streamlit.io/) application design
 
 The dashboard is structured around strict separation of concerns:
 
-* **Decoupled Architecture**: All analytical algorithms and estimators reside under `src/stride/` without any Streamlit dependencies. The dashboard code under `dashboard/` handles exclusively UI layout, widget configuration, and state synchronization.
+* **Decoupled Architecture**: All analytical algorithms and estimators reside under `src/stride/` without any Streamlit dependencies. The dashboard code under `src/stride/dashboard/` (the subpackage `stride.dashboard`) handles exclusively UI layout, widget configuration, and state synchronization.
 * **Session State Isolation**: All stream datasets, model instances, and analytical outputs are isolated per execution context in `st.session_state`.
 * **Computation Gating**: Heavy computations (such as SSNP neural autoencoder training, SHAP value calculations, and distance matrix computations) are gated behind explicit calculation triggers (`st.form` and `st.fragment`) to prevent unnecessary full-page reruns on widget adjustments.
 
@@ -26,13 +26,19 @@ pip install "stride-xai[dashboard]"
 
 ### 2. Local Execution
 
-Run the Streamlit application from the repository root:
+The dashboard is part of the package (`stride.dashboard`) and starts with one command, from any directory:
 
 ```bash
-streamlit run dashboard/app.py
+stride-dashboard
 ```
 
-The application opens by default at `http://localhost:8501`.
+The application opens by default at `http://localhost:8501`. Options of `streamlit run` are passed on, for example `stride-dashboard --server.port 8502`; `python -m stride.dashboard` does the same as the command.
+
+Datasets that are uploaded or stitched in the dashboard are saved in the data directory of the user (`~/Library/Application Support/stride/datasets` on macOS, `%LOCALAPPDATA%\stride\datasets` on Windows, `~/.local/share/stride/datasets` elsewhere). Set the environment variable `STRIDE_DATA_DIR` to keep them somewhere else:
+
+```bash
+STRIDE_DATA_DIR=./my-datasets stride-dashboard
+```
 
 ### 3. Hosted Online Demonstration
 

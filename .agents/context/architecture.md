@@ -4,19 +4,19 @@
 
 The STRIDE framework is architected into three distinct layers:
 1. **Core Algorithmic Library (`src/stride/`)**: A clean, modular, PyPA-standard Python package (`stride-xai`) installable via pip/flit. It contains zero GUI/Streamlit code, uses typed exceptions, and returns pure data structures (`DataFrame`, `ndarray`, `dict`) or standard visualization handles (`Figure`, `Axes`).
-2. **Dashboard Configuration Layer (`dashboard/config/`)**: Decoupled UI schemas, widget state dictionaries, and interactive metadata that configure Streamlit controls without polluting the core API.
-3. **Interactive Streamlit Application (`dashboard/`)**: The multi-tab web application (`app.py`, `components/`) consuming `stride.*` and `dashboard.config.*`.
+2. **Dashboard Configuration Layer (`src/stride/dashboard/config/`)**: Decoupled UI schemas, widget state dictionaries, and interactive metadata that configure Streamlit controls without polluting the core API.
+3. **Interactive Streamlit Application (`src/stride/dashboard/`, imported as `stride.dashboard`)**: The multi-tab web application (`app.py`, `components/`) consuming the public API of `stride.*` and `stride.dashboard.config.*`. It ships in the same wheel, needs the `dashboard` extra, and starts with the command `stride-dashboard`. Nothing outside this subpackage imports Streamlit or `stride.dashboard`; `tests/test_dashboard_package.py` enforces both directions.
 
 ```
 ┌────────────────────────────────────────────────────────┐
 │                   Streamlit Dashboard                  │
-│                     (dashboard/)                       │
+│                 (src/stride/dashboard/)                │
 │  app.py ──► components/ (sidebar, data_gen, tabs...)   │
 └──────────────┬───────────────────────────┬─────────────┘
                │ imports                   │ imports
 ┌──────────────▼─────────────┐ ┌───────────▼─────────────┐
 │ Dashboard UI Config        │ │ STRIDE Core Package     │
-│ (dashboard/config/)        │ │ (src/stride/)           │
+│ (stride/dashboard/config/) │ │ (src/stride/)           │
 │ ├─ model_schemas.py        │ │ ├─ common/              │
 │ ├─ dataset_schemas.py      │ │ ├─ datasets/            │
 │ └─ __init__.py             │ │ ├─ drift/               │
@@ -40,7 +40,7 @@ The STRIDE framework is architected into three distinct layers:
 - **Linear Weight Inversion (LWI)**: Shifts feature attribution signs to benchmark explainer sensitivity.
 - **Semi-Synthetic Drift (Shaker Protocol)**: Slices and blends empirical datasets/cohorts (e.g. UCI Wine Quality Red -> White) via `FeatureMatcher` (exact, manual, statistical Wasserstein bipartite matching, PCA subspace projection) and `DriftBlender` (abrupt, gradual sigmoidal Bernoulli, incremental nearest-neighbor interpolation, recurring harmonic modulation) with ground-truth change-point annotations and drifting feature diagnostics.
 - **Registry**: Stream registry providing standardized instantiation, metadata, and semi-synthetic recipe persistence.
-- **Contract**: every dataset is a `BaseDataset`: parameters in the constructor, `generate(**overrides)` returns `(DataFrame, Series)`, an unknown parameter raises `ConfigurationError`. UI schemas and UI defaults of datasets belong to `dashboard/config/dataset_schemas.py`, never to the dataset classes.
+- **Contract**: every dataset is a `BaseDataset`: parameters in the constructor, `generate(**overrides)` returns `(DataFrame, Series)`, an unknown parameter raises `ConfigurationError`. UI schemas and UI defaults of datasets belong to `src/stride/dashboard/config/dataset_schemas.py`, never to the dataset classes.
 
 ### 2.2 Drift Detection (`stride.drift`)
 - Statistical tests and sequential error-rate monitors that track classification error over rolling windows and trigger warning/drift flags:

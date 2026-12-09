@@ -2,8 +2,8 @@
 
 import unittest
 
-from dashboard.config.dataset_schemas import DATASET_DEFAULT_PARAMS, DATASET_SETTINGS_SCHEMAS
-from dashboard.utils import accepted_params, default_dataset_params, generation_params, parse_drift_positions
+from stride.dashboard.config.dataset_schemas import DATASET_DEFAULT_PARAMS, DATASET_SETTINGS_SCHEMAS
+from stride.dashboard.utils import accepted_params, default_dataset_params, generation_params, parse_drift_positions
 from stride.datasets import DATASETS
 
 

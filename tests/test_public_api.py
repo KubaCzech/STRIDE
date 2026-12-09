@@ -9,6 +9,8 @@ import stride
 
 # Copies of third-party code (see THIRD_PARTY_NOTICES.md); they are kept as they are and are not public API.
 VENDORED = ("stride.recurrence.protree", "stride.datasets.protree_data")
+# The dashboard is an application, not a library: importing its script would run it.
+APPLICATION = ("stride.dashboard",)
 METHOD_PACKAGES = {
     "stride.stats": ["DescriptiveStatisticsDetector", "StatisticalTestsDetector"],
     "stride.clustering": ["ClusterDriftDetector"],
@@ -23,7 +25,7 @@ def _modules():
     """Yield `(name, module, is_package)` for `stride` and everything in it that can be imported."""
     yield "stride", stride, True
     for info in pkgutil.walk_packages(stride.__path__, "stride."):
-        if info.name.startswith(VENDORED):
+        if info.name.startswith(VENDORED + APPLICATION):
             continue
         try:
             module = importlib.import_module(info.name)

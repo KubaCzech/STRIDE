@@ -1,5 +1,6 @@
 """Data stream and feature distribution plotting utilities."""
 
+from ._labels import format_class_label
 from .stream import (
     plot_class_distribution,
     plot_class_share_over_time,
@@ -10,6 +11,7 @@ from .stream import (
 )
 
 __all__ = [
+    "format_class_label",
     "plot_class_distribution",
     "plot_class_share_over_time",
     "plot_data_stream",

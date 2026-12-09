@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 import matplotlib.pyplot as plt
 
+from stride.plotting import format_class_label
 from stride.results import DetectionResult
 from stride.clustering import (
     ClusterDriftDetector,
@@ -157,15 +158,6 @@ def _display_noise_check(result: DetectionResult, permutation_alpha: float):
         )
 
 
-def _class_name(label) -> str:
-    """Readable class label: integral numbers without decimals, anything else as text."""
-    if isinstance(label, (bool, np.bool_)):
-        return str(label)
-    if isinstance(label, (int, float, np.integer, np.floating)) and float(label).is_integer():
-        return str(int(label))
-    return str(label)
-
-
 def _format_shift(feature, value: float, statistic: str | None = None) -> str:
     """``"X1 +0.92σ"``, optionally with the statistic: ``"X1 std −0.31σ"``."""
     name = f"{feature} {statistic}" if statistic and statistic != "mean" else f"{feature}"
@@ -227,7 +219,7 @@ def _findings_dataframe(result: DetectionResult) -> pd.DataFrame:
         k = int(cluster["cluster"])
         share_old, share_new = cluster["share_before"], cluster["share_after"]
         row = {
-            "Class": _class_name(cluster["class"]),
+            "Class": format_class_label(cluster["class"]),
             "Cluster": k,
             "Size": f"{cluster['n_before']} → {cluster['n_after']}",
             "Share of Class": f"{share_old:.0%} → {share_new:.0%}",
@@ -358,7 +350,7 @@ def _cluster_overview_dataframe(result: DetectionResult) -> pd.DataFrame:
     return pd.DataFrame(
         {
             "Cluster": clusters["cluster"].astype(int),
-            "Class": clusters["class"].map(_class_name),
+            "Class": clusters["class"].map(format_class_label),
             "Status": clusters["status"],
             "Samples Before": clusters["n_before"].astype(int),
             "Samples After": clusters["n_after"].astype(int),
@@ -568,7 +560,7 @@ def _display_visualizations(
             st.info("No cluster is present in both windows, so there are no per-cluster feature changes to show.")
             return
         statistic = st.radio("Statistic", list(STATISTICS), horizontal=True, key="cluster_heatmap_statistic")
-        names = {int(k): f"{int(k)}\n(class {_class_name(cl)})" for k, cl in zip(tracked["cluster"], tracked["class"])}
+        names = {int(k): f"{int(k)}\n(class {format_class_label(cl)})" for k, cl in zip(tracked["cluster"], tracked["class"])}
         _show(plot_feature_shift_heatmap(result, statistic=statistic, cluster_names=names))
 
 

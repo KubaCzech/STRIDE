@@ -1,8 +1,8 @@
 import streamlit as st
 from stride.datasets import DatasetRegistry
-from dashboard.components.settings import render_settings_from_schema
-from dashboard.utils import accepted_params, generation_params, get_dataset_settings_schema
-from dashboard.config.dataset_schemas import get_dataset_available_settings
+from stride.dashboard.components.settings import render_settings_from_schema
+from stride.dashboard.utils import accepted_params, generation_params, get_dataset_settings_schema
+from stride.dashboard.config.dataset_schemas import get_dataset_available_settings
 
 
 def _get_preview_features(registry, selected_dataset, temp_dataset_params, window_length):

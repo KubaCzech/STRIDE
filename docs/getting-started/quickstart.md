@@ -117,7 +117,7 @@ By comparing attributions with and without target concatenation, analysts determ
 To inspect stream behavior interactively, launch the Streamlit dashboard:
 
 ```bash
-streamlit run dashboard/app.py
+stride-dashboard
 ```
 
 The application opens at `http://localhost:8501`, allowing visual exploration of sliding windows, 2D decision boundary projections, feature importance rankings, and cluster migration dynamics.

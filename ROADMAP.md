@@ -12,7 +12,7 @@ Baseline: version 0.4.0, commit `77400da` (2026-12-08).
 | 1 | Repository cleanup | done |
 | 2 | Test and CI safety net | done |
 | 3 | Unified public API | done on the branches `refactor/stage-3-*`; the points left for the owner are under [Open findings](#open-findings) |
-| 4 | Dashboard as a thin client | not started |
+| 4 | Dashboard as a thin client | in progress: the dashboard is a subpackage with a start command and a user data directory; the computation in the three large tabs is still to be moved |
 | 5 | Quality tooling | not started |
 | 6 | Documentation, README and images | not started |
 | 7 | Release 1.0.0 | not started |
@@ -349,7 +349,6 @@ Stage 3 recorded behaviour that looks wrong or undecided and did not change it, 
 *Dashboard (stage 4)*
 
 - The widget key `prototype_fix_outliers` is used by two different checkboxes ("Get max value sample as peak" in Drift Detection and "Fix Outlier Labels" in Prototype Analysis), so the two settings share one value.
-- `_class_name` exists four times: in `stats/visualization.py`, in `clustering/visualization.py`, and copied into two dashboard tabs.
 - The settings, stitching and import dialogs are not reached by the smoke test (5 to 10 % covered).
 
 *Notebooks and reproducibility (stage 6)*
@@ -364,12 +363,12 @@ Stage 3 recorded behaviour that looks wrong or undecided and did not change it, 
 
 Branches: `refactor/stage-4-dashboard-<tab>`
 
-- [ ] Move `dashboard/` to `src/stride/dashboard/` (decision 2), ship `styles.css` as package data, remove the `sys.path` manipulation in `app.py`.
-- [ ] One console command to start it after `pip install stride-xai[dashboard]`.
-- [ ] User data directory for uploaded datasets instead of `data/imported_datasets` relative to the working directory.
+- [x] Move `dashboard/` to `src/stride/dashboard/` (decision 2), ship `styles.css` as package data, remove the `sys.path` manipulation in `app.py`. Done on `refactor/stage-4-dashboard-package`: the wheel holds `stride/dashboard/` with `assets/styles.css`, and the app script runs from an installed wheel outside the repository.
+- [x] One console command to start it after `pip install stride-xai[dashboard]`. Done: `stride-dashboard` (also `python -m stride.dashboard`).
+- [x] User data directory for uploaded datasets instead of `data/imported_datasets` relative to the working directory. Done: `default_data_dir()`, configurable with `STRIDE_DATA_DIR`; reading the registry creates nothing.
 - [ ] Move the computation out of the tab modules into `stride`: `prototype_analysis.py` (884 lines), `clustering_analysis.py` (631), `drift_detection.py` (608).
-- [ ] Replace the eight imports that reach below the subpackage level and the two copies of `_class_name`.
-- [ ] Rule enforced by a test: the dashboard imports only public names of `stride`.
+- [x] Replace the eight imports that reach below the subpackage level and the two copies of `_class_name`. Done: no import reaches below a subpackage, and the four copies of `_class_name` (two in the library, two in the tabs) are one public function, `stride.plotting.format_class_label`.
+- [x] Rule enforced by a test: the dashboard imports only public names of `stride`. Done: `tests/test_dashboard_package.py`, which also checks that nothing outside the dashboard imports Streamlit.
 - [ ] Every figure of the dashboard comes from a library plotting function.
 
 **Done when** each tab module only reads the state, calls the library and renders, the dashboard starts from an installed wheel, and the smoke test from stage 2 passes.

@@ -27,16 +27,13 @@ STRIDE/
 │       ├── importance/         # Explanation layer: feature importance
 │       ├── recurrence/         # Explanation layer: recurring concepts
 │       ├── models/             # Estimator wrappers (MLP, RandomForest)
-│       └── plotting/           # Visualization generators (return Figure/Axes, NO plt.show)
-├── dashboard/                  # Interactive Streamlit application (consumer of 'stride')
-│   ├── app.py
-│   ├── config/                 # UI widget schemas and dataset storage adapters
-│   └── components/             # Dashboard tabs, modals, and sidebar
+│       ├── plotting/           # Visualization generators (return Figure/Axes, NO plt.show)
+│       └── dashboard/          # Streamlit application (consumer of the public API; needs the 'dashboard' extra)
 └── tests/                      # Automated test suite importing 'stride'
 ```
 
 ### Architectural Tiers & Separation Invariants
-1. **Zero UI Code in Core Engine**: Core algorithms, estimators, and stream generators must have ZERO knowledge of Streamlit, HTML, or UI schemas (`get_settings_schema()`). All UI widget configurations belong in `dashboard/config/`.
+1. **Zero UI Code in Core Engine**: Core algorithms, estimators, and stream generators must have ZERO knowledge of Streamlit, HTML, or UI schemas (`get_settings_schema()`). All UI code lives in the subpackage `stride.dashboard` (`src/stride/dashboard/`), and all UI widget configurations in `src/stride/dashboard/config/`. No module outside `stride.dashboard` imports Streamlit or `stride.dashboard`, and `import stride` must work without the `dashboard` extra.
 2. **Headless Execution**: Library visualization functions in `stride.plotting` or a `visualization` module of a method subpackage (`stride.stats.visualization`, ...) must NEVER call `plt.show()` or block execution. They must return `matplotlib.figure.Figure` or `Axes` objects to the caller. Plotting functions are named `plot_<what>`; their first arguments are the data (a result object, or the windows as `X_before, y_before, X_after, y_after`), then the options, then `ax` (single-panel figures) and `save` last; no `show` argument; no draw from the global random generator. See `docs/api/plotting.md`.
 3. **No Brittle Deep Imports**: Public entities must be importable from the top-level package or subpackages (e.g. `from stride.drift import ErrorRateDriftDescriptor`, `from stride.datasets import SeaDriftDataset`).
 
@@ -95,7 +92,7 @@ All public classes, methods, functions, and exceptions must adhere strictly to *
 | :--- | :--- | :--- |
 | **`import src.*`** | Breaks when installed as a package; causes global namespace collisions. | Use `import stride.*` with standard `src/stride/` layout. |
 | **Calling `plt.show()` in library** | Blocks script execution, opens desktop windows, and crashes web/cloud runtimes. | Return `fig` (`matplotlib.figure.Figure`) and let caller render. |
-| **Streamlit schemas in domain models** | Tightly couples ML engine to Streamlit; pollutes API with UI metadata. | Isolate UI widget definitions in `dashboard/config/`. |
+| **Streamlit schemas in domain models** | Tightly couples ML engine to Streamlit; pollutes API with UI metadata. | Isolate UI widget definitions in `src/stride/dashboard/config/`. |
 | **Hardcoding file paths** | Fails when invoked from different working directories or installed via pip. | Use caller-provided paths or configurable parameters. |
 | **Unseeded random generators** | Non-reproducible stream data breaks benchmarks and regression tests. | Pass and respect `random_state: int \| None` using `np.random.RandomState`. |
 | **In-place array mutation** | Corrupts data when multiple explainers analyze the same stream window. | Always operate on `.copy()` of input matrices. |

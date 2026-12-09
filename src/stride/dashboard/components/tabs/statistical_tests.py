@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from stride.exceptions import DriftDetectionError
+from stride.plotting import format_class_label
 from stride.results import DetectionResult
 from stride.stats import StatisticalTestsDetector
 
@@ -44,15 +45,6 @@ TESTS = {
         "description": "Symmetric divergence between histograms of the feature (0 = identical), corrected for the sample size.",
     },
 }
-
-
-def _class_name(label) -> str:
-    """Readable class label: integral numbers without decimals, anything else as text."""
-    if isinstance(label, (bool, np.bool_)):
-        return str(label)
-    if isinstance(label, (int, float, np.integer, np.floating)) and float(label).is_integer():
-        return str(int(label))
-    return str(label)
 
 
 def _display_intro():
@@ -135,7 +127,7 @@ def _tests_summary_dataframe(result: DetectionResult, params: dict) -> pd.DataFr
 def _feature_results(result: DetectionResult) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Values and drift flags per (feature, class) pair and test."""
     evidence = result.evidence.assign(
-        Feature=result.evidence["feature"].astype(str), Class=result.evidence["class"].map(_class_name)
+        Feature=result.evidence["feature"].astype(str), Class=result.evidence["class"].map(format_class_label)
     )
     index = pd.MultiIndex.from_frame(evidence[["Feature", "Class"]].drop_duplicates())
     values, flags = pd.DataFrame(index=index), pd.DataFrame(index=index)
@@ -237,7 +229,7 @@ def render_statistical_tests_tab(X_before, y_before, X_after, y_after, feature_n
             if skipped:
                 st.caption(
                     "Not compared, because the class has no samples in one of the windows: "
-                    + ", ".join(_class_name(label) for label in skipped)
+                    + ", ".join(format_class_label(label) for label in skipped)
                     + "."
                 )
         except DriftDetectionError as e:

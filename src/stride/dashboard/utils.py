@@ -4,7 +4,7 @@ from typing import Any
 
 from stride.datasets import BaseDataset
 
-from dashboard.config.dataset_schemas import DATASET_DEFAULT_PARAMS, get_dataset_schema
+from stride.dashboard.config.dataset_schemas import DATASET_DEFAULT_PARAMS, get_dataset_schema
 
 
 def get_dataset_settings_schema(dataset, window_len):

@@ -11,7 +11,7 @@ try:
 except ImportError as error:
     raise unittest.SkipTest("the dashboard tests need the 'dashboard' extra") from error
 
-from dashboard.components.tabs.clustering_analysis import _findings_dataframe
+from stride.dashboard.components.tabs.clustering_analysis import _findings_dataframe
 from stride.clustering import ClusterDriftDetector
 
 

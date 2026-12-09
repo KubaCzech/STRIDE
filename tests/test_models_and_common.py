@@ -81,17 +81,9 @@ class TestModelWrappers(unittest.TestCase):
         self.assertIsInstance(model, RandomForestClassifier)
         self.assertIsNone(model.max_depth)
 
-    def test_the_schema_methods_are_deprecated(self):
-        model = RandomForestModel()
-
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            schema = model.get_settings_schema()
-            presets = model.get_available_settings()
-
-        self.assertEqual([w.category for w in caught], [DeprecationWarning, DeprecationWarning])
-        self.assertIsInstance(schema, list)
-        self.assertIsInstance(presets, dict)
+    def test_the_schema_methods_of_the_dashboard_are_gone(self):
+        for method in ("get_settings_schema", "get_available_settings"):
+            self.assertFalse(hasattr(RandomForestModel(), method))
 
 
 class TestDataScaler(unittest.TestCase):

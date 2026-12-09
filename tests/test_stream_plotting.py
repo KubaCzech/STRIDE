@@ -4,7 +4,7 @@ import matplotlib
 from matplotlib.figure import Figure
 import numpy as np
 
-from stride.plotting import plot_class_share_over_time, plot_feature_over_time
+from stride.plotting import format_class_label, plot_class_share_over_time, plot_feature_over_time
 from stride.plotting.stream import plot_data_stream
 
 
@@ -106,6 +106,21 @@ class TestStreamOverTime(unittest.TestCase):
     def test_feature_over_time_rejects_inputs_of_different_length(self):
         with self.assertRaises(ValueError):
             plot_feature_over_time(self.values[:-1], self.y)
+
+
+class TestClassLabels(unittest.TestCase):
+    def test_whole_numbers_lose_their_decimals(self):
+        for label, text in ((1, "1"), (1.0, "1"), (np.int64(2), "2"), (np.float64(3.0), "3"), (-1.0, "-1")):
+            with self.subTest(label=label):
+                self.assertEqual(format_class_label(label), text)
+
+    def test_everything_else_is_kept(self):
+        for label, text in ((0.5, "0.5"), ("cat", "cat"), (True, "True"), (np.bool_(False), "False"), (None, "None")):
+            with self.subTest(label=label):
+                self.assertEqual(format_class_label(label), text)
+
+    def test_a_missing_label_does_not_fail(self):
+        self.assertEqual(format_class_label(float("nan")), "nan")
 
 
 if __name__ == "__main__":

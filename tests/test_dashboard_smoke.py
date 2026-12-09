@@ -5,7 +5,6 @@ class starts to depend on another feature. With windows of 200 samples the strea
 """
 
 import unittest
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -15,12 +14,13 @@ try:
 except ImportError as error:
     raise unittest.SkipTest("the dashboard tests need the 'dashboard' extra") from error
 
-from dashboard.components.tabs.decision_boundary import data_fingerprint
-from dashboard.components.tabs.drift_detection import build_online_estimator
+from stride.dashboard.cli import app_path
+from stride.dashboard.components.tabs.decision_boundary import data_fingerprint
+from stride.dashboard.components.tabs.drift_detection import build_online_estimator
 from stride.datasets import DATASETS, BaseDataset
 from stride.models import MLPModel, RandomForestModel
 
-APP = str(Path(__file__).resolve().parents[1] / "dashboard" / "app.py")
+APP = str(app_path())
 DATASET_KEY = "smoke_test_stream"
 DRIFT_AT = 1200
 WINDOW_LENGTH = 200

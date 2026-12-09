@@ -14,6 +14,7 @@ from matplotlib.figure import Figure
 from scipy.stats import gaussian_kde
 
 from stride.exceptions import ConfigurationError, DataValidationError
+from stride.plotting._labels import format_class_label
 
 if TYPE_CHECKING:
     from stride.results import DetectionResult
@@ -33,15 +34,6 @@ __all__ = [
     "plot_test_heatmap",
     "plot_violin",
 ]
-
-
-def _class_name(label) -> str:
-    """Readable class label: integral numbers without decimals, anything else as text."""
-    if isinstance(label, (bool, np.bool_)):
-        return str(label)
-    if isinstance(label, (int, float, np.integer, np.floating)) and float(label).is_integer():
-        return str(int(label))
-    return str(label)
 
 
 class PlotOptions(Enum):
@@ -99,7 +91,7 @@ def _plot_grid(
 
             draw(ax, old_vals, new_vals, colors, **options)
             if i == 0:
-                ax.set_title(f"Class {_class_name(cl)}")
+                ax.set_title(f"Class {format_class_label(cl)}")
             if j == 0:
                 ax.set_ylabel(feature)
 
@@ -393,7 +385,7 @@ def _class_feature_frame(result: "DetectionResult | pd.DataFrame", measure: str,
         raise DataValidationError(f"The result has no {column!r} of the measure {measure!r}; measures available: {available}.")
     frame = rows.pivot(index="class", columns="feature", values=column)
     frame = frame.reindex(index=list(dict.fromkeys(rows["class"])), columns=list(dict.fromkeys(rows["feature"])))
-    frame.index = [_class_name(label) for label in frame.index]
+    frame.index = [format_class_label(label) for label in frame.index]
     frame.columns = [str(feature) for feature in frame.columns]
     return frame.astype(float)
 

@@ -55,7 +55,7 @@ All contributions must adhere to the following architectural invariants:
 
 1. **Strict Core / UI Decoupling**:
     - The core framework under `src/stride/` must contain zero Streamlit code. Never import `streamlit` or rely on UI session state in algorithmic modules.
-    - Streamlit components, state management, and dashboard widgets belong exclusively under `dashboard/`.
+    - Streamlit components, state management, and dashboard widgets belong exclusively under `src/stride/dashboard/`.
 2. **Headless Visualizations**:
     - Functions in `stride.plotting` must generate and return `matplotlib.figure.Figure` or `matplotlib.axes.Axes` objects.
     - Never call `plt.show()` within library modules, as this blocks execution in non-interactive environments and CI runners.

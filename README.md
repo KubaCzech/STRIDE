@@ -71,7 +71,7 @@ STRIDE includes a reactive [Streamlit](https://streamlit.io/) dashboard designed
 Launch the dashboard locally:
 
 ```bash
-streamlit run dashboard/app.py
+stride-dashboard
 ```
 
 The application opens at `http://localhost:8501`.
@@ -228,15 +228,16 @@ pip install "stride-xai[vis]"          # Interactive charts (Plotly)
 STRIDE/
 ├── assets/                         # Architecture diagrams and visual documentation
 │   └── pipeline.png
-├── dashboard/                      # Streamlit interactive application
-│   ├── app.py                      # Application entry point
-│   ├── assets/                     # Dashboard styles and custom CSS
-│   ├── components/                 # UI tabs (Data, Model, Explanation layers)
-│   └── config/                     # Dashboard-only widget schemas & presets
-│       ├── dataset_schemas.py      # Dataset UI configuration (decoupled from core)
-│       └── model_schemas.py        # Model UI configuration (decoupled from core)
+├── dashboard/
+│   └── app.py                      # Entry script for hosted deployments; runs `stride.dashboard`
 ├── src/                            # PyPA src-layout root
 │   ├── stride/                     # Canonical Python package (import as `stride`)
+│   │   ├── dashboard/              # Streamlit application (`stride-dashboard`), the only UI code
+│   │   │   ├── app.py              # Application script
+│   │   │   ├── cli.py              # The command `stride-dashboard`
+│   │   │   ├── assets/             # Dashboard styles and custom CSS
+│   │   │   ├── components/         # UI tabs (Data, Model, Explanation layers)
+│   │   │   └── config/             # Dashboard-only widget schemas, presets and defaults
 │   │   ├── __init__.py             # Top-level public API & convenience re-exports
 │   │   ├── exceptions.py           # Domain exception hierarchy (StrideError, …)
 │   │   ├── py.typed                # PEP 561 marker for static type checkers

@@ -1,6 +1,6 @@
 import streamlit as st
-from dashboard.components.settings import render_settings_from_schema
-from dashboard.config.model_schemas import get_model_schema, get_model_available_settings
+from stride.dashboard.components.settings import render_settings_from_schema
+from stride.dashboard.config.model_schemas import get_model_schema, get_model_available_settings
 
 
 def _on_model_setting_change_handler(model_available_settings, model_name):

@@ -188,7 +188,7 @@ class TestDashboardState(unittest.TestCase):
 
         script = (
             "import streamlit as st\n"
-            "from dashboard.components.sidebar import _render_dataset_selection\n\n"
+            "from stride.dashboard.components.sidebar import _render_dataset_selection\n\n"
             "with st.sidebar:\n"
             "    dataset_key, _, _ = _render_dataset_selection()\n"
             "st.session_state['rendered_dataset'] = dataset_key\n"

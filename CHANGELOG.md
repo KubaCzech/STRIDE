@@ -95,6 +95,10 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 | `dataset.get_settings_schema()`, `dataset.get_available_settings()` (deprecated in 0.4.0) | `dashboard.config.dataset_schemas.get_dataset_schema(name)` and `get_dataset_available_settings(name)` |
 | `generate(drift_positions="28000, 52000")` | `generate(drift_positions=[28000, 52000])` |
 | `get_dataset("unknown")` returning `None` | raises `ConfigurationError` with the registered names |
+| `streamlit run dashboard/app.py` from a clone | `stride-dashboard` (or `python -m stride.dashboard`) after `pip install "stride-xai[dashboard]"` |
+| `from dashboard.config import ...`, `dashboard.utils`, `dashboard.components` | `from stride.dashboard.config import ...`, `stride.dashboard.utils`, `stride.dashboard.components` |
+| `DatasetRegistry()` storing uploads in `data/imported_datasets` of the working directory | `DatasetRegistry()` uses `default_data_dir()`; set `STRIDE_DATA_DIR=data/imported_datasets` to keep the old place, or pass `data_dir` |
+| `model.get_settings_schema()`, `model.get_available_settings()` (deprecated in 0.4.0) | `stride.dashboard.config.get_model_schema(name)` and `get_model_available_settings(name)` |
 
 ### Changed
 - **Data-layer detectors follow the core contracts** (breaking; see the migration table). `DescriptiveStatisticsDriftDetector` is now `DescriptiveStatisticsDetector` and `StatisticalTestsDriftDetector` is `StatisticalTestsDetector`:
@@ -177,6 +181,11 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - The generated data are unchanged: 92 recorded streams (every built-in dataset with several parameter sets, the semi-synthetic schedules with their ground truth, imported files, and the streams the dashboard generates by default) are identical.
 - **Package layout by method** (breaking; see the migration table). The subpackages of `stride.xai` moved one level up: `stride.stats`, `stride.clustering`, `stride.boundary`, `stride.importance` and `stride.recurrence`, next to `stride.drift`. Half of what `stride.xai` held are detectors of the data layer and not explanations, so the name described the package wrongly; the layer of an analyzer is given by its base class and by `layers()`. `stride.xai` has no alias. The distribution is still named `stride-xai`, and the optional dependency groups `xai` and `xai-full` keep their names.
 - **Errors of arguments and data use the exceptions of `stride.exceptions` everywhere.** The 30 places that still raised a plain `ValueError` (feature matching, drift blending, the scaler and the reducer of `stride.common`, the plots of the statistics and of the clusters, X-means) raise `ConfigurationError` for a parameter and `DataValidationError` for data. Both are subclasses of `ValueError`, so code that catches `ValueError` works as before. `SSNP` raised a plain `Exception` for a model that is not fitted and for missing labels; it raises scikit-learn's `NotFittedError` and `ConfigurationError`. Wrong use of an object (a scaler or reducer that is not fitted) still raises `RuntimeError`.
+- **The dashboard is part of the package** (breaking; see the migration table). `dashboard/` moved to `src/stride/dashboard/` and is imported as `stride.dashboard`, so the wheel contains it together with its style sheet, and one release carries the framework and the GUI.
+    - It starts with the command `stride-dashboard` (or `python -m stride.dashboard`) from any directory; options are passed on to `streamlit run`. The script no longer changes `sys.path`.
+    - Its dependencies stay optional: `import stride` works without the `dashboard` extra and does not import Streamlit. No module outside `stride.dashboard` imports Streamlit or the dashboard, and the dashboard imports only names that `stride` and its subpackages list in `__all__`; `tests/test_dashboard_package.py` checks both rules.
+    - `dashboard/app.py` in the repository is now a few lines that run the packaged script, so that a hosted deployment whose main file is `dashboard/app.py` (Streamlit Community Cloud) keeps working. It is not part of the package.
+- **Saved datasets live in a user data directory** (breaking). `DatasetRegistry()` kept uploaded and stitched datasets in `data/imported_datasets` relative to the working directory, which does not exist for an installed package. The default is now `default_data_dir()`: the directory named by the environment variable `STRIDE_DATA_DIR`, or the data directory of the user. Reading a registry no longer creates a directory (`import stride.datasets` created `data/imported_datasets` in whatever directory Python was started from); it is created when the first dataset is saved.
 
 ### Added
 - **Core contracts for the analyzers** (first step of the unified API for 1.0.0):
@@ -214,6 +223,8 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - Docstrings for every dataset class and for the registry functions of `stride.datasets`.
 - `__all__` in every module of STRIDE that defines public names, and `DriftBlendResult` (the result of `DriftBlender.blend`) exported from `stride.datasets`. `tests/test_public_api.py` keeps the lists complete: every package and module lists its public names, and every listed name exists.
 - `docs/api/base.md` states the package layout and what the public API is.
+- The console command `stride-dashboard`, `stride.dashboard.cli.main` and `app_path`, `default_data_dir()` and `DATA_DIR_VARIABLE` in `stride.datasets`.
+- `stride.plotting.format_class_label`: the text of a class label in figures and tables. It replaces four private copies of the same function in the library and the dashboard.
 
 ### Removed
 - **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.
@@ -228,6 +239,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `BinaryErrorDriftDescriptor` with `describe_drift`, `post_process_drift_ends`, the `find_drift_*` methods and the attributes `error_history`, `complete_error_history`, `current_index`, `last_detected_drift`, `assume_warning`, `previous_was_warning`, `warning_grace_period_left` and `ddm`; `visualization_and_correction`; the modules `stride.drift.binary_descriptor` and `stride.drift._types` (see the migration table).
 - `BaseDataset.get_settings_schema()` and `get_available_settings()`: deprecated in 0.4.0, and they made the package import `dashboard`.
 - Four helpers that were used only inside their own module are private: `transform_labels_with_mapping` and `get_final_labels` (`stride.clustering.matching`), `reduce_dimensions` (`stride.clustering.visualization`) and `evaluate_threshold` (`stride.recurrence.methods`). None was exported by a package.
+- `BaseModel.get_settings_schema()` and `get_available_settings()`: deprecated in 0.4.0, and they imported the dashboard from the core package.
 
 ### Fixed
 - Descriptive statistics detector (found in the INSECTS analysis):

@@ -19,7 +19,7 @@ from .semi_synthetic import SemiSyntheticDriftDataset
 from .sine_multi_window import SineMultiWindowDataset
 from .stagger_multi_window import StaggerMultiWindowDataset
 
-from .dataset_registry import DatasetRegistry
+from .dataset_registry import DATA_DIR_VARIABLE, DatasetRegistry, default_data_dir
 from .imported_dataset import ImportedCSVDataset
 
 
@@ -27,7 +27,7 @@ def load_datasets() -> dict[str, BaseDataset]:
     """Build the registry: the datasets of STRIDE with their default parameters and the saved ones.
 
     The saved datasets (uploaded files and semi-synthetic streams) are read from the default
-    `DatasetRegistry`.
+    `DatasetRegistry`, whose directory is `default_data_dir()`.
 
     Returns:
         Mapping from dataset name to dataset.
@@ -95,7 +95,9 @@ def get_all_datasets() -> list[BaseDataset]:
 __all__ = [
     "BaseDataset",
     "MultiWindowDataset",
+    "DATA_DIR_VARIABLE",
     "DatasetRegistry",
+    "default_data_dir",
     "ImportedCSVDataset",
     "SeaDriftDataset",
     "HyperplaneDriftDataset",
