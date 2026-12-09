@@ -23,8 +23,9 @@ from .results import DetectionResult, DriftDescription, Explanation
 from .xai import (
     ClusterBasedDriftDetector,
     DecisionBoundaryDriftAnalyzer,
-    DescriptiveStatisticsDriftDetector,
+    DescriptiveStatisticsDetector,
     FeatureImportanceDriftAnalyzer,
+    StatisticalTestsDetector,
 )
 
 __version__ = "0.4.0"
@@ -49,7 +50,8 @@ __all__ = [
     "BinaryErrorDriftDescriptor",
     "ClusterBasedDriftDetector",
     "DecisionBoundaryDriftAnalyzer",
-    "DescriptiveStatisticsDriftDetector",
+    "DescriptiveStatisticsDetector",
+    "StatisticalTestsDetector",
     "FeatureImportanceDriftAnalyzer",
     # Results
     "DetectionResult",

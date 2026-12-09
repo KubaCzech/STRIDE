@@ -20,9 +20,9 @@ from stride.xai.importance.analysis import FeatureImportanceDriftAnalyzer
 from stride.xai.importance.methods import calculate_feature_importance
 from stride.xai.recurrence.methods import cluster_windows
 from stride.xai.stats import (
-    DescriptiveStatisticsDriftDetector,
+    DescriptiveStatisticsDetector,
     StatisticalTestType,
-    StatisticalTestsDriftDetector,
+    StatisticalTestsDetector,
     StatisticsType,
 )
 
@@ -53,7 +53,8 @@ class TestMinimalInstallImport(unittest.TestCase):
             self.assertTrue(hasattr(stride, "BinaryErrorDriftDescriptor"))
             self.assertTrue(hasattr(stride, "RandomForestModel"))
             self.assertTrue(hasattr(stride, "MLPModel"))
-            self.assertTrue(hasattr(stride, "DescriptiveStatisticsDriftDetector"))
+            self.assertTrue(hasattr(stride, "DescriptiveStatisticsDetector"))
+            self.assertTrue(hasattr(stride, "StatisticalTestsDetector"))
             self.assertTrue(hasattr(stride, "DecisionBoundaryDriftAnalyzer"))
             self.assertTrue(hasattr(stride, "FeatureImportanceDriftAnalyzer"))
 
@@ -88,13 +89,11 @@ class TestMinimalInstallImport(unittest.TestCase):
         y_before = y[:30]
         y_after = y[30:]
 
-        stats_detector = DescriptiveStatisticsDriftDetector(df_before, y_before, df_after, y_after)
-        drift_flag, details = stats_detector.detect(StatisticsType.Mean)
-        self.assertIsInstance(drift_flag, (bool, np.bool_))
+        stats_result = DescriptiveStatisticsDetector(StatisticsType.Mean).detect(df_before, y_before, df_after, y_after)
+        self.assertIsInstance(stats_result.drift, bool)
 
-        test_detector = StatisticalTestsDriftDetector(df_before, y_before, df_after, y_after)
-        drift_test_flag = test_detector.detect(StatisticalTestType.WassersteinDistance)
-        self.assertIsInstance(drift_test_flag, (bool, np.bool_))
+        test_result = StatisticalTestsDetector(StatisticalTestType.Wasserstein).detect(df_before, y_before, df_after, y_after)
+        self.assertIsInstance(test_result.drift, bool)
 
         # 5. Core dimensionality reduction (PCA)
         pca_reducer = DataDimensionsReducer(ReducerType.PCA, n_components=2)

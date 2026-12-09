@@ -1,4 +1,4 @@
-from stride.xai.stats import DescriptiveStatisticsDriftDetector
+from stride.xai.stats import class_statistics
 from stride.plotting import visualize_data_stream
 import pandas as pd
 import streamlit as st
@@ -85,43 +85,12 @@ def _render_visualization_plots(all_figs):
 
 
 def _calculate_statistics_styled(X_before, y_before, X_after, y_after, feature_names):
-    """Calculates descriptive statistics and returns styled(or plain) df."""
-    df_before = pd.DataFrame(X_before, columns=feature_names)
-    df_after = pd.DataFrame(X_after, columns=feature_names)
-
-    detector = DescriptiveStatisticsDriftDetector(df_before, y_before, df_after, y_after)
-    stats_combined = detector.calculate_stats_before_after()
-
-    # Reformat for display
-    # Transpose so rows are (Period, Feature, Stat)
-    stats_T = stats_combined.T
-    if stats_T.index.nlevels == 3:
-        stats_T.index.names = ["Period", "Feature", "Stat"]
-        stats_tidy = stats_T.reset_index()
-        # Pivot: Index=[Feature, Stat], Columns=Period, Values=0
-        stats_pivot = stats_tidy.pivot(index=["Feature", "Stat"], columns="Period", values=0)
-
-        # Handle column renaming safer
-        rename_map = {}
-        if "old" in stats_pivot.columns:
-            rename_map["old"] = "Before"
-        if "new" in stats_pivot.columns:
-            rename_map["new"] = "After"
-
-        stats_pivot = stats_pivot.rename(columns=rename_map)
-
-        # Ensure columns exist before selecting
-        cols_to_show = []
-        if "Before" in stats_pivot.columns:
-            cols_to_show.append("Before")
-        if "After" in stats_pivot.columns:
-            cols_to_show.append("After")
-
-        stats_pivot = stats_pivot[cols_to_show]
-
-        return stats_pivot.style.format("{:.4f}")
-    else:
-        return stats_combined
+    """Descriptive statistics of every feature per class in both windows, as a styled table."""
+    table = class_statistics(pd.DataFrame(X_before, columns=feature_names), y_before, X_after[feature_names], y_after)
+    table = table.rename(
+        columns={"class": "Class", "feature": "Feature", "statistic": "Stat", "before": "Before", "after": "After"}
+    )
+    return table.set_index(["Class", "Feature", "Stat"]).style.format("{:.4f}", na_rep="–")
 
 
 def render_data_visualization_tab(
