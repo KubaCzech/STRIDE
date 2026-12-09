@@ -18,18 +18,21 @@ from sklearn.linear_model import SGDClassifier
 
 from stride.base import Layer
 from stride.drift import (
+    compare_with_ground_truth,
+    create_detector,
     DETECTOR_TYPES,
     DRIFT_SUMMARY_COLUMNS,
-    LOOKBACK_METHODS,
-    LOOKFORWARD_METHODS,
     DriftDescription,
     DualADWIN,
     ErrorRateDriftDescriptor,
-    create_detector,
     estimate_drift_end,
     estimate_drift_start,
     generate_error_stream,
+    GROUND_TRUTH_COLUMNS,
+    LOOKBACK_METHODS,
+    LOOKFORWARD_METHODS,
     plot_drift_detection,
+    rolling_error_rate,
     run_drift_detection,
     summarize_drifts,
 )
@@ -457,6 +460,50 @@ class TestErrorStream(unittest.TestCase):
 
         self.assertEqual(from_frames[0], from_arrays[0])
 
+    def test_progress_is_reported_every_hundred_samples_and_at_the_end(self):
+        rng = np.random.default_rng(0)
+        X = rng.normal(size=(250, 2))
+        y = (X[:, 0] > 0).astype(int)
+        reported = []
+
+        with_progress = generate_error_stream(X, y, SGDClassifier(random_state=0), progress=reported.append)
+        without = generate_error_stream(X, y, SGDClassifier(random_state=0))
+
+        self.assertEqual(reported, [0.4, 0.8, 1.0])
+        self.assertEqual(with_progress, without)
+
+
+class TestRollingErrorRate(unittest.TestCase):
+    def test_every_value_is_the_share_of_errors_in_one_stretch(self):
+        rng = np.random.default_rng(1)
+        errors = rng.integers(0, 2, 500).tolist()
+
+        rate = rolling_error_rate(errors, 50)
+
+        self.assertEqual(len(rate), 451)
+        expected = [np.mean(errors[i : i + 50]) for i in range(451)]
+        np.testing.assert_array_equal(rate, expected)
+
+    def test_a_stream_shorter_than_the_sample_size_has_no_rate(self):
+        self.assertEqual(len(rolling_error_rate([0, 1, 1], 5)), 0)
+        np.testing.assert_array_equal(rolling_error_rate([0, 1, 1], 3), [2 / 3])
+
+    def test_the_sample_size_is_a_positive_whole_number(self):
+        for size in (0, -1, 2.5):
+            with self.subTest(size=size), self.assertRaises(ConfigurationError):
+                rolling_error_rate([0, 1], size)
+
+    def test_the_rate_fits_the_drift_summary(self):
+        errors = [0] * 300 + [1] * 100
+        drift = DriftDescription(drift_start_index=250, drift_end_index=310, drift_duration=60, detected_at=310)
+
+        row = summarize_drifts([drift], rolling_error_rate(errors, 50), 50, take_max_for_end=False).iloc[0]
+
+        # The value at position 300 averages the samples 250 to 299, the one at 360 the samples 310 to 359.
+        self.assertEqual((row["start"], row["end"]), (300, 360))
+        self.assertAlmostEqual(row["start_error_rate"], 0.0)
+        self.assertAlmostEqual(row["end_error_rate"], 1.0)
+
 
 class TestDriftSummary(unittest.TestCase):
     def setUp(self):
@@ -533,11 +580,78 @@ class TestDriftSummary(unittest.TestCase):
         self.assertEqual([trace.name for trace in part.data], ["Error Rate", "Drift 1"])
         self.assertEqual((part.data[0].x[0], part.data[0].x[-1]), (300, 499))
 
+    @unittest.skipUnless(HAS_PLOTLY, "plotly not installed")
+    def test_the_figure_marks_the_known_change_points(self):
+        plain = plot_drift_detection([self.drift], self.error_rate, 50)
+        marked = plot_drift_detection(
+            [self.drift],
+            self.error_rate,
+            50,
+            ground_truth_points=[300],
+            ground_truth_intervals=[(250, 350), (400, 400)],
+            shade_drifts=True,
+        )
+
+        self.assertEqual(len(plain.layout.shapes), 0)
+        # One band for the drift, one line for the change point, one band for the transition that has a width.
+        self.assertEqual([shape.type for shape in marked.layout.shapes], ["rect", "line", "rect"])
+        self.assertEqual((marked.layout.shapes[0].x0, marked.layout.shapes[0].x1), (350, 399))
+        self.assertEqual(marked.layout.shapes[1].x0, 300)
+        self.assertEqual([note.text for note in marked.layout.annotations], ["Ground Truth #1 (t=300)", "Transition Window"])
+
+    @unittest.skipUnless(HAS_PLOTLY, "plotly not installed")
+    def test_the_plain_style_leaves_the_look_to_the_template(self):
+        paper = plot_drift_detection([self.drift], self.error_rate, 50)
+        plain = plot_drift_detection([self.drift], self.error_rate, 50, title="Detected with DDM", style="plain")
+
+        self.assertEqual((paper.layout.width, paper.layout.plot_bgcolor), (1000, "white"))
+        self.assertEqual((plain.layout.width, plain.layout.plot_bgcolor), (None, None))
+        self.assertEqual(plain.layout.title.text, "Detected with DDM")
+        self.assertEqual(plain.layout.xaxis.title.text, paper.layout.xaxis.title.text)
+        self.assertEqual([trace.name for trace in plain.data], [trace.name for trace in paper.data])
+        with self.assertRaises(ConfigurationError):
+            plot_drift_detection([self.drift], self.error_rate, 50, style="dark")
+
     def test_plotly_is_needed_only_for_the_figure(self):
         with patch.dict("sys.modules", {"plotly": None, "plotly.graph_objects": None}):
             self.assertEqual(len(summarize_drifts([self.drift], self.error_rate, 50)), 1)
             with self.assertRaises(OptionalDependencyError):
                 plot_drift_detection([self.drift], self.error_rate, 50)
+
+
+class TestGroundTruthComparison(unittest.TestCase):
+    def setUp(self):
+        self.summary = pd.DataFrame({"start": [120, 480, 900]})
+
+    def test_every_drift_is_compared_with_the_nearest_change_point(self):
+        table = compare_with_ground_truth(self.summary, [100, 500])
+
+        self.assertEqual(tuple(table.columns), GROUND_TRUTH_COLUMNS)
+        self.assertEqual(table["nearest_point"].tolist(), [100, 500, 500])
+        self.assertEqual(table["delay"].tolist(), [20, -20, 400])
+        self.assertTrue(table[["transition_start", "transition_end", "delay_from_transition_start"]].isna().all().all())
+
+    def test_a_transition_around_the_point_gives_the_delay_from_its_start(self):
+        table = compare_with_ground_truth(self.summary, [100, 500], [(450, 550)])
+
+        self.assertTrue(pd.isna(table.loc[0, "transition_start"]))
+        self.assertEqual(
+            table.loc[1, ["transition_start", "transition_end", "delay_from_transition_start"]].tolist(), [450, 550, 30]
+        )
+        self.assertEqual(table.loc[2, "delay_from_transition_start"], 450)
+
+    def test_without_change_points_or_drifts_the_table_is_empty(self):
+        for table in (compare_with_ground_truth(self.summary, []), compare_with_ground_truth(self.summary.iloc[:0], [100])):
+            self.assertEqual(tuple(table.columns), GROUND_TRUTH_COLUMNS)
+            self.assertTrue(table.empty)
+
+    def test_it_reads_the_table_of_summarize_drifts(self):
+        error_rate = np.concatenate([np.full(250, 0.05), np.linspace(0.05, 0.6, 100), np.full(250, 0.5)])
+        drift = DriftDescription(drift_start_index=300, drift_end_index=400, drift_duration=100, detected_at=400)
+
+        table = compare_with_ground_truth(summarize_drifts([drift], error_rate, 50), [340])
+
+        self.assertEqual(table.loc[0, ["start", "nearest_point", "delay"]].tolist(), [350, 340, 10])
 
 
 if __name__ == "__main__":

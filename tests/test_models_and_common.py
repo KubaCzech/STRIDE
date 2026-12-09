@@ -1,7 +1,6 @@
 """Characterisation tests of the model wrappers (`stride.models`) and the shared helpers (`stride.common`)."""
 
 import unittest
-import warnings
 
 import numpy as np
 import pandas as pd

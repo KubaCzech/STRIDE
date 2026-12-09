@@ -1,17 +1,16 @@
 """Modal dialog for stitching two datasets into a semi-synthetic drift stream (Shaker Protocol)."""
 
-import numpy as np
+import matplotlib.pyplot as plt
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
 from stride.dashboard.utils import accepted_params, default_dataset_params
+from stride.plotting import plot_drift_schedule
 from stride.datasets import (
     DATASETS,
     DatasetRegistry,
     DriftBlender,
     FeatureMatcher,
-    SemiSyntheticDriftDataset,
     get_sample_wine_quality_data,
     reload_datasets,
 )
@@ -242,48 +241,18 @@ def open_dataset_stitcher_modal() -> None:
     # Tab 4: Preview & Register
     with tab4:
         st.markdown("#### Transition Probability Preview")
-        t_axis = np.arange(n_samples)
-        if schedule == "abrupt":
-            prob_curve = np.zeros(n_samples)
-            prob_curve[t_0:] = 1.0
-        elif schedule == "gradual":
-            prob_curve = 1.0 / (1.0 + np.exp(np.clip(-4.0 * (t_axis - t_0) / drift_width, -100, 100)))
-        elif schedule == "incremental":
-            t_s = max(0, int(t_0 - drift_width / 2))
-            t_e = min(n_samples - 1, int(t_0 + drift_width / 2))
-            prob_curve = np.zeros(n_samples)
-            prob_curve[t_e:] = 1.0
-            prob_curve[t_s:t_e] = (t_axis[t_s:t_e] - t_s) / max(1, (t_e - t_s))
-        else:  # recurring
-            prob_curve = 0.5 * (1.0 + np.sin(2.0 * np.pi * t_axis / period - np.pi / 2.0))
-
-        fig_prob = go.Figure()
-        fig_prob.add_trace(
-            go.Scatter(
-                x=t_axis,
-                y=prob_curve,
-                mode="lines",
-                name="P(Concept B | t)",
-                line=dict(color="#FF6B35", width=2.5),
-            )
+        blender = DriftBlender(
+            schedule=schedule,
+            n_samples=n_samples,
+            t_0=t_0,
+            w=drift_width,
+            period=period,
+            random_state=random_seed,
         )
-        fig_prob.add_vline(x=t_0, line_dash="dash", line_color="red", annotation_text="t_0")
-        if schedule in ("gradual", "incremental"):
-            fig_prob.add_vrect(
-                x0=max(0, t_0 - drift_width // 2),
-                x1=min(n_samples - 1, t_0 + drift_width // 2),
-                fillcolor="rgba(255, 107, 53, 0.15)",
-                layer="below",
-                line_width=0,
-            )
-        fig_prob.update_layout(
-            height=260,
-            margin=dict(l=20, r=20, t=25, b=25),
-            xaxis_title="Time Step t",
-            yaxis_title="P(Concept B)",
-            yaxis=dict(range=[-0.05, 1.05]),
-        )
-        st.plotly_chart(fig_prob, width="stretch")
+        change_points, transitions = blender.ground_truth()
+        fig_prob = plot_drift_schedule(blender.schedule_probabilities(), change_points, transitions)
+        st.pyplot(fig_prob)
+        plt.close(fig_prob)
 
         # Feature Alignment & Drifting Features Diagnostics
         try:
@@ -320,14 +289,6 @@ def open_dataset_stitcher_modal() -> None:
 
             with st.spinner("Synthesizing and registering dataset..."):
                 try:
-                    blender = DriftBlender(
-                        schedule=schedule,
-                        n_samples=n_samples,
-                        t_0=t_0,
-                        w=drift_width,
-                        period=period,
-                        random_state=random_seed,
-                    )
                     blend_res = blender.blend(
                         align_res.X_a_aligned,
                         y_a,

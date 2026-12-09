@@ -11,6 +11,7 @@ from matplotlib.figure import Figure
 from stride.exceptions import OptionalDependencyError
 from stride.plotting._axes import figure_and_axes
 from stride.recurrence.full_window_storage import FullWindowStorage
+from stride.recurrence.summary import _nearest_classes, _samples_nearest_to, class_counts, prototype_counts
 
 try:
     import plotly.graph_objects as go
@@ -20,11 +21,15 @@ except ImportError:
 
 __all__ = [
     "describe_window",
+    "plot_class_shares",
     "plot_cluster_timeline",
     "plot_distance_matrix",
     "plot_distance_to_all_windows",
     "plot_prototype_comparison",
+    "plot_prototype_counts",
     "plot_threshold_analysis_results",
+    "plot_window_class_counts",
+    "plot_window_prototypes",
 ]
 
 
@@ -36,7 +41,7 @@ def _compute_global_prototype_range(storage, windows_to_compare, max_prototypes)
     for window_nr in windows_to_compare:
         x, y, prototypes, explainer = storage.get_window_data(window_nr)
         for class_name in set(y):
-            proto_list = prototypes[class_name]
+            proto_list = prototypes.get(class_name, [])
             # Limit prototypes if max_prototypes is set
             if max_prototypes is not None:
                 proto_list = proto_list[:max_prototypes]
@@ -54,7 +59,7 @@ def _compute_global_prototype_range(storage, windows_to_compare, max_prototypes)
 
 def _plot_class_prototypes(ax, prototypes, class_name, max_prototypes, used_min, used_max):
     """Plot prototypes for a specific class in a subplot."""
-    proto_list = prototypes[class_name]
+    proto_list = prototypes.get(class_name, [])
     num_prototypes = len(proto_list)
 
     # Limit prototypes if max_prototypes is set
@@ -82,21 +87,28 @@ def _plot_class_prototypes(ax, prototypes, class_name, max_prototypes, used_min,
 def plot_prototype_comparison(
     storage: FullWindowStorage, windows_to_compare: Sequence[int], max_prototypes: int | None = None
 ) -> Figure:
-    """Compare prototypes across multiple windows.
+    """Draw the prototypes of several windows side by side, one row per class.
+
+    Every prototype is a line over the features; all panels share the value axis.
 
     Args:
-        storage: FullWindowStorage instance
-        windows_to_compare: List of window numbers to compare
-        max_prototypes: Maximum number of prototypes to display per class (None = show all)
+        storage: Storage with the windows of a stream.
+        windows_to_compare: Numbers of the windows, one column each.
+        max_prototypes: Largest number of prototypes drawn per class and window; by default all.
+
+    Returns:
+        The Matplotlib figure. It is not shown.
+
+    Raises:
+        ConfigurationError: If the storage has no window with one of the numbers.
     """
     # Compute global min/max for consistent y-axis scaling
     used_min, used_max = _compute_global_prototype_range(storage, windows_to_compare, max_prototypes)
 
-    # Get classes from first window for subplot setup
-    x, y, prototypes, _ = storage.get_window_data(windows_to_compare[0])
-    classes_sorted = sorted(list(set(prototypes.keys())))
+    # A class may have prototypes in some of the windows only
+    classes_sorted = sorted({label for window_nr in windows_to_compare for label in storage.get_window_data(window_nr)[2]})
 
-    fig, ax = plt.subplots(len(classes_sorted), len(windows_to_compare), figsize=(12, 6), sharey=True)
+    fig, ax = plt.subplots(len(classes_sorted), len(windows_to_compare), figsize=(12, 6), sharey=True, squeeze=False)
 
     # Plot prototypes for each window and class
     for col, window_nr in enumerate(windows_to_compare):
@@ -113,7 +125,133 @@ def plot_prototype_comparison(
     for row, class_name in enumerate(classes_sorted):
         ax[row, 0].set_ylabel(f"Class {class_name}", rotation=90, labelpad=10)
 
-    plt.tight_layout()
+    fig.tight_layout()
+    return fig
+
+
+def _plot_counts_over_windows(table: pd.DataFrame, drift_windows, ylabel: str, title: str, ax) -> Figure:
+    """One line per class over the windows, with a dashed line at every window where the concept changes."""
+    fig, ax, own_figure = figure_and_axes(ax, (12, 4))
+    for label in table.columns:
+        ax.plot(table.index, table[label], label=f"Class {label}", linewidth=2)
+    for drift in drift_windows or []:
+        ax.axvline(x=drift, color="red", linestyle="--", alpha=0.5, linewidth=1)
+    ax.set_xlabel("Window")
+    ax.set_ylabel(ylabel)
+    ax.set_title(title)
+    ax.legend()
+    ax.grid(True, alpha=0.3)
+    if own_figure:
+        fig.tight_layout()
+    return fig
+
+
+def plot_class_shares(
+    storage: FullWindowStorage,
+    drift_windows: Sequence[int] | None = None,
+    ax: plt.Axes | None = None,
+) -> Figure:
+    """Draw the share of every class in every window of a stream.
+
+    Args:
+        storage: Storage with the windows of a stream.
+        drift_windows: Windows at which the concept changes; each is marked with a line.
+        ax: Axes to draw on; by default a new figure.
+
+    Returns:
+        The Matplotlib figure. It is not shown.
+    """
+    counts = class_counts(storage)
+    shares = counts.div(counts.sum(axis=1), axis=0) * 100
+    return _plot_counts_over_windows(shares, drift_windows, "Percentage (%)", "Class Distribution Over Time", ax)
+
+
+def plot_prototype_counts(
+    storage: FullWindowStorage,
+    drift_windows: Sequence[int] | None = None,
+    ax: plt.Axes | None = None,
+) -> Figure:
+    """Draw the number of prototypes of every class in every window of a stream.
+
+    Args:
+        storage: Storage with the windows of a stream.
+        drift_windows: Windows at which the concept changes; each is marked with a line.
+        ax: Axes to draw on; by default a new figure.
+
+    Returns:
+        The Matplotlib figure. It is not shown.
+    """
+    counts = prototype_counts(storage)
+    return _plot_counts_over_windows(counts, drift_windows, "Number of Prototypes", "Prototype Counts Over Time", ax)
+
+
+def plot_window_class_counts(storage: FullWindowStorage, window_nr: int, ax: plt.Axes | None = None) -> Figure:
+    """Draw the number of samples of every class in one window as bars.
+
+    Args:
+        storage: Storage with the windows of a stream.
+        window_nr: Number of the window.
+        ax: Axes to draw on; by default a new figure.
+
+    Returns:
+        The Matplotlib figure. It is not shown.
+
+    Raises:
+        ConfigurationError: If the storage has no window with that number.
+    """
+    counts = class_counts(storage, [window_nr]).loc[window_nr]
+    counts = counts[counts > 0]
+    fig, ax, own_figure = figure_and_axes(ax, (6, 4))
+    ax.bar([str(label) for label in counts.index], counts.to_numpy(), color="steelblue")
+    ax.set_xlabel("Class")
+    ax.set_ylabel("Count")
+    ax.set_title(f"Class Distribution - Window {window_nr}")
+    ax.grid(True, alpha=0.3)
+    if own_figure:
+        fig.tight_layout()
+    return fig
+
+
+def plot_window_prototypes(
+    storage: FullWindowStorage,
+    window_nr: int,
+    class_name: object,
+    ax: plt.Axes | None = None,
+) -> Figure:
+    """Draw every prototype of one class of one window as a line over the features.
+
+    Args:
+        storage: Storage with the windows of a stream.
+        window_nr: Number of the window.
+        class_name: Class whose prototypes are drawn.
+        ax: Axes to draw on; by default a new figure.
+
+    Returns:
+        The Matplotlib figure. It is not shown.
+
+    Raises:
+        ConfigurationError: If the storage has no window with that number.
+    """
+    class_prototypes = storage.get_window_data(window_nr)[2].get(class_name, [])
+    fig, ax, own_figure = figure_and_axes(ax, (10, 4))
+    for prototype in class_prototypes:
+        items = sorted(prototype.items(), key=lambda item: item[0])
+        ax.plot([str(name) for name, _ in items], [value for _, value in items], alpha=0.7)
+    ax.set_xlabel("Features")
+    ax.set_ylabel("Values")
+    ax.set_title(f"All Prototypes for Class {class_name}")
+    ax.text(
+        0.02,
+        0.95,
+        f"prototype count={len(class_prototypes)}",
+        transform=ax.transAxes,
+        fontsize=9,
+        verticalalignment="top",
+    )
+    ax.grid(True, alpha=0.3)
+    ax.tick_params(axis="x", labelrotation=45)
+    if own_figure:
+        fig.tight_layout()
     return fig
 
 
@@ -274,62 +412,6 @@ def plot_distance_to_all_windows(
     return fig
 
 
-def _find_samples_closest_to_class(x_dicts, y_list, prototypes, class_name):
-    """Find samples whose closest prototype is from the specified class."""
-    samples_closest_to_this_class = []
-    for i, sample in enumerate(x_dicts):
-        min_dist = float("inf")
-        closest_class = None
-
-        # Check distance to all prototypes across all classes
-        for cls, cls_protos in prototypes.items():
-            for proto in cls_protos:
-                common_features = set(proto.keys()) & set(sample.keys())
-                if common_features:
-                    dist = np.sqrt(sum((proto[f] - sample[f]) ** 2 for f in common_features))
-                    if dist < min_dist:
-                        min_dist = dist
-                        closest_class = cls
-
-        # If closest prototype is from the current class, include this sample
-        if closest_class == class_name:
-            samples_closest_to_this_class.append(i)
-
-    return samples_closest_to_this_class
-
-
-def _find_samples_closest_to_prototype(prototype, proto_list, x_dicts, samples_closest_to_class):
-    """Find samples whose closest prototype within the class is the given prototype."""
-    closest_samples = []
-
-    for sample_idx in samples_closest_to_class:
-        sample = x_dicts[sample_idx]
-
-        # Calculate distance to current prototype
-        common_features = set(prototype.keys()) & set(sample.keys())
-        if common_features:
-            dist_to_this = np.sqrt(sum((prototype[f] - sample[f]) ** 2 for f in common_features))
-        else:
-            dist_to_this = float("inf")
-
-        # Check if this prototype is closest among all prototypes in the same class
-        is_closest = True
-        for other_proto in proto_list:
-            if other_proto is prototype:
-                continue
-            common_features = set(other_proto.keys()) & set(sample.keys())
-            if common_features:
-                other_dist = np.sqrt(sum((other_proto[f] - sample[f]) ** 2 for f in common_features))
-                if other_dist < dist_to_this:
-                    is_closest = False
-                    break
-
-        if is_closest:
-            closest_samples.append(sample_idx)
-
-    return closest_samples
-
-
 def _compute_prototype_feature_statistics(proto_list):
     """Compute feature statistics across all prototypes in a class."""
     feature_data = {}
@@ -352,7 +434,8 @@ def _compute_prototype_feature_statistics(proto_list):
 def _describe_class_prototypes(class_name, prototypes, x_dicts, y_list) -> list[str]:
     """Lines that describe the prototypes of one class."""
     proto_list = prototypes[class_name]
-    samples_closest_to_this_class = _find_samples_closest_to_class(x_dicts, y_list, prototypes, class_name)
+    nearest = _nearest_classes(x_dicts, prototypes)
+    samples_closest_to_this_class = [index for index, label in enumerate(nearest) if label == class_name]
     lines = [
         f"\n{'-' * 60}",
         f"Class {class_name}",
@@ -362,7 +445,7 @@ def _describe_class_prototypes(class_name, prototypes, x_dicts, y_list) -> list[
     ]
 
     for proto_idx, prototype in enumerate(proto_list):
-        closest_samples = _find_samples_closest_to_prototype(prototype, proto_list, x_dicts, samples_closest_to_this_class)
+        closest_samples = _samples_nearest_to(prototype, proto_list, x_dicts, samples_closest_to_this_class)
 
         class_counts = {}
         for sample_idx in closest_samples:

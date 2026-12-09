@@ -64,6 +64,54 @@ class TestLayering(unittest.TestCase):
         self.assertEqual(offenders, [])
 
 
+class TestThinClient(unittest.TestCase):
+    """The dashboard shows figures of the library; it draws none itself."""
+
+    def test_the_dashboard_imports_no_plotting_library_but_pyplot(self):
+        offenders = []
+        for path in sorted(DASHBOARD.rglob("*.py")):
+            for module, _ in _imports(path):
+                if module.split(".")[0] in ("plotly", "seaborn") or (
+                    module.split(".")[0] == "matplotlib" and module != "matplotlib.pyplot"
+                ):
+                    offenders.append(f"{path.relative_to(DASHBOARD)}: {module}")
+        self.assertEqual(offenders, [])
+
+    def test_pyplot_is_used_only_to_release_figures(self):
+        offenders = []
+        for path in sorted(DASHBOARD.rglob("*.py")):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "plt":
+                    if node.attr != "close":
+                        offenders.append(f"{path.relative_to(DASHBOARD)}:{node.lineno}: plt.{node.attr}")
+        self.assertEqual(offenders, [])
+
+    def test_no_tab_calls_methods_that_draw_on_axes(self):
+        drawing = {
+            "plot",
+            "scatter",
+            "bar",
+            "barh",
+            "hist",
+            "imshow",
+            "axvline",
+            "axhline",
+            "add_trace",
+            "add_vline",
+            "add_vrect",
+        }
+        offenders = []
+        for path in sorted(DASHBOARD.rglob("*.py")):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in drawing:
+                    owner = node.func.value
+                    # `explanation.plot("name")` asks the library for a figure.
+                    if node.func.attr == "plot" and node.args and isinstance(node.args[0], ast.Constant):
+                        continue
+                    offenders.append(f"{path.relative_to(DASHBOARD)}:{node.lineno}: {ast.unparse(owner)}.{node.func.attr}")
+        self.assertEqual(offenders, [])
+
+
 class TestCommand(unittest.TestCase):
     def test_the_app_is_shipped_with_its_style_sheet(self):
         self.assertTrue(cli.app_path().is_file())

@@ -8,7 +8,7 @@ import pandas as pd
 from river import forest
 
 from stride.base import ExplanationLayerMixin, WindowSequenceAnalyzer
-from stride.exceptions import ConfigurationError
+from stride.exceptions import ConfigurationError, DataValidationError
 from stride.results import Explanation
 from stride.validation import check_in_range, check_option
 
@@ -175,6 +175,64 @@ class RecurringConceptAnalyzer(ExplanationLayerMixin, WindowSequenceAnalyzer):
         create_prototypes_for_stream(
             model, storage, windows, verbose=False, alpha=self.alpha, fallback_alpha=self.fallback_alpha
         )
+        return self._explain_storage(
+            storage,
+            model,
+            window_size=sequence.window_size,
+            n_dropped=sequence.n_dropped,
+            feature_names=list(names),
+            classes=list(sequence.classes),
+        )
+
+    def recluster(self, explanation: Explanation) -> Explanation:
+        """Find the concepts again from the prototypes of an earlier explanation.
+
+        Training the forest and selecting the prototypes takes most of the time of `explain`. This
+        method keeps both and repeats only what follows: the distances between the windows and
+        their clustering, with the current `measure`, `strategy`, `min_cluster_size`,
+        `fix_outliers` and `median_filter_width` of the analyzer. `window_size`, `model`, `alpha`
+        and `fallback_alpha` have no effect here.
+
+        Args:
+            explanation: Explanation returned by `explain` of this or another
+                `RecurringConceptAnalyzer`.
+
+        Returns:
+            A new explanation with the same tables, details and figures as `explain` returns, also
+            kept as `explanation_`. It shares the storage and the model with the given one.
+
+        Raises:
+            ConfigurationError: If a parameter is out of range or not one of its options.
+            DataValidationError: If the explanation does not come from a recurring concept analysis.
+            OptionalDependencyError: If `hdbscan` is not installed.
+        """
+        self._check_params()
+        require_hdbscan()
+        details = explanation.details
+        missing = [key for key in ("storage", "model", "window_size", "feature_names", "classes") if key not in details]
+        if missing:
+            raise DataValidationError(
+                f"The explanation does not come from a recurring concept analysis: its details lack {missing}."
+            )
+        return self._explain_storage(
+            details["storage"],
+            details["model"],
+            window_size=details["window_size"],
+            n_dropped=details.get("n_dropped", 0),
+            feature_names=list(details["feature_names"]),
+            classes=list(details["classes"]),
+        )
+
+    def _explain_storage(
+        self,
+        storage: FullWindowStorage,
+        model: Any,
+        window_size: int,
+        n_dropped: int,
+        feature_names: list[str],
+        classes: list,
+    ) -> Explanation:
+        """Cluster the windows of a storage by the distances between their prototypes."""
         distances = storage.compute_distance_matrix(measure=self.measure, strategy=self.strategy)
         labels = cluster_windows(
             distances,
@@ -184,7 +242,7 @@ class RecurringConceptAnalyzer(ExplanationLayerMixin, WindowSequenceAnalyzer):
         )
         drift_windows = get_drift_from_clusters(labels)
 
-        size = sequence.window_size
+        size = window_size
         window_table = pd.DataFrame(
             {
                 "window": np.arange(len(labels)),
@@ -207,11 +265,11 @@ class RecurringConceptAnalyzer(ExplanationLayerMixin, WindowSequenceAnalyzer):
                 "storage": storage,
                 "model": model,
                 "window_size": size,
-                "n_dropped": sequence.n_dropped,
+                "n_dropped": n_dropped,
                 "measure": self.measure,
                 "strategy": self.strategy,
-                "feature_names": list(names),
-                "classes": list(sequence.classes),
+                "feature_names": feature_names,
+                "classes": classes,
             },
             plotters={"timeline": _plot_timeline, "distance_matrix": _plot_distances, "prototypes": _plot_prototypes},
         )

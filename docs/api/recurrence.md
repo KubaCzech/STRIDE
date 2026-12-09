@@ -39,4 +39,6 @@ explanation.to_frame("windows")
 
 ::: stride.recurrence.methods
 
+::: stride.recurrence.summary
+
 ::: stride.recurrence.visualization

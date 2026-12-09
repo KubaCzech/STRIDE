@@ -19,7 +19,7 @@ from matplotlib.figure import Figure
 from river import forest
 
 from stride.base import Layer
-from stride.exceptions import ConfigurationError, DimensionalityError
+from stride.exceptions import ConfigurationError, DataValidationError, DimensionalityError
 from stride.results import Explanation
 from stride import recurrence
 from stride.recurrence import (
@@ -542,6 +542,41 @@ class TestRecurringConceptAnalyzer(unittest.TestCase):
         import plotly.graph_objects as go
 
         self.assertIsInstance(self.explanation.plot("timeline"), go.Figure)
+
+    def test_reclustering_keeps_the_prototypes_and_repeats_the_rest(self):
+        again = RecurringConceptAnalyzer(window_size=WINDOW).recluster(self.explanation)
+
+        self.assertIsNot(again, self.explanation)
+        self.assertIs(again.details["storage"], self.explanation.details["storage"])
+        self.assertIs(again.details["model"], self.explanation.details["model"])
+        pd.testing.assert_frame_equal(again.to_frame("distances"), self.explanation.to_frame("distances"))
+        pd.testing.assert_frame_equal(again.to_frame("windows"), self.explanation.to_frame("windows"))
+        pd.testing.assert_frame_equal(again.to_frame("concepts"), self.explanation.to_frame("concepts"))
+        self.assertEqual(set(again.details), set(self.explanation.details))
+        self.assertEqual(again.details["drift_positions"], self.explanation.details["drift_positions"])
+
+    def test_reclustering_uses_the_parameters_of_the_analyzer(self):
+        analyzer = RecurringConceptAnalyzer(window_size=WINDOW, measure="minimal_distance", strategy="class")
+
+        again = analyzer.recluster(self.explanation)
+
+        self.assertIs(analyzer.explanation_, again)
+        self.assertEqual((again.details["measure"], again.details["strategy"]), ("minimal_distance", "class"))
+        storage = self.explanation.details["storage"]
+        expected = storage.compute_distance_matrix(measure="minimal_distance", strategy="class")
+        pd.testing.assert_frame_equal(again.to_frame("distances"), expected)
+        self.assertFalse(again.to_frame("distances").equals(self.explanation.to_frame("distances")))
+        self.assertEqual(again.details["drift_windows"], [4, 8])
+        # The explanation it started from is left as it was.
+        self.assertEqual(self.explanation.details["measure"], "centroid_displacement")
+
+    def test_reclustering_checks_its_input(self):
+        from stride.results import Explanation
+
+        with self.assertRaises(DataValidationError):
+            RecurringConceptAnalyzer().recluster(Explanation(method="other", tables={}, details={"labels": []}))
+        with self.assertRaises(ConfigurationError):
+            RecurringConceptAnalyzer(measure="unknown").recluster(self.explanation)
 
 
 class TestPackageExports(unittest.TestCase):

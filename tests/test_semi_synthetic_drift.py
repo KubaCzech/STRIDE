@@ -115,6 +115,50 @@ class TestDriftBlender(unittest.TestCase):
         self.assertTrue((res.concept_stream.iloc[:100] == 0).all())
         self.assertTrue((res.concept_stream.iloc[100:] == 1).all())
 
+    def test_the_schedule_is_known_without_data(self) -> None:
+        """The schedule and the change points of every kind of drift equal what `blend` reports."""
+        for schedule in ("abrupt", "gradual", "incremental", "recurring"):
+            with self.subTest(schedule=schedule):
+                blender = DriftBlender(schedule=schedule, n_samples=400, t_0=180, w=100, period=160, random_state=3)
+                res = blender.blend(self.X_a, self.y_a, self.X_b, self.y_b)
+
+                probabilities = blender.schedule_probabilities()
+                points, intervals = blender.ground_truth()
+
+                np.testing.assert_array_equal(probabilities, res.probabilities)
+                self.assertEqual(len(probabilities), 400)
+                self.assertTrue(((probabilities >= 0) & (probabilities <= 1)).all())
+                self.assertEqual(points, res.ground_truth_drift_points)
+                self.assertEqual(intervals, res.drift_intervals)
+
+    def test_the_schedule_of_the_incremental_drift_is_a_ramp(self) -> None:
+        blender = DriftBlender(schedule="incremental", t_0=100, w=40)
+
+        probabilities = blender.schedule_probabilities(200)
+
+        np.testing.assert_array_equal(probabilities[:81], 0.0)
+        np.testing.assert_allclose(probabilities[80:121], np.linspace(0, 1, 41))
+        np.testing.assert_array_equal(probabilities[120:], 1.0)
+        self.assertEqual(blender.ground_truth(200), ([100], [(80, 120)]))
+
+    def test_the_recurring_schedule_changes_wherever_the_share_crosses_one_half(self) -> None:
+        blender = DriftBlender(schedule="recurring", n_samples=400, w=20, period=200)
+
+        points, intervals = blender.ground_truth()
+
+        self.assertEqual(points, [50, 150, 250, 350])
+        self.assertEqual(intervals[0], (40, 60))
+        np.testing.assert_allclose(blender.schedule_probabilities()[points], 0.5, atol=1e-9)
+
+    def test_the_schedule_needs_the_length_of_the_stream(self) -> None:
+        from stride.exceptions import ConfigurationError
+
+        with self.assertRaises(ConfigurationError):
+            DriftBlender(schedule="gradual").schedule_probabilities()
+        with self.assertRaises(ConfigurationError):
+            DriftBlender(schedule="gradual").ground_truth()
+        self.assertEqual(len(DriftBlender(schedule="gradual").schedule_probabilities(50)), 50)
+
     def test_gradual_schedule_probabilities(self) -> None:
         blender = DriftBlender(schedule="gradual", n_samples=400, t_0=200, w=100, random_state=42)
         res = blender.blend(self.X_a, self.y_a, self.X_b, self.y_b)

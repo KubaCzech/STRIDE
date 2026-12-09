@@ -80,6 +80,84 @@ class DriftBlender:
         self.period = max(2, int(period))
         self.random_state = random_state
 
+    def _length_and_midpoint(self, n_samples: int | None) -> tuple[int, int]:
+        n_total = n_samples if n_samples is not None else self.n_samples
+        if n_total is None:
+            raise ConfigurationError("The length of the stream is not known: pass n_samples or set it in the blender.")
+        return int(n_total), self.t_0 if self.t_0 is not None else int(n_total) // 2
+
+    def schedule_probabilities(self, n_samples: int | None = None) -> np.ndarray:
+        """Return the share of Concept B at every position of the stream.
+
+        This is the schedule that `blend` follows, and it does not depend on the data: for the
+        abrupt, gradual and recurring schedules the probability that the sample at a position
+        comes from Concept B, for the incremental schedule the weight of Concept B in the
+        interpolated sample.
+
+        Args:
+            n_samples: Length of the stream; by default `n_samples` of the blender.
+
+        Returns:
+            One value between 0 and 1 per position. It equals `probabilities` of the result of
+            `blend` for a stream of that length.
+
+        Raises:
+            ConfigurationError: If neither the argument nor the blender gives the length.
+        """
+        n_total, t_mid = self._length_and_midpoint(n_samples)
+        t = np.arange(n_total)
+        if self.schedule == DriftSchedule.ABRUPT.value:
+            probs = np.zeros(n_total, dtype=float)
+            probs[min(t_mid, n_total) :] = 1.0
+            return probs
+        if self.schedule == DriftSchedule.GRADUAL.value:
+            # Shaker's sigmoidal probability: P(t) = 1 / (1 + exp(-4 * (t - t_0) / w))
+            exponent = np.clip(-4.0 * (t - t_mid) / self.w, -100.0, 100.0)
+            return 1.0 / (1.0 + np.exp(exponent))
+        if self.schedule == DriftSchedule.INCREMENTAL.value:
+            t_start = max(0, int(t_mid - self.w / 2))
+            t_end = min(n_total - 1, int(t_mid + self.w / 2))
+            return np.clip((t - t_start) / max(1, (t_end - t_start)), 0.0, 1.0)
+        # Periodic modulation: P(t) = 0.5 * (1 + sin(2 * pi * t / T - pi / 2))
+        return 0.5 * (1.0 + np.sin(2.0 * np.pi * t / self.period - (np.pi / 2.0)))
+
+    def ground_truth(self, n_samples: int | None = None) -> tuple[list[int], list[tuple[int, int]]]:
+        """Return where the concept of the blended stream changes.
+
+        Args:
+            n_samples: Length of the stream; by default `n_samples` of the blender.
+
+        Returns:
+            Tuple of the change points and of the `(start, end)` of the transition around each, as
+            `blend` reports them in `ground_truth_drift_points` and `drift_intervals`. An abrupt
+            drift has a transition of no width; a recurring one has a change point wherever the
+            share of Concept B crosses one half.
+
+        Raises:
+            ConfigurationError: If neither the argument nor the blender gives the length.
+        """
+        n_total, t_mid = self._length_and_midpoint(n_samples)
+        if self.schedule == DriftSchedule.ABRUPT.value:
+            return [t_mid], [(t_mid, t_mid)]
+        if self.schedule in (DriftSchedule.GRADUAL.value, DriftSchedule.INCREMENTAL.value):
+            return [t_mid], [(max(0, int(t_mid - self.w / 2)), min(n_total - 1, int(t_mid + self.w / 2)))]
+
+        # Inflection points where P(t) = 0.5 (sin term crosses 0)
+        # 2 * pi * t / T - pi / 2 = k * pi -> 2 * t / T = k + 0.5 -> t = (k + 0.5) * T / 2
+        drift_points: list[int] = []
+        drift_intervals: list[tuple[int, int]] = []
+        half_w = self.w // 2
+        k = 0
+        while True:
+            t_cross = int(round((k + 0.5) * self.period / 2.0))
+            if t_cross >= n_total:
+                break
+            if t_cross >= 0:
+                drift_points.append(t_cross)
+                drift_intervals.append((max(0, t_cross - half_w), min(n_total - 1, t_cross + half_w)))
+            k += 1
+        return drift_points, drift_intervals
+
     def blend(
         self,
         X_a: pd.DataFrame,
@@ -154,16 +232,14 @@ class DriftBlender:
         concepts = np.zeros(n_total, dtype=int)
         concepts[n_a_needed:] = 1
 
-        probs = np.zeros(n_total, dtype=float)
-        probs[n_a_needed:] = 1.0
-
+        drift_points, drift_intervals = self.ground_truth(n_total)
         return DriftBlendResult(
             X=X_stream,
             y=y_stream,
             concept_stream=pd.Series(concepts, name="concept"),
-            ground_truth_drift_points=[t_mid],
-            drift_intervals=[(t_mid, t_mid)],
-            probabilities=probs,
+            ground_truth_drift_points=drift_points,
+            drift_intervals=drift_intervals,
+            probabilities=self.schedule_probabilities(n_total),
         )
 
     def _blend_gradual(
@@ -178,10 +254,7 @@ class DriftBlender:
         idx_b: np.ndarray,
         rng: np.random.RandomState,
     ) -> DriftBlendResult:
-        t = np.arange(n_total)
-        # Shaker's sigmoidal probability: P(t) = 1 / (1 + exp(-4 * (t - t_0) / w))
-        exponent = np.clip(-4.0 * (t - t_mid) / self.w, -100.0, 100.0)
-        probs = 1.0 / (1.0 + np.exp(exponent))
+        probs = self.schedule_probabilities(n_total)
 
         # Bernoulli coin flip at each time step
         bernoulli = rng.random_sample(n_total) < probs
@@ -222,15 +295,13 @@ class DriftBlender:
         X_stream = pd.DataFrame(rows_x, columns=X_a.columns)
         y_stream = pd.Series(rows_y, name=y_a.name or "target")
 
-        interval_start = max(0, int(t_mid - self.w / 2))
-        interval_end = min(n_total - 1, int(t_mid + self.w / 2))
-
+        drift_points, drift_intervals = self.ground_truth(n_total)
         return DriftBlendResult(
             X=X_stream,
             y=y_stream,
             concept_stream=pd.Series(concepts, name="concept"),
-            ground_truth_drift_points=[t_mid],
-            drift_intervals=[(interval_start, interval_end)],
+            ground_truth_drift_points=drift_points,
+            drift_intervals=drift_intervals,
             probabilities=probs,
         )
 
@@ -254,17 +325,8 @@ class DriftBlender:
         nn = NearestNeighbors(n_neighbors=1)
         nn.fit(X_b[num_cols].fillna(0).values)
 
-        t_start = max(0, int(t_mid - self.w / 2))
-        t_end = min(n_total - 1, int(t_mid + self.w / 2))
-
-        probs = np.zeros(n_total, dtype=float)
-        for t in range(n_total):
-            if t < t_start:
-                probs[t] = 0.0
-            elif t > t_end:
-                probs[t] = 1.0
-            else:
-                probs[t] = (t - t_start) / max(1, (t_end - t_start))
+        probs = self.schedule_probabilities(n_total)
+        drift_points, drift_intervals = self.ground_truth(n_total)
 
         rows_x = []
         rows_y = []
@@ -325,8 +387,8 @@ class DriftBlender:
             X=X_stream,
             y=y_stream,
             concept_stream=pd.Series(concepts, name="concept"),
-            ground_truth_drift_points=[t_mid],
-            drift_intervals=[(t_start, t_end)],
+            ground_truth_drift_points=drift_points,
+            drift_intervals=drift_intervals,
             probabilities=probs,
         )
 
@@ -341,28 +403,11 @@ class DriftBlender:
         idx_b: np.ndarray,
         rng: np.random.RandomState,
     ) -> DriftBlendResult:
-        t = np.arange(n_total)
-        # Periodic modulation: P(t) = 0.5 * (1 + sin(2 * pi * t / T - pi / 2))
-        probs = 0.5 * (1.0 + np.sin(2.0 * np.pi * t / self.period - (np.pi / 2.0)))
+        probs = self.schedule_probabilities(n_total)
+        drift_points, drift_intervals = self.ground_truth(n_total)
 
         bernoulli = rng.random_sample(n_total) < probs
         concepts = bernoulli.astype(int)
-
-        # Inflection points where P(t) = 0.5 (sin term crosses 0)
-        # 2 * pi * t / T - pi / 2 = k * pi -> 2 * t / T = k + 0.5 -> t = (k + 0.5) * T / 2
-        drift_points: list[int] = []
-        drift_intervals: list[tuple[int, int]] = []
-
-        half_w = self.w // 2
-        k = 0
-        while True:
-            t_cross = int(round((k + 0.5) * self.period / 2.0))
-            if t_cross >= n_total:
-                break
-            if t_cross >= 0:
-                drift_points.append(t_cross)
-                drift_intervals.append((max(0, t_cross - half_w), min(n_total - 1, t_cross + half_w)))
-            k += 1
 
         ptr_a = 0
         ptr_b = 0

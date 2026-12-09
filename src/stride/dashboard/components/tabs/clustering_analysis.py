@@ -7,14 +7,17 @@ import matplotlib.pyplot as plt
 from stride.plotting import format_class_label
 from stride.results import DetectionResult
 from stride.clustering import (
+    STATISTICS,
     ClusterDriftDetector,
+    applied_threshold,
     plot_centers_shift,
     plot_clusters_by_class,
     plot_drift_clustered,
     plot_feature_shift_heatmap,
+    plot_permutation_histogram,
+    statistic_shifts,
+    summarize_cluster_changes,
 )
-
-STATISTICS = ("mean", "median", "std")
 
 DRIFT_STYLE = "background-color: rgba(231, 76, 60, 0.25)"
 CHANGE_STYLES = {
@@ -126,11 +129,6 @@ def _render_detector_config() -> dict:
     }
 
 
-def _threshold(result: DetectionResult, measure: str) -> float:
-    """Threshold the detector applied to a measure, as recorded in the evidence."""
-    return float(result.evidence.loc[result.evidence["measure"] == measure, "threshold"].iloc[0])
-
-
 def _display_noise_check(result: DetectionResult, permutation_alpha: float):
     """States whether the changes found exceed what random re-splits of the windows produce.
 
@@ -158,104 +156,37 @@ def _display_noise_check(result: DetectionResult, permutation_alpha: float):
         )
 
 
-def _format_shift(feature, value: float, statistic: str | None = None) -> str:
-    """``"X1 +0.92σ"``, optionally with the statistic: ``"X1 std −0.31σ"``."""
-    name = f"{feature} {statistic}" if statistic and statistic != "mean" else f"{feature}"
-    return f"{name} {value:+.2f}σ".replace("-", "−")
-
-
-def _changed_features(result: DetectionResult, k: int) -> str:
-    """Features of a tracked cluster whose statistics changed beyond the threshold, largest change first.
-
-    The change of the mean is reported when it exceeds the threshold; otherwise the largest
-    flagged change of another statistic (the median is the noisiest of them).
-    """
-    evidence = result.evidence
-    flagged = evidence[(evidence["cluster"] == k) & evidence["measure"].isin(STATISTICS) & evidence["flagged"]]
-    changes = []
-    for feature, rows in flagged.groupby("feature", sort=False):
-        shifts = dict(zip(rows["measure"], rows["value"]))
-        stat = "mean" if "mean" in shifts else max(shifts, key=lambda s: abs(shifts[s]))
-        changes.append((feature, stat, shifts[stat]))
-    changes.sort(key=lambda c: abs(c[2]), reverse=True)
-    return ", ".join(_format_shift(f, v, s) for f, s, v in changes[:TOP_FEATURES])
-
-
-def _cluster_location(result: DetectionResult, k: int) -> str:
-    """Features in which a cluster lies furthest from the mean of its class in the Before window (beyond the threshold)."""
-    clusters, centroids = result.details["clusters"], result.details["centroids"]
-    cluster = clusters.set_index("cluster").loc[k]
-    in_class = clusters[(clusters["class"] == cluster["class"]) & (clusters["n_before"] > 0)]
-    if in_class.empty:
-        return ""
-    before = centroids.xs("before", level="window")
-    sizes = in_class["n_before"].to_numpy(dtype=float)
-    class_mean = (before.loc[in_class["cluster"]].to_numpy() * sizes[:, None]).sum(axis=0) / sizes.sum()
-    center = centroids.loc[(k, "before" if cluster["n_before"] > 0 else "after")].to_numpy()
-    offset = center - class_mean
-    threshold = _threshold(result, "mean")
-    order = [i for i in np.argsort(-np.abs(offset))[:TOP_FEATURES] if abs(offset[i]) > threshold]
-    return ", ".join(_format_shift(centroids.columns[i], offset[i]) for i in order)
-
-
 def _findings_dataframe(result: DetectionResult) -> pd.DataFrame:
-    """One row per cluster describing what changed between the windows.
+    """The table of `summarize_cluster_changes` with the headings and texts shown in the tab.
 
     Args:
         result: Result of the cluster detector.
 
     Returns:
-        Class, cluster, the changes found (``Changes``), the cluster size and its share of the
-        class in both windows, the centroid shift, the spread change, and the key features: for
-        tracked clusters the features that changed most, for appeared and disappeared clusters the
-        features in which the cluster lies furthest from its class. Rows are grouped by class;
-        within a class, appeared and disappeared clusters come first, then the clusters with the
-        most changes.
+        One row per cluster: class, cluster, the changes found, the cluster size and its share of
+        the class in both windows as text, the centroid shift, the spread change in percent, and
+        the key features.
     """
-    evidence = result.evidence
-    class_order = {cl: i for i, cl in enumerate(evidence.loc[evidence["measure"] == "cluster_count", "class"])}
-    rows = []
-    for cluster in result.details["clusters"].to_dict("records"):
-        k = int(cluster["cluster"])
-        share_old, share_new = cluster["share_before"], cluster["share_after"]
-        row = {
-            "Class": format_class_label(cluster["class"]),
-            "Cluster": k,
-            "Size": f"{cluster['n_before']} → {cluster['n_after']}",
-            "Share of Class": f"{share_old:.0%} → {share_new:.0%}",
-            "Centroid Shift": None,
-            "Spread Change": None,
+    summary = summarize_cluster_changes(result, top_features=TOP_FEATURES, min_share_change=SHARE_CHANGE_MIN)
+    return pd.DataFrame(
+        {
+            "Class": summary["class"].map(format_class_label),
+            "Cluster": summary["cluster"],
+            "Changes": summary["changes"],
+            "Size": [f"{before} → {after}" for before, after in zip(summary["n_before"], summary["n_after"])],
+            "Share of Class": [
+                f"{before:.0%} → {after:.0%}" for before, after in zip(summary["share_before"], summary["share_after"])
+            ],
+            "Centroid Shift": summary["centroid_shift"],
+            "Spread Change": summary["spread_change"] * 100,
+            "Key Features": summary["key_features"],
         }
-        if cluster["status"] != "tracked":
-            changes = [cluster["status"]]
-            row["Key Features"] = _cluster_location(result, k)
-            severity = 1e6 + cluster["n_before"] + cluster["n_after"]
-        else:
-            changes = []
-            if cluster["centroid_flagged"]:
-                changes.append("moved")
-            if not changes and cluster["statistics_flagged"] > 0:
-                changes.append("statistics changed")
-            if cluster["spread_flagged"]:
-                changes.append("wider" if cluster["spread_change"] > 0 else "narrower")
-            if abs(share_new - share_old) >= SHARE_CHANGE_MIN:
-                if share_new >= 2 * share_old:
-                    changes.append("grew")
-                elif share_new <= share_old / 2:
-                    changes.append("shrank")
-            row["Centroid Shift"] = cluster["centroid_shift"]
-            row["Spread Change"] = cluster["spread_change"] * 100
-            row["Key Features"] = _changed_features(result, k)
-            severity = len(changes) * 1e3 + cluster["centroid_shift"]
-        row["Changes"] = ", ".join(changes) or "unchanged"
-        row["_class_order"] = class_order[cluster["class"]]
-        row["_severity"] = severity
-        rows.append(row)
+    )
 
-    columns = ["Class", "Cluster", "Changes", "Size", "Share of Class", "Centroid Shift", "Spread Change", "Key Features"]
-    df = pd.DataFrame(rows, columns=columns + ["_class_order", "_severity"])
-    df = df.sort_values(["_class_order", "_severity", "Cluster"], ascending=[True, False, True])
-    return df[columns].reset_index(drop=True)
+
+def _stats_shift_dataframe(result: DetectionResult) -> pd.DataFrame:
+    """The table of `statistic_shifts` with the headings shown in the tab."""
+    return statistic_shifts(result).rename(columns={"cluster": "Cluster", "feature": "Feature"})
 
 
 def _changes_style(changes: str) -> str:
@@ -274,8 +205,8 @@ def _display_findings(result: DetectionResult, permutation_alpha: float):
     """
     st.subheader("What Changed")
     df = _findings_dataframe(result)
-    thr_centroid_shift = _threshold(result, "centroid_shift")
-    thr_desc_stats, thr_spread = _threshold(result, "mean"), _threshold(result, "spread")
+    thr_centroid_shift = applied_threshold(result, "centroid_shift")
+    thr_desc_stats, thr_spread = applied_threshold(result, "mean"), applied_threshold(result, "spread")
 
     statuses = df["Changes"]
     col_ref, col_disappeared, col_appeared, col_changed = st.columns(4)
@@ -396,7 +327,7 @@ def _display_cluster_overview_table(result: DetectionResult):
                 "Centroid Shift",
                 help=(
                     "Euclidean distance between the centroids (standardised features); "
-                    f"threshold {_threshold(result, 'centroid_shift'):.3f}"
+                    f"threshold {applied_threshold(result, 'centroid_shift'):.3f}"
                 ),
                 format="%.3f",
             ),
@@ -407,7 +338,7 @@ def _display_cluster_overview_table(result: DetectionResult):
             "Spread After": st.column_config.NumberColumn("Spread After", format="%.3f"),
             "Spread Change": st.column_config.NumberColumn(
                 "Spread Change",
-                help=f"Relative change of the spread; threshold ±{_threshold(result, 'spread'):.0%}",
+                help=f"Relative change of the spread; threshold ±{applied_threshold(result, 'spread'):.0%}",
                 format="%+.1f%%",
             ),
             "Spread Drift": st.column_config.CheckboxColumn("Spread Drift"),
@@ -415,21 +346,6 @@ def _display_cluster_overview_table(result: DetectionResult):
         width="stretch",
         hide_index=True,
     )
-
-
-def _stats_shift_dataframe(result: DetectionResult) -> pd.DataFrame:
-    """Change of the per-cluster statistics of clusters present in both windows, in σ."""
-    clusters = result.details["clusters"]
-    tracked = clusters.loc[clusters["status"] == "tracked", "cluster"]
-    evidence = result.evidence
-    rows = evidence[evidence["cluster"].isin(tracked) & evidence["measure"].isin(STATISTICS)]
-    columns = ["Cluster", "Feature", *STATISTICS]
-    if rows.empty:
-        return pd.DataFrame(columns=columns)
-    table = rows.pivot(index=["cluster", "feature"], columns="measure", values="value")
-    table = table.loc[list(dict.fromkeys(zip(rows["cluster"], rows["feature"]))), list(STATISTICS)].reset_index()
-    table.columns = columns
-    return table.astype({"Cluster": int, "Feature": str})
 
 
 def _display_stats_shift_table(result: DetectionResult):
@@ -446,7 +362,7 @@ def _display_stats_shift_table(result: DetectionResult):
         st.info("No cluster is present in both windows, so per-cluster statistics are not compared.")
         return
 
-    thr = _threshold(result, "mean")
+    thr = applied_threshold(result, "mean")
     st.caption(
         f"Change of each statistic between the windows for clusters present in both, in standard deviations (σ) "
         f"of the feature. Highlighted: |change| > {thr:g} σ."
@@ -492,30 +408,6 @@ def _display_centroids_table(result: DetectionResult):
         width="stretch",
         hide_index=True,
     )
-
-
-def _plot_permutation_test(result: DetectionResult):
-    """Histogram of the drift strength of random re-splits of the windows with the observed strength."""
-    fig, ax = plt.subplots(figsize=(8, 3.5))
-    ax.hist(
-        result.details["null_strengths"],
-        bins=15,
-        color="#95a5a6",
-        edgecolor="white",
-        label="Random re-splits (sampling noise)",
-    )
-    ax.axvline(
-        result.strength,
-        color="#c0392b",
-        linewidth=2,
-        label=f"Observed strength (p = {result.p_value:.3f})",
-    )
-    ax.set_xlabel("Drift strength")
-    ax.set_ylabel("Number of re-splits")
-    ax.set_title("Permutation test")
-    ax.legend()
-    fig.tight_layout()
-    return fig
 
 
 def _show(fig):
@@ -592,7 +484,7 @@ def _display_details(
         _show(plot_drift_clustered(X_before, X_after, labels_old, labels_new))
     if SHOW_PERMUTATION_CHECK and result.details["null_strengths"] is not None:
         with st.expander("Permutation check"):
-            _show(_plot_permutation_test(result))
+            _show(plot_permutation_histogram(result))
 
 
 @st.cache_data(show_spinner=False)

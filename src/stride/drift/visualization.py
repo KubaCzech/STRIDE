@@ -8,11 +8,19 @@ import pandas as pd
 
 from stride.exceptions import OptionalDependencyError
 from stride.results import DriftDescription
+from stride.validation import check_option
 
 if TYPE_CHECKING:
     import plotly.graph_objects as go
 
-__all__ = ["DRIFT_SUMMARY_COLUMNS", "plot_drift_detection", "summarize_drifts"]
+__all__ = [
+    "DRIFT_SUMMARY_COLUMNS",
+    "GROUND_TRUTH_COLUMNS",
+    "PLOT_STYLES",
+    "compare_with_ground_truth",
+    "plot_drift_detection",
+    "summarize_drifts",
+]
 
 DRIFT_SUMMARY_COLUMNS: tuple[str, ...] = (
     "start",
@@ -24,6 +32,19 @@ DRIFT_SUMMARY_COLUMNS: tuple[str, ...] = (
     "error_rate_increase",
 )
 """Columns of the table of `summarize_drifts`, in this order."""
+
+GROUND_TRUTH_COLUMNS: tuple[str, ...] = (
+    "start",
+    "nearest_point",
+    "delay",
+    "transition_start",
+    "transition_end",
+    "delay_from_transition_start",
+)
+"""Columns of the table of `compare_with_ground_truth`, in this order."""
+
+PLOT_STYLES: tuple[str, ...] = ("paper", "plain")
+"""Styles of `plot_drift_detection`."""
 
 
 def summarize_drifts(
@@ -95,6 +116,52 @@ def summarize_drifts(
     return pd.DataFrame(rows, columns=list(DRIFT_SUMMARY_COLUMNS))
 
 
+def compare_with_ground_truth(
+    drift_summary: pd.DataFrame,
+    ground_truth_points: Sequence[int],
+    ground_truth_intervals: Sequence[tuple[int, int]] | None = None,
+) -> pd.DataFrame:
+    """Measure how far the detected drifts start from the known change points of a stream.
+
+    Args:
+        drift_summary: Table of `summarize_drifts`.
+        ground_truth_points: Positions at which the concept of the stream changes, for example
+            `ground_truth_drift_points` of a semi-synthetic dataset.
+        ground_truth_intervals: `(start, end)` of the transitions around those points, for a
+            gradual drift.
+
+    Returns:
+        One row per drift, in the order of `drift_summary`, with the columns of
+        `GROUND_TRUTH_COLUMNS`: `start` of the drift as in the summary, `nearest_point` (the change
+        point closest to it), `delay` (`start - nearest_point`; negative when the drift starts
+        before the point), and, when a transition contains that point, `transition_start`,
+        `transition_end` and `delay_from_transition_start`; these three are missing otherwise.
+        Empty when there are no change points.
+
+        `start` lies on the axis of the error-rate curve, which `summarize_drifts` moves by the
+        sample size of the rate; the change points are taken as they are given.
+    """
+    points = [int(point) for point in ground_truth_points]
+    intervals = [(int(low), int(high)) for low, high in (ground_truth_intervals or [])]
+    rows = []
+    for start in drift_summary["start"] if points else []:
+        start = int(start)
+        nearest = min(points, key=lambda point: abs(start - point))
+        transition = next((interval for interval in intervals if interval[0] <= nearest <= interval[1]), None)
+        rows.append(
+            {
+                "start": start,
+                "nearest_point": nearest,
+                "delay": start - nearest,
+                "transition_start": transition[0] if transition else pd.NA,
+                "transition_end": transition[1] if transition else pd.NA,
+                "delay_from_transition_start": start - transition[0] if transition else pd.NA,
+            }
+        )
+    table = pd.DataFrame(rows, columns=list(GROUND_TRUTH_COLUMNS))
+    return table.astype({name: "Int64" for name in GROUND_TRUTH_COLUMNS})
+
+
 def plot_drift_detection(
     drift_descriptions: Sequence[DriftDescription],
     error_rate: Sequence[float],
@@ -102,6 +169,11 @@ def plot_drift_detection(
     take_max_for_end: bool = True,
     start_index: int | None = None,
     end_index: int | None = None,
+    ground_truth_points: Sequence[int] | None = None,
+    ground_truth_intervals: Sequence[tuple[int, int]] | None = None,
+    shade_drifts: bool = False,
+    title: str | None = "Drift Detection",
+    style: str = "paper",
 ) -> "go.Figure":
     """Draw the error rate of a model with the detected drifts marked on it.
 
@@ -118,13 +190,24 @@ def plot_drift_detection(
             start and its estimated end.
         start_index: First position of the stream to draw; by default the first with an error rate.
         end_index: Position of the stream at which the drawing stops; by default the end.
+        ground_truth_points: Known positions at which the concept changes; each is a dashed
+            vertical line.
+        ground_truth_intervals: `(start, end)` of the known transitions; each is a shaded band.
+        shade_drifts: Whether the stretch from the start to the end of every detected drift is
+            shaded.
+        title: Title of the figure; None for no title.
+        style: `"paper"` gives a white figure of a fixed size with black Arial text, ready to
+            export; `"plain"` leaves size, colors and fonts to the Plotly template, for a figure
+            that is embedded in an application.
 
     Returns:
         The Plotly figure. It is not shown.
 
     Raises:
+        ConfigurationError: If `style` is not one of `PLOT_STYLES`.
         OptionalDependencyError: If `plotly` is not installed.
     """
+    check_option(style, PLOT_STYLES, "style")
     try:
         import plotly.graph_objects as go
     except ImportError as err:
@@ -152,6 +235,14 @@ def plot_drift_detection(
     for number, drift in enumerate(summary.itertuples(index=False), start=1):
         if drift.end < first or drift.start > stop:
             continue
+        if shade_drifts:
+            fig.add_vrect(
+                x0=max(drift.start, first),
+                x1=min(drift.end, stop),
+                fillcolor="rgba(255, 107, 53, 0.2)",
+                layer="below",
+                line_width=0,
+            )
         fig.add_trace(
             go.Scatter(
                 x=[max(drift.start, first), min(drift.end, stop)],
@@ -172,25 +263,51 @@ def plot_drift_detection(
             )
         )
 
-    axis = {
-        "showgrid": True,
-        "gridcolor": "lightgray",
-        "title": {"font": {"size": 14, "color": "black", "family": "Arial, sans-serif"}},
-        "tickfont": {"size": 12, "color": "black", "family": "Arial, sans-serif"},
-    }
+    for number, point in enumerate(ground_truth_points or [], start=1):
+        fig.add_vline(
+            x=point,
+            line_width=2.5,
+            line_dash="dash",
+            line_color="crimson",
+            annotation_text=f"Ground Truth #{number} (t={point})",
+            annotation_position="top left",
+        )
+    for low, high in ground_truth_intervals or []:
+        if low < high:
+            fig.add_vrect(
+                x0=low,
+                x1=high,
+                fillcolor="rgba(220, 20, 60, 0.12)",
+                layer="below",
+                line_width=1,
+                line_dash="dot",
+                line_color="rgba(220, 20, 60, 0.45)",
+                annotation_text="Transition Window",
+                annotation_position="bottom right",
+            )
+
     fig.update_layout(
-        title="Drift Detection",
+        title=title,
         xaxis_title="Data Point Index",
         yaxis_title="Error Rate",
         hovermode="closest",
         height=600,
-        width=1000,
         showlegend=True,
         legend={"yanchor": "top", "y": 0.99, "xanchor": "left", "x": 0.01},
-        plot_bgcolor="white",
-        paper_bgcolor="white",
-        xaxis=axis,
-        yaxis=axis,
-        font={"size": 12, "color": "black", "family": "Arial, sans-serif"},
     )
+    if style == "paper":
+        axis = {
+            "showgrid": True,
+            "gridcolor": "lightgray",
+            "title": {"font": {"size": 14, "color": "black", "family": "Arial, sans-serif"}},
+            "tickfont": {"size": 12, "color": "black", "family": "Arial, sans-serif"},
+        }
+        fig.update_layout(
+            width=1000,
+            plot_bgcolor="white",
+            paper_bgcolor="white",
+            xaxis=axis,
+            yaxis=axis,
+            font={"size": 12, "color": "black", "family": "Arial, sans-serif"},
+        )
     return fig

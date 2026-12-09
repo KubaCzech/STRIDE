@@ -16,9 +16,8 @@ except ImportError as error:
 
 from stride.dashboard.cli import app_path
 from stride.dashboard.components.tabs.decision_boundary import data_fingerprint
-from stride.dashboard.components.tabs.drift_detection import build_online_estimator
 from stride.datasets import DATASETS, BaseDataset
-from stride.models import MLPModel, RandomForestModel
+from stride.models import MLPModel, RandomForestModel, build_online_estimator
 
 APP = str(app_path())
 DATASET_KEY = "smoke_test_stream"
@@ -28,6 +27,10 @@ SIDEBAR_SECTIONS = ["Global Settings", "Dataset Selection", "Model Configuration
 
 
 class _SmokeDataset(BaseDataset):
+    # The known change point, as a stitched (semi-synthetic) stream reports it.
+    ground_truth_drift_points = [DRIFT_AT]
+    drift_intervals = [(DRIFT_AT - 100, DRIFT_AT + 100)]
+
     @property
     def name(self) -> str:
         return DATASET_KEY
@@ -133,6 +136,11 @@ class TestDashboardSmoke(unittest.TestCase):
         self.assertGreaterEqual(len(drifts), 1)
         self.assertTrue(any(DRIFT_AT < drift.detected_at < DRIFT_AT + 300 for drift in drifts))
         self.assertIn("Error Rate Over Time", [s.value for s in at.subheader])
+        # Every drift is compared with the known change point of the stream.
+        latency = [i.value for i in at.info if "Ground Truth Latency" in i.value]
+        self.assertEqual(len(latency), len(drifts))
+        self.assertIn(f"$t_0={DRIFT_AT}$", latency[0])
+        self.assertIn(f"From Transition Start (t={DRIFT_AT - 100})", latency[0])
 
     def test_prototype_analysis_processes_the_stream(self):
         at = self._open("Prototype Analysis")
@@ -145,10 +153,29 @@ class TestDashboardSmoke(unittest.TestCase):
         self._assert_clean(at, "Prototype Analysis: processing")
 
         self.assertTrue(at.session_state["prototype_processing_complete"])
-        self.assertEqual(len(at.session_state["prototype_labels"]), 2 * DRIFT_AT // WINDOW_LENGTH)
-        self.assertEqual(at.session_state["prototype_matrix"].shape, (12, 12))
+        explanation = at.session_state["prototype_explanation"]
+        self.assertEqual(len(explanation.details["labels"]), 2 * DRIFT_AT // WINDOW_LENGTH)
+        self.assertEqual(explanation.to_frame("distances").shape, (12, 12))
         # The concept changes between windows 5 and 6.
-        self.assertTrue(any(5 <= window <= 8 for window in at.session_state["prototype_drift_locations"]))
+        self.assertTrue(any(5 <= window <= 8 for window in explanation.details["drift_windows"]))
+
+        # Every view is drawn from the processed stream: the statistics, the comparison and one window.
+        metrics = [(metric.label, metric.value) for metric in at.metric]
+        self.assertIn(("Total Windows", "12"), metrics)
+        self.assertIn(("Total Samples", f"{2 * DRIFT_AT:,}"), metrics)  # of the stream
+        self.assertIn(("Total Samples", str(WINDOW_LENGTH)), metrics)  # of the inspected window
+        self.assertIn(("Window ID", "6"), metrics)
+        self.assertIn("Window Statistics", [s.value for s in at.subheader])
+        self.assertTrue(any("samples have their closest prototype from class" in m.value for m in at.markdown))
+
+        # The windows are clustered again from the stored prototypes, without training the model again.
+        storage = explanation.details["storage"]
+        at.selectbox(key="prototype_measure").set_value("prototype_reassignment_impact").run()
+        at.button(key="prototype_recompute").click().run()
+        self._assert_clean(at, "Prototype Analysis: recomputation")
+        again = at.session_state["prototype_explanation"]
+        self.assertEqual(again.details["measure"], "prototype_reassignment_impact")
+        self.assertIs(again.details["storage"], storage)
 
 
 class TestDataFingerprint(unittest.TestCase):

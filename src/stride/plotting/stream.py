@@ -35,6 +35,7 @@ __all__ = [
     "plot_class_distribution",
     "plot_class_share_over_time",
     "plot_data_stream",
+    "plot_drift_schedule",
     "plot_feature_over_time",
     "plot_feature_space",
     "plot_feature_target_relationship",
@@ -414,6 +415,47 @@ def plot_class_share_over_time(
         ax.set_title(title, pad=16 if segment_labels is not None else None)
     if legend:
         ax.legend(ncol=min(len(classes), 6), loc="upper center", bbox_to_anchor=(0.5, -0.25), fontsize=8, frameon=False)
+    return ax.figure
+
+
+def plot_drift_schedule(
+    probabilities: Sequence[float] | np.ndarray,
+    change_points: Sequence[int] | None = None,
+    transitions: Sequence[tuple[int, int]] | None = None,
+    title: str | None = None,
+    ax: Axes | None = None,
+) -> Figure:
+    """Plot the share of the second concept along a stream that blends two concepts.
+
+    Args:
+        probabilities: Share of the second concept at every position, for example
+            `DriftBlender.schedule_probabilities()` or `probabilities` of a blend result.
+        change_points: Positions at which the concept changes, drawn as dashed vertical rules.
+        transitions: `(start, end)` of the transition around each change point, drawn as shaded
+            bands; a transition without a width is not drawn.
+        title: Axes title.
+        ax: Axes to draw on; a new figure is created when omitted.
+
+    Returns:
+        The Matplotlib Figure holding the chart.
+    """
+    _ensure_matplotlib()
+    values = np.asarray(probabilities, dtype=float)
+    if ax is None:
+        _, ax = plt.subplots(figsize=(12, 2.8))
+    for low, high in transitions or []:
+        if low < high:
+            ax.axvspan(low, high, color="#FF6B35", alpha=0.15, linewidth=0)
+    ax.plot(np.arange(len(values)), values, color="#FF6B35", linewidth=2.5)
+    for point in change_points or []:
+        ax.axvline(point, color="red", linestyle="--", linewidth=1)
+    ax.set_xlim(0, max(len(values) - 1, 1))
+    ax.set_ylim(-0.05, 1.05)
+    ax.set_xlabel("Position in the stream")
+    ax.set_ylabel("Share of concept B")
+    ax.grid(True, alpha=0.3)
+    if title:
+        ax.set_title(title)
     return ax.figure
 
 

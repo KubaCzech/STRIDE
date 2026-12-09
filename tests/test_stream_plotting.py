@@ -4,7 +4,7 @@ import matplotlib
 from matplotlib.figure import Figure
 import numpy as np
 
-from stride.plotting import format_class_label, plot_class_share_over_time, plot_feature_over_time
+from stride.plotting import format_class_label, plot_class_share_over_time, plot_drift_schedule, plot_feature_over_time
 from stride.plotting.stream import plot_data_stream
 
 
@@ -106,6 +106,31 @@ class TestStreamOverTime(unittest.TestCase):
     def test_feature_over_time_rejects_inputs_of_different_length(self):
         with self.assertRaises(ValueError):
             plot_feature_over_time(self.values[:-1], self.y)
+
+
+class TestDriftSchedule(unittest.TestCase):
+    def tearDown(self):
+        matplotlib.pyplot.close("all")
+
+    def test_the_curve_the_change_points_and_the_transitions_are_drawn(self):
+        probabilities = np.linspace(0, 1, 101)
+
+        fig = plot_drift_schedule(probabilities, change_points=[50], transitions=[(40, 60), (70, 70)], title="Gradual")
+
+        self.assertIsInstance(fig, Figure)
+        ax = fig.axes[0]
+        np.testing.assert_array_equal(ax.lines[0].get_ydata(), probabilities)
+        self.assertEqual(list(ax.lines[1].get_xdata()), [50, 50])
+        # The transition without a width is left out.
+        self.assertEqual(len(ax.patches), 1)
+        self.assertEqual(ax.get_ylim(), (-0.05, 1.05))
+        self.assertEqual(ax.get_title(), "Gradual")
+
+    def test_it_draws_on_given_axes(self):
+        fig, ax = matplotlib.pyplot.subplots()
+
+        self.assertIs(plot_drift_schedule([0.0, 0.5, 1.0], ax=ax), fig)
+        self.assertEqual(len(ax.lines), 1)
 
 
 class TestClassLabels(unittest.TestCase):

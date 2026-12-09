@@ -14,6 +14,25 @@ The dashboard is structured around strict separation of concerns:
 
 ---
 
+## The Dashboard and the Library
+
+The dashboard is a client of the public API: a tab reads the settings, calls `stride` and renders the result. Everything it shows can be reproduced in a script or a notebook with the calls below, and no figure is drawn by the dashboard itself.
+
+| Tab | Analysis | Tables | Figures |
+| :--- | :--- | :--- | :--- |
+| Drift Detection | `stride.models.build_online_estimator`, `stride.drift.generate_error_stream`, `rolling_error_rate`, `run_drift_detection` | `summarize_drifts`, `compare_with_ground_truth` | `plot_drift_detection` |
+| Prototype Analysis | `stride.recurrence.RecurringConceptAnalyzer` (`explain`, `recluster`) | `summarize_windows`, `class_counts`, `prototype_counts`, `prototype_coverage`, `prototype_feature_statistics` | `plot_class_shares`, `plot_prototype_counts`, `plot_cluster_timeline`, `plot_prototype_comparison`, `plot_window_prototypes`, `plot_distance_to_all_windows`, `plot_distance_matrix` |
+| Data Comparison | | | `stride.plotting.plot_data_stream` |
+| Statistical Tests | `stride.stats.StatisticalTestsDetector`, `class_statistics` | the evidence of the result | |
+| Clustering | `stride.clustering.ClusterDriftDetector` | `summarize_cluster_changes`, `statistic_shifts` | `plot_clusters_by_class`, `plot_centers_shift`, `plot_feature_shift_heatmap`, `plot_drift_clustered` |
+| Feature Importance | `stride.importance.FeatureImportanceExplainer` | | `explanation.plot("drift_importance")`, `explanation.plot("predictive_importance")` |
+| Decision Boundary | `stride.boundary.DecisionBoundaryExplainer` | `explanation.to_frame("rules")` | `explanation.plot("boundaries")`, `explanation.plot("drift_map")` |
+| Dataset stitcher | `stride.datasets.FeatureMatcher`, `DriftBlender` | | `stride.plotting.plot_drift_schedule` |
+
+Three tests keep it that way (`tests/test_dashboard_package.py`): the dashboard imports only names that `stride` and its subpackages export, it imports no plotting library except to release figures, and no module outside `stride.dashboard` imports Streamlit.
+
+---
+
 ## Launching the Application
 
 ### 1. Installation

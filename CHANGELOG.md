@@ -99,6 +99,9 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 | `from dashboard.config import ...`, `dashboard.utils`, `dashboard.components` | `from stride.dashboard.config import ...`, `stride.dashboard.utils`, `stride.dashboard.components` |
 | `DatasetRegistry()` storing uploads in `data/imported_datasets` of the working directory | `DatasetRegistry()` uses `default_data_dir()`; set `STRIDE_DATA_DIR=data/imported_datasets` to keep the old place, or pass `data_dir` |
 | `model.get_settings_schema()`, `model.get_available_settings()` (deprecated in 0.4.0) | `stride.dashboard.config.get_model_schema(name)` and `get_model_available_settings(name)` |
+| `dashboard.components.tabs.drift_detection.build_online_estimator` | `stride.models.build_online_estimator` |
+| `dashboard.components.tabs.drift_detection.generate_error_stream` (with a Streamlit progress bar) | `stride.drift.generate_error_stream(X, y, model, progress=callback)` |
+| Session keys `prototype_storage`, `prototype_matrix`, `prototype_labels`, `prototype_drift_locations` of the dashboard | `prototype_explanation`, the `Explanation` of `RecurringConceptAnalyzer` |
 
 ### Changed
 - **Data-layer detectors follow the core contracts** (breaking; see the migration table). `DescriptiveStatisticsDriftDetector` is now `DescriptiveStatisticsDetector` and `StatisticalTestsDriftDetector` is `StatisticalTestsDetector`:
@@ -186,6 +189,14 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
     - Its dependencies stay optional: `import stride` works without the `dashboard` extra and does not import Streamlit. No module outside `stride.dashboard` imports Streamlit or the dashboard, and the dashboard imports only names that `stride` and its subpackages list in `__all__`; `tests/test_dashboard_package.py` checks both rules.
     - `dashboard/app.py` in the repository is now a few lines that run the packaged script, so that a hosted deployment whose main file is `dashboard/app.py` (Streamlit Community Cloud) keeps working. It is not part of the package.
 - **Saved datasets live in a user data directory** (breaking). `DatasetRegistry()` kept uploaded and stitched datasets in `data/imported_datasets` relative to the working directory, which does not exist for an installed package. The default is now `default_data_dir()`: the directory named by the environment variable `STRIDE_DATA_DIR`, or the data directory of the user. Reading a registry no longer creates a directory (`import stride.datasets` created `data/imported_datasets` in whatever directory Python was started from); it is created when the first dataset is saved.
+- **The dashboard computes nothing itself** (stage 4). The Drift Detection, Prototype Analysis and Clustering tabs and the dataset stitcher read the settings, call the library and render; what they computed moved to `stride` (see Added). The tabs shrank from 534, 810 and 637 lines to 358, 362 and 521, and every figure of the dashboard comes from a plotting function of the library. Recorded tables of the Clustering tab (7 scenarios) and the report and figures of the recurring concept analysis are unchanged.
+    - Prototype Analysis draws its figures with the functions of `stride.recurrence`, so some details of their look follow the library: the comparison of windows shares one value axis, and the lines for drifts in "Distance to All Windows" sit between the windows.
+    - The preview of the drift schedule in the dataset stitcher is drawn from `DriftBlender` itself; it was a second copy of the formulas. For a recurring drift it now marks every change point, not the unused inflection point.
+    - The error-rate figure of Drift Detection is `plot_drift_detection`; a single drift is named "Drift" in the legend.
+- `plot_drift_detection` takes `ground_truth_points`, `ground_truth_intervals`, `shade_drifts`, `title` and `style` (`"paper"`, the look it had, or `"plain"`, which leaves size, colors and fonts to the Plotly template).
+- `generate_error_stream` takes an optional `progress` callback.
+- `plot_prototype_comparison` draws windows that do not have prototypes of the same classes (it raised `KeyError`) and a single class or window.
+- `DriftBlender.blend` takes its probabilities and change points from the new `schedule_probabilities` and `ground_truth`; the 92 recorded streams are unchanged.
 
 ### Added
 - **Core contracts for the analyzers** (first step of the unified API for 1.0.0):
@@ -225,6 +236,13 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `docs/api/base.md` states the package layout and what the public API is.
 - The console command `stride-dashboard`, `stride.dashboard.cli.main` and `app_path`, `default_data_dir()` and `DATA_DIR_VARIABLE` in `stride.datasets`.
 - `stride.plotting.format_class_label`: the text of a class label in figures and tables. It replaces four private copies of the same function in the library and the dashboard.
+- `stride.clustering`: `summarize_cluster_changes` (one row per cluster: what changed, sizes, shares, shift, spread and the key features), `statistic_shifts`, `applied_threshold`, `plot_permutation_histogram`, and the constants `CLUSTER_CHANGE_COLUMNS` and `STATISTICS`.
+- `stride.drift`: `rolling_error_rate` (the error rate that `summarize_drifts` and `plot_drift_detection` expect), `compare_with_ground_truth` (delay of every detected drift from the known change points) with `GROUND_TRUTH_COLUMNS`, and `PLOT_STYLES`.
+- `stride.models.build_online_estimator`: the estimator of a model wrapper that learns one sample at a time.
+- `stride.recurrence`: `RecurringConceptAnalyzer.recluster` (repeat the distances and the clustering on the prototypes of an earlier explanation, without training again); the tables `summarize_windows`, `class_counts`, `prototype_counts`, `nearest_prototype_class`, `prototype_coverage` and `prototype_feature_statistics`; the figures `plot_class_shares`, `plot_prototype_counts`, `plot_window_class_counts` and `plot_window_prototypes`.
+- `stride.datasets.DriftBlender.schedule_probabilities` and `ground_truth`: the schedule and the change points of a blend without the data; `stride.plotting.plot_drift_schedule` draws them.
+- CI: the packaging job checks that the built wheel holds the dashboard, its style sheet and the command `stride-dashboard`.
+- Tests: `tests/test_cluster_summary.py`, `tests/test_recurrence_summary.py`, `tests/test_dashboard_dialogs.py` (the dataset stitcher dialog opens, previews every schedule and registers a stream), and three rules of the thin client in `tests/test_dashboard_package.py`.
 
 ### Removed
 - **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.
@@ -290,6 +308,8 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `import stride.datasets` created two River dataset objects and discarded them.
 - Dashboard: the dataset settings dialog generated the whole stream of a multi-window dataset (100 windows by default) only to read its column names; it generates one window.
 - The feature importance guide showed the 0.4.0 class in one example, which no longer ran.
+- Dashboard: the checkboxes "Get max value sample as peak" (Drift Detection) and "Fix Outlier Labels" (Prototype Analysis) shared the widget key `prototype_fix_outliers`, so changing one changed the other. The first has its own key now.
+- Dashboard: the Local Analysis view of Prototype Analysis read the concept of a window from a variable that only the Global View defined.
 
 ## [0.4.0] - 2026-10-17
 

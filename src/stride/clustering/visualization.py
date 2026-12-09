@@ -31,6 +31,7 @@ __all__ = [
     "plot_clusters_by_class",
     "plot_drift_clustered",
     "plot_feature_shift_heatmap",
+    "plot_permutation_histogram",
     "plot_permutation_tests",
 ]
 
@@ -587,6 +588,45 @@ def plot_permutation_tests(
     ]
     ax.legend(handles=handles, fontsize=8, ncol=2, loc="lower left", bbox_to_anchor=(0, 1.08), frameon=False)
     fig = ax.figure
+    if save is not None:
+        fig.savefig(save, bbox_inches="tight")
+    return fig
+
+
+def plot_permutation_histogram(
+    result: DetectionResult,
+    ax: plt.Axes | None = None,
+    save: str | None = None,
+) -> Figure:
+    """Draw the drift strengths of the permuted windows of one detection with the observed strength.
+
+    The histogram shows what random re-splits of the pooled windows produce, that is sampling
+    noise; the line is the strength found between the real windows.
+
+    Args:
+        result: Result of `ClusterDriftDetector.detect`, run with `n_permutations > 0`.
+        ax: Axes to draw on; a new figure is created when omitted.
+        save: Optional file path to save the generated plot.
+
+    Returns:
+        The generated Matplotlib Figure.
+
+    Raises:
+        DataValidationError: If the result has no permutation results (its `null_strengths` is None).
+    """
+    null_strengths = result.details.get("null_strengths")
+    if null_strengths is None:
+        raise DataValidationError("The result has no permutation results; run the detector with `n_permutations > 0`.")
+
+    fig, ax, own_figure = figure_and_axes(ax, (8, 3.5))
+    ax.hist(null_strengths, bins=15, color="#95a5a6", edgecolor="white", label="Random re-splits (sampling noise)")
+    ax.axvline(result.strength, color="#c0392b", linewidth=2, label=f"Observed strength (p = {result.p_value:.3f})")
+    ax.set_xlabel("Drift strength")
+    ax.set_ylabel("Number of re-splits")
+    ax.set_title("Permutation test")
+    ax.legend()
+    if own_figure:
+        fig.tight_layout()
     if save is not None:
         fig.savefig(save, bbox_inches="tight")
     return fig

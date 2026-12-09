@@ -128,3 +128,18 @@ jobs:
 
       - name: Validate the package metadata
         run: twine check --strict dist/*
+
+      - name: Check that the wheel holds the dashboard and its start command
+        run: |
+          python - <<'PY'
+          import glob
+          import zipfile
+
+          wheel = zipfile.ZipFile(glob.glob("dist/*.whl")[0])
+          names = wheel.namelist()
+          for required in ("stride/dashboard/app.py", "stride/dashboard/assets/styles.css", "stride/py.typed"):
+              assert required in names, f"{required} is missing from the wheel"
+          entry_points = next(name for name in names if name.endswith("entry_points.txt"))
+          commands = wheel.read(entry_points).decode().replace(" ", "")
+          assert "stride-dashboard=stride.dashboard.cli:main" in commands, commands
+          PY

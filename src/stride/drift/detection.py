@@ -1,17 +1,17 @@
 """Drift detection on the errors of a model: the error stream, the detectors by name and one call for both."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 import numpy as np
 from river import drift as river_drift
 
 from stride.results import DriftDescription
-from stride.validation import check_option
+from stride.validation import check_in_range, check_option
 
 from .descriptor import ErrorRateDriftDescriptor
 
-__all__ = ["DETECTOR_TYPES", "create_detector", "generate_error_stream", "run_drift_detection"]
+__all__ = ["DETECTOR_TYPES", "create_detector", "generate_error_stream", "rolling_error_rate", "run_drift_detection"]
 
 DETECTOR_TYPES: tuple[str, ...] = ("DDM", "EDDM", "FHDDM", "HDDM_A", "HDDM_W", "ADWIN")
 """Names of the river detectors that `create_detector` builds."""
@@ -107,7 +107,12 @@ def run_drift_detection(
     return descriptor.describe_all()
 
 
-def generate_error_stream(X: Any, y: Any, model: Any) -> tuple[list[int], list[Any]]:
+def generate_error_stream(
+    X: Any,
+    y: Any,
+    model: Any,
+    progress: Callable[[float], Any] | None = None,
+) -> tuple[list[int], list[Any]]:
     """Run a model over a stream once, testing on every sample before training on it.
 
     The model predicts each sample, the prediction is compared with the label, and only then does
@@ -118,6 +123,9 @@ def generate_error_stream(X: Any, y: Any, model: Any) -> tuple[list[int], list[A
         X: Features of the stream, of shape `(n_samples, n_features)`.
         y: Labels of the stream.
         model: Classifier with `partial_fit` and `predict`. It is trained in place.
+        progress: Function called with the share of the stream that is done, a number between 0
+            and 1, after every 100 samples and at the end; for example the update of a progress
+            bar.
 
     Returns:
         Tuple of the errors, one per sample (0 correct, 1 wrong), and the predictions, one per
@@ -135,4 +143,32 @@ def generate_error_stream(X: Any, y: Any, model: Any) -> tuple[list[int], list[A
         predictions.append(prediction)
         errors.append(int(prediction != y_np[i]))
         model.partial_fit(x_i, [y_np[i]])
+        if progress is not None and i % 100 == 0:
+            progress(i / len(X_np))
+    if progress is not None:
+        progress(1.0)
     return errors, predictions
+
+
+def rolling_error_rate(error_stream: Sequence[int], sample_size: int) -> np.ndarray:
+    """Average the errors of a model over a moving window.
+
+    Args:
+        error_stream: Errors of the model, one per sample (0 correct, 1 wrong), as returned by
+            `generate_error_stream`.
+        sample_size: Number of errors behind every value.
+
+    Returns:
+        The share of errors in every stretch of `sample_size` consecutive samples: the first value
+        covers the samples `0` to `sample_size - 1`, and there are
+        `len(error_stream) - sample_size + 1` values. Empty when the stream is shorter than
+        `sample_size`. This is the `error_rate` of `summarize_drifts` and `plot_drift_detection`.
+
+    Raises:
+        ConfigurationError: If `sample_size` is not a positive whole number.
+    """
+    check_in_range(sample_size, "sample_size", low=1, integer=True)
+    errors = np.asarray(error_stream, dtype=float)
+    if len(errors) < sample_size:
+        return np.empty(0)
+    return np.lib.stride_tricks.sliding_window_view(errors, sample_size).mean(axis=1)
