@@ -1,3 +1,7 @@
+"""Figures of the recurring concept analysis: distances between windows, concepts over time, prototypes."""
+
+from collections.abc import Sequence
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -5,6 +9,7 @@ import seaborn as sns
 from matplotlib.figure import Figure
 
 from stride.exceptions import OptionalDependencyError
+from stride.plotting._axes import figure_and_axes
 from stride.xai.recurrence.full_window_storage import FullWindowStorage
 
 try:
@@ -64,7 +69,9 @@ def _plot_class_prototypes(ax, prototypes, class_name, max_prototypes, used_min,
     ax.set_ylim(used_min, used_max)
 
 
-def plot_prototype_comparison(storage: FullWindowStorage, windows_to_compare: list[int], max_prototypes: int = None):
+def plot_prototype_comparison(
+    storage: FullWindowStorage, windows_to_compare: Sequence[int], max_prototypes: int | None = None
+) -> Figure:
     """Compare prototypes across multiple windows.
 
     Args:
@@ -100,12 +107,14 @@ def plot_prototype_comparison(storage: FullWindowStorage, windows_to_compare: li
     return fig
 
 
-def plot_cluster_timeline(labels, drift_locations=None, title="Cluster Timeline"):
+def plot_cluster_timeline(
+    labels: Sequence[int], drift_windows: Sequence[int] | None = None, title: str = "Cluster Timeline"
+) -> "go.Figure":
     """Plot cluster timeline showing concept changes over time using Plotly.
 
     Args:
         labels: Array of cluster labels for each window
-        drift_locations: List of window indices where drifts were detected
+        drift_windows: List of window indices where drifts were detected
         title: Plot title
     """
     if go is None:
@@ -163,8 +172,8 @@ def plot_cluster_timeline(labels, drift_locations=None, title="Cluster Timeline"
     # Add drift markers as shapes (vertical lines)
     shapes = []
     annotations = []
-    if drift_locations:
-        for drift_idx in drift_locations:
+    if drift_windows:
+        for drift_idx in drift_windows:
             # Add vertical line
             shapes.append(
                 dict(
@@ -205,16 +214,25 @@ def plot_cluster_timeline(labels, drift_locations=None, title="Cluster Timeline"
 
 
 def plot_distance_to_all_windows(
-    storage: FullWindowStorage, window_nr: int, drift_locations=None, measure="centroid_displacement", k_median=1
-):
-    """Plot distance from one window to all other windows.
+    storage: FullWindowStorage,
+    window_nr: int,
+    drift_windows: Sequence[int] | None = None,
+    measure: str = "centroid_displacement",
+    k_median: int = 1,
+    ax: plt.Axes | None = None,
+) -> Figure:
+    """Draw the distance from one window to every window of the stream.
 
     Args:
-        storage: FullWindowStorage instance
-        window_nr: Window number to compare against all others
-        drift_locations: List of window indices where drifts were detected
-        measure: Distance measure to use
-        k_median: Width of median filter for smoothing (1 = no smoothing)
+        storage: Storage with the windows of a stream.
+        window_nr: Number of the window that is compared with all others.
+        drift_windows: Windows at which the concept changes; each is marked with a line.
+        measure: Measure that compares two windows (see `FullWindowStorage.compare_two_windows`).
+        k_median: Size of the median filter that smooths the curve; 1 leaves it as it is.
+        ax: Axes to draw on; by default a new figure.
+
+    Returns:
+        The Matplotlib figure. It is not shown.
     """
     from stride.xai.recurrence.methods import median_mask
 
@@ -224,13 +242,13 @@ def plot_distance_to_all_windows(
     if k_median > 1:
         data_to_plot = median_mask(data_to_plot, k_median)
 
-    fig, ax = plt.subplots(figsize=(12, 4))
+    fig, ax, own_figure = figure_and_axes(ax, (12, 4))
     ax.plot(data_to_plot, linewidth=2)
     ax.axvline(x=window_nr, color="red", linestyle="--", linewidth=2, label="Inspected window")
 
     # Mark drift locations
-    if drift_locations:
-        for i, drift in enumerate(drift_locations):
+    if drift_windows:
+        for i, drift in enumerate(drift_windows):
             # Only add label to first drift line for legend
             label = "Detected drifts" if i == 0 else None
             ax.axvline(x=drift - 0.5, color="orange", linestyle=":", alpha=0.7, linewidth=3, label=label)
@@ -241,7 +259,8 @@ def plot_distance_to_all_windows(
     ax.set_title(f"Distance from Window {window_nr} to All Other Windows")
     ax.legend()
     ax.grid(True, alpha=0.3)
-    plt.tight_layout()
+    if own_figure:
+        fig.tight_layout()
     return fig
 
 
@@ -320,93 +339,97 @@ def _compute_prototype_feature_statistics(proto_list):
     return pd.DataFrame(stats_rows)
 
 
-def _analyze_class_prototypes(class_name, prototypes, x_dicts, y_list):
-    """Analyze prototypes for a specific class."""
-    print(f"\n{'-' * 60}")
-    print(f"Class {class_name}")
-    print(f"{'-' * 60}")
-
+def _describe_class_prototypes(class_name, prototypes, x_dicts, y_list) -> list[str]:
+    """Lines that describe the prototypes of one class."""
     proto_list = prototypes[class_name]
-    print(f"Number of prototypes: {len(proto_list)}")
-
-    # Count samples closest to this class
     samples_closest_to_this_class = _find_samples_closest_to_class(x_dicts, y_list, prototypes, class_name)
-    print(f"{len(samples_closest_to_this_class)} samples have their closest prototype from class {class_name}\n")
+    lines = [
+        f"\n{'-' * 60}",
+        f"Class {class_name}",
+        f"{'-' * 60}",
+        f"Number of prototypes: {len(proto_list)}",
+        f"{len(samples_closest_to_this_class)} samples have their closest prototype from class {class_name}\n",
+    ]
 
-    # Analyze each prototype
     for proto_idx, prototype in enumerate(proto_list):
         closest_samples = _find_samples_closest_to_prototype(prototype, proto_list, x_dicts, samples_closest_to_this_class)
 
-        # Count classes of closest samples
         class_counts = {}
         for sample_idx in closest_samples:
             sample_class = y_list[sample_idx]
             class_counts[sample_class] = class_counts.get(sample_class, 0) + 1
 
-        # Display info
         class_breakdown = ", ".join([f"Class {cls}: {cnt}" for cls, cnt in sorted(class_counts.items())])
-        print(f"  • Prototype {proto_idx + 1}: Closest to {len(closest_samples)} samples ({class_breakdown})")
+        lines.append(f"  • Prototype {proto_idx + 1}: Closest to {len(closest_samples)} samples ({class_breakdown})")
 
-    # Feature statistics across prototypes
     if len(proto_list) > 0:
         df_stats = _compute_prototype_feature_statistics(proto_list)
-        print("\n  Feature Statistics Across Prototypes:")
-        print(df_stats.to_string(index=False))
+        lines.append("\n  Feature Statistics Across Prototypes:")
+        lines.append(df_stats.to_string(index=False))
+    return lines
 
 
-def plot_window_detail(storage: FullWindowStorage, window_nr: int):
-    """Display detailed information about a specific window's prototypes.
+def describe_window(storage: FullWindowStorage, window_nr: int) -> str:
+    """Describe the prototypes of one window as text.
+
+    For every class: the number of prototypes, the number of samples whose nearest prototype
+    belongs to the class, for every prototype the samples nearest to it by class, and the
+    minimum, maximum, mean and standard deviation of every feature over the prototypes.
 
     Args:
-        storage: FullWindowStorage instance
-        window_nr: Window number to analyze
+        storage: Storage with the windows of a stream.
+        window_nr: Number of the window to describe.
+
+    Returns:
+        The report; print it to read it.
+
+    Raises:
+        ConfigurationError: If the storage has no window with that number.
     """
-    x, y, prototypes, explainer = storage.get_window_data(window_nr)
-
-    # Convert to list of dicts if needed
-    if isinstance(x[0], dict):
-        x_dicts = list(x)
-    else:
-        x_dicts = x
-
+    x, y, prototypes, _ = storage.get_window_data(window_nr)
+    x_dicts = list(x)
     y_list = list(y)
 
-    print(f"\n{'=' * 60}")
-    print(f"Window {window_nr} - Detailed Analysis")
-    print(f"{'=' * 60}\n")
-
-    print(f"Total samples: {len(x_dicts)}")
-    print(f"Total prototypes: {sum(len(proto_list) for proto_list in prototypes.values())}")
-    print(f"Classes: {sorted(set(y_list))}\n")
-
-    # Analyze each class
+    lines = [
+        f"\n{'=' * 60}",
+        f"Window {window_nr} - Detailed Analysis",
+        f"{'=' * 60}\n",
+        f"Total samples: {len(x_dicts)}",
+        f"Total prototypes: {sum(len(proto_list) for proto_list in prototypes.values())}",
+        f"Classes: {sorted(set(y_list))}\n",
+    ]
     for class_name in sorted(set(y_list)):
-        _analyze_class_prototypes(class_name, prototypes, x_dicts, y_list)
-
-    print(f"\n{'=' * 60}\n")
+        lines += _describe_class_prototypes(class_name, prototypes, x_dicts, y_list)
+    lines.append(f"\n{'=' * 60}\n")
+    return "\n".join(lines)
 
 
 def plot_distance_matrix(
-    matrix: pd.DataFrame, drift_positions: list[int] | None = None, title: str = "Window Distance Matrix"
+    matrix: pd.DataFrame,
+    drift_windows: Sequence[int] | None = None,
+    title: str = "Window Distance Matrix",
+    ax: plt.Axes | None = None,
 ) -> Figure:
-    """Visualize the distance matrix as a heatmap.
+    """Draw the distances between the windows of a stream as a heatmap.
 
     Args:
-        matrix: Distance matrix DataFrame
-        drift_positions: List of iterations where drift was detected
-        title: Plot title
+        matrix: Distance between every pair of windows, as returned by
+            `FullWindowStorage.compute_distance_matrix`.
+        drift_windows: Windows at which the concept changes; each is marked with a line.
+        title: Title of the plot.
+        ax: Axes to draw on; by default a new figure.
 
     Returns:
-        matplotlib.figure.Figure
+        The Matplotlib figure. It is not shown.
     """
-    fig, ax = plt.subplots(figsize=(14, 12))
+    fig, ax, own_figure = figure_and_axes(ax, (14, 12))
 
     # Create heatmap
     sns.heatmap(matrix, cmap="RdYlGn_r", square=True, linewidths=0, cbar_kws={"label": "Distance"}, ax=ax)
 
     # Mark drift positions if provided
-    if drift_positions:
-        for drift_iter in drift_positions:
+    if drift_windows:
+        for drift_iter in drift_windows:
             if drift_iter in matrix.index:
                 idx = list(matrix.index).index(drift_iter)
                 # Draw lines to mark drifts
@@ -417,15 +440,25 @@ def plot_distance_matrix(
     ax.set_xlabel("Iteration")
     ax.set_ylabel("Iteration")
 
-    plt.tight_layout()
+    if own_figure:
+        fig.tight_layout()
     return fig
 
 
-def plot_threshold_analysis_results(results: list[dict]) -> Figure:
-    # Plot All Metrics
+def plot_threshold_analysis_results(results: Sequence[dict], ax: plt.Axes | None = None) -> Figure:
+    """Draw how well every threshold on the distance separates same from different concepts.
+
+    Args:
+        results: Result of `threshold_test`: one dictionary per threshold.
+        ax: Axes to draw on; by default a new figure.
+
+    Returns:
+        The Matplotlib figure with accuracy, precision, recall, F1, false positive rate and false
+        negative rate against the threshold. It is not shown.
+    """
     thresholds = sorted([x["threshold"] for x in results])
 
-    fig, ax = plt.subplots(figsize=(10, 6))
+    fig, ax, _ = figure_and_axes(ax, (10, 6))
     ax.plot(thresholds, [r["accuracy"] for r in results], label="Accuracy")
     ax.plot(thresholds, [r["precision"] for r in results], label="Precision")
     ax.plot(thresholds, [r["recall"] for r in results], label="Recall")

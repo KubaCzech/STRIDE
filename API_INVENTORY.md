@@ -101,7 +101,8 @@ Size of the tab modules: `prototype_analysis.py` 884 lines, `clustering_analysis
         - `compute_distance_matrix` writes 0 on the diagonal and mirrors the upper triangle also for `mutual_information`, `rand_index`, `completeness` and `fowlkes_mallows`, which are similarities (the highest value means identical windows) and are not all symmetric. Open: `RecurringConceptAnalyzer` accepts only the three distances; the storage still builds the matrix this way for the similarities.
         - `threshold_test` loops over `range(i - 1)` and never compares neighbouring windows.
         - An unknown measure gives 0.0 instead of an error. Fixed in stage 3: `ConfigurationError`.
-        - `plot_window_detail` prints and returns nothing; the other plots return a figure.
+        - `plot_window_detail` prints and returns nothing; the other plots return a figure. Resolved in stage 3: `describe_window` returns the text.
+        - `notebooks/data_drift.ipynb` still uses the cluster detector of 0.4.0 (`ClusterBasedDriftDetector` and its attributes) and stops at its import. It was missed when the detector was moved; its 65 cells need a migration of their own. The other notebooks that use the changed plots run.
         - `create_prototypes_for_stream` stores `explainer=None` and `drift=False` for every window. Still so: `RecurringConceptAnalyzer` therefore offers neither `distance="tree"` nor the four similarity measures.
     - *Explanation layer, `stride.xai.importance`.*
         - SHAP draws its sample with the global NumPy generator and ignores `random_state`; LIME reseeds the global generator. Fixed in stage 3.

@@ -39,11 +39,11 @@ from stride.xai.recurrence.methods import (
     threshold_test,
 )
 from stride.xai.recurrence.visualization import (
+    describe_window,
     plot_cluster_timeline,
     plot_distance_to_all_windows,
     plot_prototype_comparison,
     plot_threshold_analysis_results,
-    plot_window_detail,
     plot_distance_matrix,
 )
 
@@ -359,7 +359,7 @@ class TestRecurringConceptPipeline(unittest.TestCase):
         self.assertEqual([fig.axes[i].get_title() for i in range(3)], ["Window 0", "Window 5", "Window 9"])
 
     def test_distance_to_all_windows_plot(self):
-        fig = plot_distance_to_all_windows(self.storage, 0, drift_locations=[4, 8], k_median=3)
+        fig = plot_distance_to_all_windows(self.storage, 0, drift_windows=[4, 8], k_median=3)
 
         self.assertIsInstance(fig, Figure)
         ax = fig.axes[0]
@@ -368,28 +368,29 @@ class TestRecurringConceptPipeline(unittest.TestCase):
         self.assertEqual(ax.get_title(), "Distance from Window 0 to All Other Windows")
 
     def test_distance_matrix_heatmap(self):
-        fig = plot_distance_matrix(self.storage.compute_distance_matrix(), drift_positions=[4, 8], title="Distances")
+        fig = plot_distance_matrix(self.storage.compute_distance_matrix(), drift_windows=[4, 8], title="Distances")
 
         self.assertIsInstance(fig, Figure)
         self.assertEqual(fig.axes[0].get_title(), "Distances")
         self.assertEqual(len(fig.axes[0].lines), 4)
 
-    def test_window_detail_is_printed(self):
+    def test_window_description_is_returned_as_text(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            result = plot_window_detail(self.storage, 0)
+            report = describe_window(self.storage, 0)
 
-        self.assertIsNone(result)
-        self.assertIn("Window 0 - Detailed Analysis", output.getvalue())
-        self.assertIn("Total samples: 100", output.getvalue())
-        self.assertIn("Class 0", output.getvalue())
-        self.assertIn("Class 1", output.getvalue())
+        self.assertEqual(output.getvalue(), "")
+        self.assertIn("Window 0 - Detailed Analysis", report)
+        self.assertIn("Total samples: 100", report)
+        self.assertIn("Class 0", report)
+        self.assertIn("Class 1", report)
+        self.assertIn("Feature Statistics Across Prototypes", report)
 
     @unittest.skipUnless(HAS_PLOTLY, "plotly not installed")
     def test_cluster_timeline_plot(self):
         import plotly.graph_objects as go
 
-        fig = plot_cluster_timeline(np.array([0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0]), drift_locations=[4, 8], title="Timeline")
+        fig = plot_cluster_timeline(np.array([0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0]), drift_windows=[4, 8], title="Timeline")
 
         self.assertIsInstance(fig, go.Figure)
         self.assertEqual(fig.layout.title.text, "Timeline")
@@ -550,7 +551,7 @@ class TestPackageExports(unittest.TestCase):
             "plot_distance_to_all_windows",
             "plot_prototype_comparison",
             "plot_threshold_analysis_results",
-            "plot_window_detail",
+            "describe_window",
             "plot_distance_matrix",
         ]:
             self.assertTrue(callable(getattr(recurrence, name)), name)

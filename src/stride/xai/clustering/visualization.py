@@ -15,6 +15,7 @@ from matplotlib.figure import Figure
 from typing import Mapping, Sequence, Union, Callable
 from matplotlib.colors import ListedColormap, BoundaryNorm
 from stride.common import DataDimensionsReducer, ReducerType
+from stride.plotting._axes import figure_and_axes
 from stride.results import DetectionResult, Explanation
 
 from .statistics import STATISTICS
@@ -166,23 +167,17 @@ def _plot_clusters(X: pd.DataFrame, labels: Sequence[Union[float, int]], title: 
 def plot_drift_clustered(
     X_before: pd.DataFrame,
     X_after: pd.DataFrame,
-    _y_before: Sequence[Union[int, float]],
-    _y_after: Sequence[Union[int, float]],
-    labels_before: Sequence[Union[int, float]],
-    labels_after: Sequence[Union[int, float]],
-    show: bool = False,
-    save=None,
+    cluster_labels_before: Sequence[Union[int, float]],
+    cluster_labels_after: Sequence[Union[int, float]],
+    save: str | None = None,
 ) -> Figure:
     """Plot clusters from first and second data block to visualize drift for 2D data.
 
     Args:
         X_before: Feature values from first data block.
         X_after: Feature values from second data block.
-        _y_before: Class labels for first data block.
-        _y_after: Class labels for second data block.
-        labels_before: Cluster labels for first data block.
-        labels_after: Cluster labels for second data block.
-        show: If True, display the plot immediately.
+        cluster_labels_before: Cluster labels for first data block.
+        cluster_labels_after: Cluster labels for second data block.
         save: Optional file path to save the generated plot.
 
     Returns:
@@ -191,23 +186,23 @@ def plot_drift_clustered(
     fig = plt.figure(figsize=(12, 5))
 
     # Normalize inputs
-    if hasattr(labels_before, "values"):
-        labels_before = labels_before.values
-    if hasattr(labels_after, "values"):
-        labels_after = labels_after.values
+    if hasattr(cluster_labels_before, "values"):
+        cluster_labels_before = cluster_labels_before.values
+    if hasattr(cluster_labels_after, "values"):
+        cluster_labels_after = cluster_labels_after.values
 
-    if labels_before.dtype.kind == "f":
-        labels_before = labels_before.astype(int)
-    if labels_after.dtype.kind == "f":
-        labels_after = labels_after.astype(int)
+    if cluster_labels_before.dtype.kind == "f":
+        cluster_labels_before = cluster_labels_before.astype(int)
+    if cluster_labels_after.dtype.kind == "f":
+        cluster_labels_after = cluster_labels_after.astype(int)
 
     # First data block
     plt.subplot(1, 2, 1)
-    _plot_clusters(X_before, labels_before, "Before Drift")
+    _plot_clusters(X_before, cluster_labels_before, "Before Drift")
 
     # Second data block
     plt.subplot(1, 2, 2)
-    _plot_clusters(X_after, labels_after, "After Drift")
+    _plot_clusters(X_after, cluster_labels_after, "After Drift")
 
     plt.tight_layout()
     if save is not None and isinstance(save, str):
@@ -218,14 +213,13 @@ def plot_drift_clustered(
 @reduce_dimensions()
 def plot_clusters_by_class(
     X_before: pd.DataFrame,
+    y_before: Sequence[Union[int, float, str]],
     X_after: pd.DataFrame,
-    y_before: Sequence[Union[int, float]],
-    y_after: Sequence[Union[int, float]],
+    y_after: Sequence[Union[int, float, str]],
     cluster_labels_before: Sequence[Union[int, float]],
     cluster_labels_after: Sequence[Union[int, float]],
-    show: bool = False,
-    save=None,
     classes: Sequence[Union[int, float, str]] | None = None,
+    save: str | None = None,
 ) -> Figure:
     """Plot clusters separated by class labels to visualize drift per class for 2D data.
 
@@ -236,14 +230,13 @@ def plot_clusters_by_class(
 
     Args:
         X_before: Feature values from first data block.
-        X_after: Feature values from second data block.
         y_before: Class labels for first data block.
+        X_after: Feature values from second data block.
         y_after: Class labels for second data block.
         cluster_labels_before: Cluster labels for first data block.
         cluster_labels_after: Cluster labels for second data block.
-        show: If True, display the plot immediately.
-        save: Optional file path to save the generated plot.
         classes: Classes to plot, one row each in the given order; all classes by default.
+        save: Optional file path to save the generated plot.
 
     Returns:
         The generated Matplotlib Figure.
@@ -290,81 +283,76 @@ def plot_clusters_by_class(
 def plot_centers_shift(
     X_before: pd.DataFrame,
     X_after: pd.DataFrame,
-    _y_before: Sequence[Union[int, float]],
-    _y_after: Sequence[Union[int, float]],
-    cluster_labels_old: Sequence[Union[int, float]],
-    cluster_labels_new: Sequence[Union[int, float]],
-    show: bool = False,
-    save=None,
+    cluster_labels_before: Sequence[Union[int, float]],
+    cluster_labels_after: Sequence[Union[int, float]],
+    ax: plt.Axes | None = None,
+    save: str | None = None,
 ) -> Figure:
     """Plot shifts of cluster centroids between two data blocks for 2D data.
 
     Args:
         X_before: Feature values from first data block.
         X_after: Feature values from second data block.
-        _y_before: Class labels for first data block.
-        _y_after: Class labels for second data block.
-        cluster_labels_old: Cluster labels for first data block.
-        cluster_labels_new: Cluster labels for second data block.
-        show: If True, display the plot immediately.
+        cluster_labels_before: Cluster labels for first data block.
+        cluster_labels_after: Cluster labels for second data block.
+        ax: Axes to draw on; by default a new figure.
         save: Optional file path to save the generated plot.
 
     Returns:
         The generated Matplotlib Figure.
     """
-    unique_labels_old = set(cluster_labels_old)
-    unique_labels_new = set(cluster_labels_new)
+    unique_labels_old = set(cluster_labels_before)
+    unique_labels_new = set(cluster_labels_after)
 
     all_labels = sorted(list(unique_labels_old.union(unique_labels_new)))
 
-    # TODO: zmienic rozmiar
-    fig = plt.figure(figsize=(8, 8))
+    fig, ax, _ = figure_and_axes(ax, (8, 8))
 
     # For legend purposes
-    plt.scatter([], [], marker="x", color="black", label="Center (before)")
-    plt.scatter([], [], marker="o", color="black", label="Center (after)")
+    ax.scatter([], [], marker="x", color="black", label="Center (before)")
+    ax.scatter([], [], marker="o", color="black", label="Center (after)")
 
     for label in all_labels:
-        plt.scatter([], [], marker="o", color=cluster_color(label), label=f"Cluster {label}")
+        ax.scatter([], [], marker="o", color=cluster_color(label), label=f"Cluster {label}")
 
     for label in all_labels:
         center_old = None
         center_new = None
 
         if label in unique_labels_old:
-            center_old = X_before[cluster_labels_old == label].mean().values
+            center_old = X_before[cluster_labels_before == label].mean().values
 
         if label in unique_labels_new:
-            center_new = X_after[cluster_labels_new == label].mean().values
+            center_new = X_after[cluster_labels_after == label].mean().values
 
         # cluster shifted
         if center_old is not None and center_new is not None:
-            plt.plot(
+            ax.plot(
                 [center_old[0], center_new[0]],
                 [center_old[1], center_new[1]],
                 linewidth=2,
                 linestyle="--",
                 color=cluster_color(label),
             )
-            plt.scatter(*center_old, marker="x", color=cluster_color(label), s=60)
-            plt.scatter(*center_new, marker="o", color=cluster_color(label), s=60)
+            ax.scatter(*center_old, marker="x", color=cluster_color(label), s=60)
+            ax.scatter(*center_new, marker="o", color=cluster_color(label), s=60)
 
         # cluster disappeared (only old)
         elif center_old is not None:
-            plt.scatter(*center_old, marker="x", color=cluster_color(label), s=60)
+            ax.scatter(*center_old, marker="x", color=cluster_color(label), s=60)
 
         # cluster appeared (only new)
         elif center_new is not None:
-            plt.scatter(*center_new, marker="o", color=cluster_color(label), s=60)
+            ax.scatter(*center_new, marker="o", color=cluster_color(label), s=60)
 
     xlabel, ylabel = _axis_labels(X_before)
-    plt.title("Cluster centroid shifts")
-    plt.xlabel(xlabel)
-    plt.ylabel(ylabel)
-    plt.grid(True)
-    plt.legend()
+    ax.set_title("Cluster centroid shifts")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(ylabel)
+    ax.grid(True)
+    ax.legend()
     if save is not None and isinstance(save, str):
-        plt.savefig(save)
+        fig.savefig(save)
     return fig
 
 
@@ -391,12 +379,15 @@ def _statistic_rows(result: DetectionResult | Explanation | pd.DataFrame, statis
     return rows
 
 
-def plot_clustering_heatmap(result: DetectionResult | Explanation | pd.DataFrame, save: str | None = None) -> Figure:
+def plot_clustering_heatmap(
+    result: DetectionResult | Explanation | pd.DataFrame, ax: plt.Axes | None = None, save: str | None = None
+) -> Figure:
     """Plot which statistics of which cluster and feature changed by more than the threshold.
 
     Args:
         result: Result of `ClusterDriftDetector.detect`, the explanation of the detector, or the
             evidence table of either.
+        ax: Axes to draw on; by default a new figure.
         save: Optional file path to save the generated plot.
 
     Returns:
@@ -428,21 +419,21 @@ def plot_clustering_heatmap(result: DetectionResult | Explanation | pd.DataFrame
     bounds = [-0.5, 0.5, 1.5, 2.5]
     norm = BoundaryNorm(bounds, cmap.N)
 
-    fig = plt.figure(figsize=(14, 5))
-    sns.heatmap(heatmap_to_plot, cmap=cmap, norm=norm, cbar=False, linewidths=0.5, linecolor="white")
+    fig, ax, _ = figure_and_axes(ax, (14, 5))
+    sns.heatmap(heatmap_to_plot, cmap=cmap, norm=norm, cbar=False, linewidths=0.5, linecolor="white", ax=ax)
 
-    plt.xlabel("(Cluster, Feature)")
-    plt.ylabel("Descriptive statistics")
-    plt.title("Threshold and Missing-Value Diagnostics Across Clusters and Features")
+    ax.set_xlabel("(Cluster, Feature)")
+    ax.set_ylabel("Descriptive statistics")
+    ax.set_title("Threshold and Missing-Value Diagnostics Across Clusters and Features")
 
     legend_elements = [
         Patch(facecolor=WITHIN_COLOR, edgecolor="black", label="Within threshold"),
         Patch(facecolor=DRIFT_COLOR, edgecolor="black", label=f"|value| > {threshold:g} (drift)"),
         Patch(facecolor=MISSING_COLOR, edgecolor="black", label="Missing value (NaN)"),
     ]
-    plt.legend(handles=legend_elements, loc="upper right", title="Legend", frameon=True)
+    ax.legend(handles=legend_elements, loc="upper right", title="Legend", frameon=True)
     if save is not None and isinstance(save, str):
-        plt.savefig(save)
+        fig.savefig(save)
     return fig
 
 
@@ -450,6 +441,7 @@ def plot_feature_shift_heatmap(
     result: DetectionResult | Explanation | pd.DataFrame,
     statistic: str = "mean",
     cluster_names: Mapping[int, str] | None = None,
+    ax: plt.Axes | None = None,
     save: str | None = None,
 ) -> Figure:
     """Plot the signed change of one statistic for every feature (rows) and tracked cluster (columns).
@@ -462,6 +454,7 @@ def plot_feature_shift_heatmap(
             evidence table of either.
         statistic: Statistic to show: `"mean"`, `"median"` or `"std"`.
         cluster_names: Column labels per cluster ID; the ID itself by default.
+        ax: Axes to draw on; by default a new figure.
         save: Optional file path to save the generated plot.
 
     Returns:
@@ -487,7 +480,7 @@ def plot_feature_shift_heatmap(
     limit = max(float(np.nanmax(np.abs(values.to_numpy()))) if values.notna().any().any() else 0.0, 2 * threshold)
     annotations = values.map(lambda v: "" if np.isnan(v) else f"{v:+.2f}".replace("-", "−"))
 
-    fig, ax = plt.subplots(figsize=(1.2 * len(clusters) + 3, 0.45 * len(features) + 2))
+    fig, ax, own_figure = figure_and_axes(ax, (1.2 * len(clusters) + 3, 0.45 * len(features) + 2))
     sns.heatmap(
         values,
         cmap="RdBu_r",
@@ -508,7 +501,8 @@ def plot_feature_shift_heatmap(
     ax.set_title(f"Change of the {statistic} per cluster (outlined: |change| > {threshold:g} σ)")
     ax.tick_params(axis="x", rotation=0)
     ax.tick_params(axis="y", rotation=0)
-    fig.tight_layout()
+    if own_figure:
+        fig.tight_layout()
     if save is not None and isinstance(save, str):
         fig.savefig(save)
     return fig
@@ -632,8 +626,8 @@ def plot_cluster_fate(
 @reduce_dimensions()
 def plot_cluster_changes_by_class(
     X_before: pd.DataFrame,
-    X_after: pd.DataFrame,
     y_before: Sequence[Union[int, float, str]],
+    X_after: pd.DataFrame,
     y_after: Sequence[Union[int, float, str]],
     cluster_labels_before: Sequence[Union[int, float]],
     cluster_labels_after: Sequence[Union[int, float]],
@@ -651,8 +645,8 @@ def plot_cluster_changes_by_class(
 
     Args:
         X_before: Feature values from first data block.
-        X_after: Feature values from second data block.
         y_before: Class labels for first data block.
+        X_after: Feature values from second data block.
         y_after: Class labels for second data block.
         cluster_labels_before: Cluster labels for first data block.
         cluster_labels_after: Cluster labels for second data block.

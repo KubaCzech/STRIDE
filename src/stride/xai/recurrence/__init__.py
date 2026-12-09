@@ -31,21 +31,21 @@ __all__ = [
 
 try:
     from .visualization import (
+        describe_window,
         plot_cluster_timeline,
         plot_distance_matrix,
         plot_distance_to_all_windows,
         plot_prototype_comparison,
         plot_threshold_analysis_results,
-        plot_window_detail,
     )
 except ImportError:
     pass
 else:
     __all__ += [
+        "describe_window",
         "plot_cluster_timeline",
         "plot_distance_matrix",
         "plot_distance_to_all_windows",
         "plot_prototype_comparison",
         "plot_threshold_analysis_results",
-        "plot_window_detail",
     ]

@@ -12,7 +12,7 @@ from stride.datasets.sea_drift import SeaDriftDataset
 from stride.drift import ErrorRateDriftDescriptor
 from stride.exceptions import OptionalDependencyError
 from stride.models import MLPModel, RandomForestModel
-from stride.plotting.stream import plot_feature_space, visualize_data_stream
+from stride.plotting.stream import plot_feature_space, plot_data_stream
 from stride.xai.boundary.analysis import DecisionBoundaryExplainer
 from stride.xai.boundary.ssnp import SSNP
 from stride.xai.clustering.xmeans import run_xmeans
@@ -113,7 +113,6 @@ class TestMinimalInstallImport(unittest.TestCase):
 
         # 8. Core stream visualization (powered by matplotlib/seaborn in core dependencies)
         fig_feat = plot_feature_space(
-            n_features=2,
             feature_names=["f0", "f1"],
             X_before=X[:30, :2],
             X_after=X[30:, :2],
@@ -123,7 +122,7 @@ class TestMinimalInstallImport(unittest.TestCase):
         )
         self.assertIsNotNone(fig_feat)
 
-        fig_stream = visualize_data_stream(
+        fig_stream = plot_data_stream(
             X=X,
             y=y,
             window_before_start=0,
@@ -265,7 +264,6 @@ class TestOptionalDependencyGuardrails(unittest.TestCase):
         with patch("stride.plotting.stream._HAS_MATPLOTLIB", False):
             with self.assertRaises(OptionalDependencyError) as ctx:
                 plot_feature_space(
-                    n_features=2,
                     feature_names=["f1", "f2"],
                     X_before=self.X[:20, :2],
                     X_after=self.X[20:, :2],
@@ -278,7 +276,7 @@ class TestOptionalDependencyGuardrails(unittest.TestCase):
             self.assertIn("pip install stride-xai[vis]", str(ctx.exception))
 
             with self.assertRaises(OptionalDependencyError) as ctx:
-                visualize_data_stream(
+                plot_data_stream(
                     X=self.X,
                     y=self.y,
                     window_before_start=0,

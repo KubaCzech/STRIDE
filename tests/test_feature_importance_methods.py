@@ -292,6 +292,13 @@ class TestDriftImportance(unittest.TestCase):
                 self.assertEqual(fig.get_suptitle(), "Feature Importance for Concept Drift (X+Y) Analysis - PFI")
                 self.assertEqual([t.get_text() for t in fig.axes[0].get_xticklabels()], FEATURES)
 
+    def test_the_figure_draws_on_given_axes(self):
+        fig, ax = plt.subplots()
+
+        self.assertIs(plot_drift_importance(self.features_only, ax=ax), fig)
+        self.assertEqual(ax.get_title(), "Feature Importance for Detecting Time-Period (Data Drift (X-only))")
+        self.assertEqual(fig.get_suptitle(), "")
+
     def test_the_title_names_data_drift_without_the_target(self):
         fig = plot_drift_importance(self.features_only)
 
@@ -353,6 +360,13 @@ class TestPredictiveImportanceShift(unittest.TestCase):
 
                 self.assertIsInstance(fig, Figure)
                 self.assertEqual(fig.get_suptitle(), "Predictive Feature Importance (Model Before vs After Drift) - PFI")
+
+    def test_the_figure_draws_on_given_axes(self):
+        fig, ax = plt.subplots()
+
+        self.assertIs(plot_predictive_importance_shift(self.explanation, ax=ax), fig)
+        self.assertEqual(ax.get_title(), "Feature Importance for Predicting Target Class")
+        self.assertEqual(fig.get_suptitle(), "")
 
     def test_the_bar_plot_has_one_pair_of_bars_per_feature(self):
         fig = plot_predictive_importance_shift(self.explanation)

@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.figure import Figure
 
+from stride.plotting._axes import figure_and_axes
 from stride.results import Explanation
 
 __all__ = ["plot_categorical_drift_map", "plot_decision_boundary"]
@@ -71,7 +72,7 @@ def plot_decision_boundary(explanation: Explanation, title: str = "Decision Boun
     return fig
 
 
-def plot_categorical_drift_map(explanation: Explanation) -> Figure:
+def plot_categorical_drift_map(explanation: Explanation, ax: plt.Axes | None = None) -> Figure:
     """Draw the regions in which the two classifiers disagree, one colour per rule.
 
     The map covers the grid of the detection window; the colours follow the order of the table
@@ -79,6 +80,7 @@ def plot_categorical_drift_map(explanation: Explanation) -> Figure:
 
     Args:
         explanation: Result of `DecisionBoundaryExplainer.explain`.
+        ax: Axes to draw on; by default a new figure.
 
     Returns:
         The Matplotlib figure. Without any rule it holds a note instead of a map.
@@ -89,7 +91,7 @@ def plot_categorical_drift_map(explanation: Explanation) -> Figure:
     x_label, y_label = details["axis_labels"]
     n_rules = len(explanation.tables["rules"])
 
-    fig, ax = plt.subplots(figsize=(8, 8))
+    fig, ax, _ = figure_and_axes(ax, (8, 8))
     if n_rules > 0:
         base = plt.get_cmap("tab10" if n_rules <= 10 else "tab20", n_rules)
         cmap = mcolors.ListedColormap(["#f0f0f0"] + [mcolors.rgb2hex(base(i)) for i in range(n_rules)])

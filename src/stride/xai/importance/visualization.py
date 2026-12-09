@@ -6,6 +6,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 from stride.exceptions import ConfigurationError
+from stride.plotting._axes import figure_and_axes
 from stride.results import Explanation
 from stride.validation import check_option
 
@@ -41,13 +42,15 @@ def _note_instead_of_boxes(ax: Axes) -> None:
     ax.set_axis_off()
 
 
-def plot_drift_importance(explanation: Explanation, plot_type: str = "bar") -> Figure:
+def plot_drift_importance(explanation: Explanation, plot_type: str = "bar", ax: Axes | None = None) -> Figure:
     """Draw the importance of the features for telling the two windows apart.
 
     Args:
         explanation: Result of `FeatureImportanceExplainer.explain` with the analysis `"drift"`.
         plot_type: `"bar"` for the mean with its standard deviation, `"box"` for the distribution of
             the single scores.
+        ax: Axes to draw on; by default a new figure. The title of the figure, which names the
+            importance method, is drawn only on a new figure.
 
     Returns:
         The Matplotlib figure.
@@ -60,8 +63,10 @@ def plot_drift_importance(explanation: Explanation, plot_type: str = "bar") -> F
     names = scores.feature_names
     drift_type = "Concept Drift (X+Y)" if explanation.details["include_target"] else "Data Drift (X-only)"
 
-    fig, ax = plt.subplots(figsize=(10, 6))
-    fig.suptitle(f"Feature Importance for {drift_type} Analysis - {scores.method}", fontsize=14, fontweight="bold")
+    fig, ax, own_figure = figure_and_axes(ax, (10, 6))
+    title = f"Feature Importance for {drift_type} Analysis - {scores.method}"
+    if own_figure:
+        fig.suptitle(title, fontsize=14, fontweight="bold")
 
     if plot_type == "bar":
         positions = np.arange(len(names))
@@ -84,17 +89,20 @@ def plot_drift_importance(explanation: Explanation, plot_type: str = "bar") -> F
     else:
         _note_instead_of_boxes(ax)
 
-    fig.tight_layout()
+    if own_figure:
+        fig.tight_layout()
     return fig
 
 
-def plot_predictive_importance_shift(explanation: Explanation, plot_type: str = "bar") -> Figure:
+def plot_predictive_importance_shift(explanation: Explanation, plot_type: str = "bar", ax: Axes | None = None) -> Figure:
     """Draw the importance of the features for predicting the label, before and after the drift.
 
     Args:
         explanation: Result of `FeatureImportanceExplainer.explain` with the analysis `"predictive"`.
         plot_type: `"bar"` for the means with their standard deviations, `"box"` for the
             distributions of the single scores.
+        ax: Axes to draw on; by default a new figure. The title of the figure, which names the
+            importance method, is drawn only on a new figure.
 
     Returns:
         The Matplotlib figure.
@@ -108,10 +116,10 @@ def plot_predictive_importance_shift(explanation: Explanation, plot_type: str = 
     names = before.feature_names
     n_features = len(names)
 
-    fig, ax = plt.subplots(figsize=(10, 6))
-    fig.suptitle(
-        f"Predictive Feature Importance (Model Before vs After Drift) - {before.method}", fontsize=14, fontweight="bold"
-    )
+    fig, ax, own_figure = figure_and_axes(ax, (10, 6))
+    title = f"Predictive Feature Importance (Model Before vs After Drift) - {before.method}"
+    if own_figure:
+        fig.suptitle(title, fontsize=14, fontweight="bold")
 
     if plot_type == "bar":
         positions = np.arange(n_features)
@@ -162,5 +170,6 @@ def plot_predictive_importance_shift(explanation: Explanation, plot_type: str = 
     else:
         _note_instead_of_boxes(ax)
 
-    fig.tight_layout()
+    if own_figure:
+        fig.tight_layout()
     return fig

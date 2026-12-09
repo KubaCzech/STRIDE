@@ -5,7 +5,7 @@ from matplotlib.figure import Figure
 import numpy as np
 
 from stride.plotting import plot_class_share_over_time, plot_feature_over_time
-from stride.plotting.stream import visualize_data_stream
+from stride.plotting.stream import plot_data_stream
 
 
 class TestStreamPlotting(unittest.TestCase):
@@ -16,10 +16,10 @@ class TestStreamPlotting(unittest.TestCase):
         self.feature_names = [f"f{i}" for i in range(self.n_features)]
         self.X = np.random.randn(self.n_samples, self.n_features)
 
-    def test_visualize_data_stream_binary(self):
-        """Test visualize_data_stream with binary targets (<= 2 classes)."""
+    def test_plot_data_stream_binary(self):
+        """Test plot_data_stream with binary targets (<= 2 classes)."""
         y = np.random.choice([0, 1], size=self.n_samples)
-        figs = visualize_data_stream(
+        figs = plot_data_stream(
             self.X,
             y,
             window_before_start=0,
@@ -36,7 +36,7 @@ class TestStreamPlotting(unittest.TestCase):
         """The dashboard caches the figures, and Streamlit pickles what it caches."""
         y = np.random.choice([0, 1], size=self.n_samples)
         for viz_type in ("violin", "box", "kde"):
-            figs = visualize_data_stream(self.X, y, 0, 100, 50, self.feature_names, viz_type=viz_type)
+            figs = plot_data_stream(self.X, y, 0, 100, 50, self.feature_names, viz_type=viz_type)
             for index, fig in enumerate(figs):
                 with self.subTest(viz_type=viz_type, figure=index):
                     self.assertIsInstance(pickle.loads(pickle.dumps(fig)), Figure)
@@ -44,17 +44,17 @@ class TestStreamPlotting(unittest.TestCase):
 
     def test_class_distribution_labels_the_bars_with_the_classes(self):
         y = np.random.choice([0, 1], size=self.n_samples)
-        class_distribution = visualize_data_stream(self.X, y, 0, 100, 50, self.feature_names)[1]
+        class_distribution = plot_data_stream(self.X, y, 0, 100, 50, self.feature_names)[1]
 
         for ax in class_distribution.axes:
             self.assertEqual([tick.get_text() for tick in ax.get_xticklabels()], ["Class 0", "Class 1"])
             self.assertEqual(len(ax.patches), 2)
         matplotlib.pyplot.close("all")
 
-    def test_visualize_data_stream_multiclass(self):
-        """Test visualize_data_stream with multiclass targets (> 2 classes, e.g. RBF multi-window)."""
+    def test_plot_data_stream_multiclass(self):
+        """Test plot_data_stream with multiclass targets (> 2 classes, e.g. RBF multi-window)."""
         y = np.random.choice([0, 1, 2], size=self.n_samples)
-        figs = visualize_data_stream(
+        figs = plot_data_stream(
             self.X,
             y,
             window_before_start=0,

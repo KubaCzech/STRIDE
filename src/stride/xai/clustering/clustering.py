@@ -425,12 +425,12 @@ class ClusterDriftDetector(DataLayerMixin, ExplanationLayerMixin, WindowPairAnal
 
 
 def _windows_and_labels(explanation: Explanation) -> tuple[Any, ...]:
-    """Arguments shared by the scatter plots of the clusters, in their order."""
+    """Arguments shared by the scatter plots of the clusters per class, in their order."""
     details = explanation.details
     return (
         details["X_before_scaled"],
-        details["X_after_scaled"],
         details["y_before"],
+        details["X_after_scaled"],
         details["y_after"],
         details["cluster_labels_before"],
         details["cluster_labels_after"],
@@ -454,7 +454,14 @@ def _plot_clusters(explanation: Explanation, **kwargs: Any) -> "Figure":
 def _plot_centroids(explanation: Explanation, **kwargs: Any) -> "Figure":
     from .visualization import plot_centers_shift
 
-    return plot_centers_shift(*_windows_and_labels(explanation), **kwargs)
+    details = explanation.details
+    return plot_centers_shift(
+        details["X_before_scaled"],
+        details["X_after_scaled"],
+        details["cluster_labels_before"],
+        details["cluster_labels_after"],
+        **kwargs,
+    )
 
 
 def _plot_feature_shifts(explanation: Explanation, **kwargs: Any) -> "Figure":

@@ -553,13 +553,13 @@ def _display_visualizations(
     st.subheader("Clusters Before and After")
     if X_before.shape[1] > 2:
         st.caption("More than two features: the plots show the first two principal components (PCA).")
-    _show(plot_clusters_by_class(X_before, X_after, y_before, y_after, labels_old, labels_new))
+    _show(plot_clusters_by_class(X_before, y_before, X_after, y_after, labels_old, labels_new))
 
     col_centroids, col_heatmap = st.columns(2)
     with col_centroids:
         st.subheader("Centroid Shifts")
         st.caption("× centroid in the Before window, ● in the After window; a dashed line joins the two.")
-        _show(plot_centers_shift(X_before, X_after, y_before, y_after, labels_old, labels_new))
+        _show(plot_centers_shift(X_before, X_after, labels_old, labels_new))
     with col_heatmap:
         st.subheader("Feature Changes per Cluster")
         clusters = result.details["clusters"]
@@ -597,7 +597,7 @@ def _display_details(
         _display_centroids_table(result)
     with st.expander("All clusters of both windows together"):
         labels_old, labels_new = result.details["cluster_labels_before"], result.details["cluster_labels_after"]
-        _show(plot_drift_clustered(X_before, X_after, y_before, y_after, labels_old, labels_new))
+        _show(plot_drift_clustered(X_before, X_after, labels_old, labels_new))
     if SHOW_PERMUTATION_CHECK and result.details["null_strengths"] is not None:
         with st.expander("Permutation check"):
             _show(_plot_permutation_test(result))

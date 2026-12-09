@@ -25,6 +25,13 @@ from stride.xai.clustering.visualization import (
 )
 
 
+def _draw(plot, X_before, X_after, y, labels_before, labels_after):
+    """Call a scatter plot of the clusters with the arguments it takes: only one of them needs the classes."""
+    if plot is plot_clusters_by_class:
+        return plot(X_before, y, X_after, y, labels_before, labels_after)
+    return plot(X_before, X_after, labels_before, labels_after)
+
+
 class TestClusterPlots(unittest.TestCase):
     def setUp(self):
         rng = np.random.default_rng(0)
@@ -42,13 +49,13 @@ class TestClusterPlots(unittest.TestCase):
 
         for plot in (plot_centers_shift, plot_drift_clustered, plot_clusters_by_class):
             with self.subTest(plot=plot.__name__):
-                plot(self.X_before, self.X_after, y, y, labels_old, labels_new)
+                _draw(plot, self.X_before, self.X_after, y, labels_old, labels_new)
 
     def test_string_class_labels(self):
         y = np.where(np.arange(120) % 2 == 0, "pos", "neg")
         labels = np.arange(120) % 4
 
-        fig = plot_clusters_by_class(self.X_before, self.X_after, y, y, labels, labels)
+        fig = plot_clusters_by_class(self.X_before, y, self.X_after, y, labels, labels)
 
         titles = {ax.get_title() for ax in fig.axes}
         self.assertIn("Before Drift – Class neg", titles)
@@ -59,7 +66,7 @@ class TestClusterPlots(unittest.TestCase):
         labels = np.arange(120) % 4
         X_after = self.X_after + 10  # the class moves far away from its position before
 
-        fig = plot_clusters_by_class(self.X_before, X_after, y, y, labels, labels)
+        fig = plot_clusters_by_class(self.X_before, y, X_after, y, labels, labels)
 
         before, after = fig.axes[0], fig.axes[1]
         self.assertEqual(before.get_xlim(), after.get_xlim())
@@ -72,11 +79,11 @@ class TestClusterPlots(unittest.TestCase):
         y = np.where(np.arange(120) % 2 == 0, "pos", "neg")
         labels = np.arange(120) % 4
 
-        fig = plot_clusters_by_class(self.X_before, self.X_after, y, y, labels, labels, classes=["pos"])
+        fig = plot_clusters_by_class(self.X_before, y, self.X_after, y, labels, labels, classes=["pos"])
 
         self.assertEqual([ax.get_title() for ax in fig.axes], ["Before Drift – Class pos", "After Drift – Class pos"])
         with self.assertRaises(ValueError):
-            plot_clusters_by_class(self.X_before, self.X_after, y, y, labels, labels, classes=["other"])
+            plot_clusters_by_class(self.X_before, y, self.X_after, y, labels, labels, classes=["other"])
 
     def test_cluster_colour_is_stable_and_cycles(self):
         self.assertEqual(cluster_color(3), colors[3])
@@ -88,13 +95,13 @@ class TestClusterPlots(unittest.TestCase):
 
         for plot in (plot_centers_shift, plot_drift_clustered, plot_clusters_by_class):
             with self.subTest(plot=plot.__name__):
-                fig = plot(X_before, X_after, y, y, labels, labels)
+                fig = _draw(plot, X_before, X_after, y, labels, labels)
                 self.assertEqual({(ax.get_xlabel(), ax.get_ylabel()) for ax in fig.axes}, {("a", "b")})
 
     def test_axes_name_principal_components_of_reduced_data(self):
         labels, y = np.arange(120) % 3, np.zeros(120, dtype=int)
 
-        fig = plot_drift_clustered(self.X_before, self.X_after, y, y, labels, labels)
+        fig = plot_drift_clustered(self.X_before, self.X_after, labels, labels)
 
         self.assertEqual(fig.axes[0].get_xlabel(), "Component 1")
         self.assertEqual(fig.axes[0].get_ylabel(), "Component 2")
@@ -105,7 +112,7 @@ class TestClusterPlots(unittest.TestCase):
         labels_old = np.where(np.arange(120) < 60, np.arange(120) % 2, 3)
         labels_new = np.where(np.arange(120) < 60, (np.arange(120) % 2) * 2, 3)
 
-        fig = plot_cluster_changes_by_class(self.X_before, self.X_after, y, y, labels_old, labels_new)
+        fig = plot_cluster_changes_by_class(self.X_before, y, self.X_after, y, labels_old, labels_new)
 
         panels = {ax.get_title(): ax.texts[0].get_text() for ax in fig.axes if ax.get_visible()}
         self.assertEqual(panels["Class neg"], "1 tracked\n1 disappeared\n1 appeared")
@@ -211,6 +218,15 @@ class TestShiftHeatmaps(unittest.TestCase):
 
     def tearDown(self):
         plt.close("all")
+
+    def test_heatmaps_draw_on_given_axes(self):
+        fig, (left, right) = plt.subplots(1, 2)
+
+        self.assertIs(plot_clustering_heatmap(self.result, ax=left), fig)
+        self.assertIs(plot_feature_shift_heatmap(self.result, ax=right), fig)
+
+        self.assertEqual(left.get_xlabel(), "(Cluster, Feature)")
+        self.assertTrue(right.get_title().startswith("Change of the mean per cluster"))
 
     def test_clustering_heatmap_marks_shifts_above_threshold_as_drift(self):
         fig = plot_clustering_heatmap(self.result)

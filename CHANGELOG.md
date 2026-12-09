@@ -78,6 +78,15 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 | `prepare_dataset_from_generator`, `create_prototypes_for_stream`, `storage.compute_distance_matrix`, `cluster_windows` and `get_drift_from_clusters` called one after the other | `RecurringConceptAnalyzer(window_size, measure, ...).explain(X, y)`; the single functions remain |
 | `visualize_distance_matrix(matrix, drift_positions, title)` | `plot_distance_matrix(matrix, drift_positions, title)` or `explanation.plot("distance_matrix")` |
 | `from stride.xai.recurrence.methods import create_prototypes_for_stream, ...` | `from stride.xai.recurrence import ...` |
+| `visualize_data_stream(X, y, ...)` | `plot_data_stream(X, y, ...)`; `feature_names` is optional |
+| `plot_feature_target_relationship(X, n_features, feature_names, X_before, X_after, y_before, y_after, class_colors, ...)` | `plot_feature_target_relationship(X_before, y_before, X_after, y_after, feature_names=None, class_colors=None, ...)` |
+| `plot_feature_space(n_features, feature_names, X_before, X_after, y_before, y_after, class_colors, ...)` | `plot_feature_space(X_before, y_before, X_after, y_after, feature_names=None, class_colors=None, ...)` |
+| `plot_class_distribution(class_dist_before, class_dist_after, class_colors, ...)` with dictionaries of class shares | `plot_class_distribution(y_before, y_after, class_colors=None, ...)` with the labels |
+| `plot_clusters_by_class(X_before, X_after, y_before, y_after, labels_before, labels_after, show, save, classes)` | `plot_clusters_by_class(X_before, y_before, X_after, y_after, labels_before, labels_after, classes, save)` |
+| `plot_cluster_changes_by_class(X_before, X_after, y_before, y_after, ...)` | `plot_cluster_changes_by_class(X_before, y_before, X_after, y_after, ...)` |
+| `plot_drift_clustered(X_before, X_after, y_before, y_after, labels_before, labels_after, show, save)`, `plot_centers_shift(...)` with the same arguments | `plot_drift_clustered(X_before, X_after, cluster_labels_before, cluster_labels_after, save)`, `plot_centers_shift(X_before, X_after, cluster_labels_before, cluster_labels_after, ax, save)`: the class labels were not used |
+| `plot_cluster_timeline(labels, drift_locations)`, `plot_distance_to_all_windows(storage, window, drift_locations)`, `plot_distance_matrix(matrix, drift_positions)` | The same calls with `drift_windows` |
+| `plot_window_detail(storage, window)`, which printed | `print(describe_window(storage, window))` |
 
 ### Changed
 - **Data-layer detectors follow the core contracts** (breaking; see the migration table). `DescriptiveStatisticsDriftDetector` is now `DescriptiveStatisticsDetector` and `StatisticalTestsDriftDetector` is `StatisticalTestsDetector`:
@@ -143,6 +152,12 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `visualize_distance_matrix` is renamed to `plot_distance_matrix`.
 - `create_prototypes_for_stream` takes `alpha` and `fallback_alpha` (they were fixed at 0.01 and 0.05) and `cluster_windows` takes `min_cluster_size` (fixed at 3).
 - `FullWindowStorage` raises `ConfigurationError` for an unknown measure. It returned the distance 0.0, so a misspelled measure gave a matrix of zeros. An unknown window number raises `ConfigurationError` as well (a `ValueError` as before).
+- **One convention for the plotting functions** (breaking; see the migration table and `docs/api/plotting.md`). Every function is named `plot_<what>`, takes the data first (a result object, or the windows in the order of the analyzers: `X_before, y_before, X_after, y_after`), then the options, then `ax` and `save`, takes no `show` argument and returns its figure:
+    - The scatter plots of the clusters take the windows in the order of the analyzers; `plot_drift_clustered` and `plot_centers_shift` no longer take the class labels, which they did not use. The unused `show` argument is gone.
+    - The stream plots of `stride.plotting` take the two windows instead of a mix of the stream, the number of features and the windows; feature names and class colours are optional, and data frames are accepted. `plot_class_distribution` takes the labels and computes the shares. `visualize_data_stream` is `plot_data_stream`.
+    - The three figures of the recurring concept analysis that mark drifts name the argument `drift_windows`; it was `drift_locations` in two and `drift_positions` in one.
+    - `plot_window_detail` printed a report and returned nothing. It is `describe_window` and returns the text.
+    - The figures are unchanged: 88 recorded images of the stream, cluster and recurrence plots are identical byte for byte, and the report text is the same. The six images of the scatter variant differ only in the jitter (see Fixed).
 
 ### Added
 - **Core contracts for the analyzers** (first step of the unified API for 1.0.0):
@@ -173,6 +188,8 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `stride.drift.create_detector` builds a detector of river by its name; `DETECTOR_TYPES`, `LOOKBACK_METHODS`, `LOOKFORWARD_METHODS` and `DRIFT_SUMMARY_COLUMNS` list the accepted names and the columns of the drift summary.
 - `__all__` of `stride.drift` lists `run_drift_detection`, `generate_error_stream` and the other functions; they could be imported but were not listed.
 - `stride.xai.recurrence` exports `create_prototypes_for_stream`, `prepare_dataset_from_generator`, `median_mask`, `median_mask_2d`, `threshold_test` and `clustered_labels_accuracy`, which had to be imported from `stride.xai.recurrence.methods`, and lists the plotting functions in `__all__` when Matplotlib is installed. `MEASURES`, `STRATEGIES` and `WINDOW_MEASURES` list the accepted names.
+- An optional `ax` for the single-panel figures that lacked it: `plot_centers_shift`, `plot_clustering_heatmap`, `plot_feature_shift_heatmap`, `plot_categorical_drift_map`, `plot_drift_importance`, `plot_predictive_importance_shift`, `plot_distance_matrix`, `plot_distance_to_all_windows` and `plot_threshold_analysis_results`. They draw into a figure of the caller and leave its layout alone.
+- `tests/test_plotting_conventions.py` checks the conventions on every public plotting function, so a new function that breaks them fails the tests.
 
 ### Removed
 - **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.
@@ -229,6 +246,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - The drift detection tab of the dashboard changed the stored drift descriptions while drawing: the end of every drift moved by `rate_calculation_sample_size` between the figure and the details, and again every time the page was redrawn. Figure, statistics and details now come from one `summarize_drifts` table and agree.
 - "Avg Error Rate Change" of the same tab read the error rate at the start of a drift `rate_calculation_sample_size` positions too early, and from the end of the curve for a drift in the first samples.
 - `notebooks/DDM.ipynb` kept its own copies of `generate_error_stream`, `run_drift_detection` and `visualization_and_correction`; it uses the library. Its comparison table summarised descriptions that an earlier cell had already corrected, which moved the end a second time.
+- The scatter variant of `plot_feature_target_relationship` drew its jitter from the global NumPy generator: the figure differed on every call and the call changed the random state of the caller. It uses a generator of its own.
 
 ## [0.4.0] - 2026-10-17
 

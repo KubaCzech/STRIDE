@@ -33,7 +33,7 @@ def _plot_timeline(explanation: Explanation, **kwargs: Any) -> Any:
 def _plot_distances(explanation: Explanation, **kwargs: Any) -> Any:
     from .visualization import plot_distance_matrix
 
-    kwargs.setdefault("drift_positions", explanation.details["drift_windows"])
+    kwargs.setdefault("drift_windows", explanation.details["drift_windows"])
     return plot_distance_matrix(explanation.to_frame("distances"), **kwargs)
 
 

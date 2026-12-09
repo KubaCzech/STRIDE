@@ -1,5 +1,5 @@
 from stride.xai.stats import class_statistics
-from stride.plotting import visualize_data_stream
+from stride.plotting import plot_data_stream
 import pandas as pd
 import streamlit as st
 
@@ -7,7 +7,7 @@ import streamlit as st
 @st.cache_data(show_spinner="Generating data stream visualizations...")
 def generate_plots(X, y, window_before_start, window_after_start, window_length, feature_names, viz_type="violin"):
     """Generates all visualization plots."""
-    return visualize_data_stream(
+    return plot_data_stream(
         X,
         y,
         window_before_start,

@@ -25,6 +25,7 @@ explanation.to_frame("windows")
 | `cluster_windows`, `get_drift_from_clusters` | Cluster a distance matrix with HDBSCAN into concepts; find the windows at which the concept changes. |
 | `threshold_test`, `clustered_labels_accuracy` | Evaluate distances and clusters against known concepts. |
 | `plot_distance_matrix`, `plot_cluster_timeline`, `plot_prototype_comparison`, `plot_distance_to_all_windows` | Figures of the distances, the concepts over time and the prototypes. |
+| `describe_window` | Text report of the prototypes of one window. |
 
 ---
 

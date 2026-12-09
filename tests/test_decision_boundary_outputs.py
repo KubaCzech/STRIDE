@@ -198,6 +198,12 @@ class _BoundaryResultChecks:
         self.assertEqual((fig.axes[0].get_xlabel(), fig.axes[0].get_ylabel()), self.axis_labels)
         self.assertEqual(plot_decision_boundary(self.explanation).get_suptitle(), "Decision Boundary Analysis")
 
+    def test_drift_map_draws_on_given_axes(self):
+        fig, ax = plt.subplots()
+
+        self.assertIs(plot_categorical_drift_map(self.explanation, ax=ax), fig)
+        self.assertEqual(ax.get_title(), "Categorical Drift Map (Disagreement)")
+
     def test_drift_map(self):
         fig = plot_categorical_drift_map(self.explanation)
 

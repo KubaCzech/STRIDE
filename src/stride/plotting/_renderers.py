@@ -57,9 +57,11 @@ def _plot_box(ax: plt.Axes, values: list, positions: list, colors: list, alphas:
 
 def _plot_scatter(ax: plt.Axes, data_dict: list, valid_indices: list) -> None:
     """Draw jittered scatter plots on *ax*."""
+    # A generator of its own: the figure is the same on every call and the global generator is left alone.
+    rng = np.random.default_rng(0)
     for i in valid_indices:
         d = data_dict[i]
-        y_jitter = np.random.normal(d["position"], 0.08, size=len(d["values"]))
+        y_jitter = rng.normal(d["position"], 0.08, size=len(d["values"]))
 
         ax.scatter(
             d["values"],
