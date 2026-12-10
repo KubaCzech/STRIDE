@@ -1,6 +1,18 @@
 # Contributing to STRIDE
 
 This guide outlines standards, engineering practices, and verification protocols for contributing to the STRIDE framework.
+Everyone who takes part is expected to follow the
+[code of conduct](https://github.com/KubaCzech/STRIDE/blob/main/CODE_OF_CONDUCT.md).
+
+---
+
+## Questions, Bugs and Ideas
+
+* **A bug**: open an [issue](https://github.com/KubaCzech/STRIDE/issues) with the version of STRIDE (`pip show stride-xai`),
+  the version of Python, the smallest piece of code that shows the problem, and the full traceback.
+* **A question or an idea**: open an issue as well. For a new method, say which layer it belongs to (data, model or
+  explanation) and name the paper it comes from.
+* **A change**: for anything larger than a fix, open an issue first, so that the design is agreed before the work is done.
 
 ---
 
@@ -143,6 +155,21 @@ The library does not print. A message for the user goes through `logging`, to a 
 
 ---
 
+## Figures of the Documentation
+
+The images of the documentation are made from the code, and none of them is edited by hand:
+
+| Images | Made by | When to run it |
+| :--- | :--- | :--- |
+| The gallery (`docs/gallery.md`, `docs/assets/gallery/`) | `python scripts/generate_gallery.py` | A figure of the library changed, or a new one was added (add it to `SECTIONS` in the script). |
+| The architecture diagram (`docs/assets/architecture.png`) | `python scripts/draw_architecture.py` | A subpackage was added, renamed or removed. |
+| The screenshots of the dashboard (`docs/assets/dashboard/`) | `python scripts/take_screenshots.py`, see its docstring | The dashboard looks different. |
+
+The first two also run in CI before the documentation is built, and the tests compare the committed gallery page with the
+one the script writes.
+
+---
+
 ## Submitting Pull Requests
 
 1. Push your feature branch to your GitHub fork:
@@ -153,5 +180,5 @@ The library does not print. A message for the user goes through `logging`, to a 
 3. Fill out the Pull Request template completely, providing:
    * Summary of changes.
    * Motivation and context (including issue references like `Closes #12`).
-   * Explicit confirmation that local verification gates (`ruff`, `unittest`, `mkdocs`) passed.
+   * Explicit confirmation that local verification gates (`ruff`, `mypy`, `pytest`, `mkdocs`) passed.
 4. Monitor the remote GitHub Actions CI workflows to verify clean execution across all matrix configurations.

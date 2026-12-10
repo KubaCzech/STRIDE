@@ -2,6 +2,14 @@
 
 STRIDE includes a reactive [Streamlit](https://streamlit.io/) application designed for interactive stream forensics, parameter experimentation, and research demonstrations.
 
+![The decision boundary tab: the boundary of the classifier before and after the drift](../assets/dashboard/decision-boundary.png)
+
+The sidebar selects the stream, the classifier and the two windows that are compared; every tab then analyses the same two windows. The pictures on this page show the default stream (SEA, with a change of the concept at sample 10 000) and the windows on both sides of the change.
+
+| Statistical tests | Clusters before and after | Feature importance |
+| :---: | :---: | :---: |
+| [![The statistical tests tab](../assets/dashboard/statistical-tests.png)](../assets/dashboard/statistical-tests.png) | [![The clustering tab](../assets/dashboard/clustering.png)](../assets/dashboard/clustering.png) | [![The feature importance tab](../assets/dashboard/feature-importance.png)](../assets/dashboard/feature-importance.png) |
+
 ---
 
 ## Architectural Principles

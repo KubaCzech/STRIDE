@@ -207,6 +207,12 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `DriftBlender.blend` takes its probabilities and change points from the new `schedule_probabilities` and `ground_truth`; the 92 recorded streams are unchanged.
 
 ### Added
+- **Documentation and images** (stage 6 of the roadmap):
+    - A gallery of the figures of every layer (`docs/gallery.md`), written by `scripts/generate_gallery.py`: the script runs the code shown on the page and saves what it draws, and the documentation workflows run it before the site is built, so the published images are the ones the current code draws.
+    - An architecture diagram (`docs/assets/architecture.png`), drawn by `scripts/draw_architecture.py`; a test checks that it names every public package.
+    - Screenshots of the dashboard (`docs/assets/dashboard/`), taken by `scripts/take_screenshots.py` from a running dashboard.
+    - `CONTRIBUTING.md` in the repository root (the page of the documentation includes it; it gained sections on reporting bugs and on the figures of the documentation) and `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
+    - Tests (`tests/test_documentation.py`): the gallery page is the one the script writes and every figure can be drawn; the README has only absolute links, and the files, documentation pages and extras it names exist.
 - **Quality tooling** (stage 5 of the roadmap):
     - `ruff` checks imports (`I`), likely bugs (`B`), outdated syntax (`UP`), simplifications (`SIM`), the complete Google docstring convention (`D`) and `print` calls (`T20`), in addition to `E`, `W` and `F`. The global exceptions for long lines, unused imports and unused variables are gone; what is switched off is listed with its reason in `pyproject.toml`.
     - `mypy` checks `src/stride` in a new CI job, against the versions of `uv.lock`, with `disallow_untyped_defs`: a function without complete annotations fails the build.
@@ -257,6 +263,8 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - CI: the packaging job checks that the built wheel holds the dashboard, its style sheet and the command `stride-dashboard`.
 - Tests: `tests/test_cluster_summary.py`, `tests/test_recurrence_summary.py`, `tests/test_dashboard_dialogs.py` (the dataset stitcher dialog opens, previews every schedule and registers a stream), and three rules of the thin client in `tests/test_dashboard_package.py`.
 
+- The README is rewritten around its first screen: what STRIDE is, a picture of the dashboard, an example of 15 lines that the tests run, and the installation. It no longer lists models and benchmark datasets that the package does not have (support vector machines, logistic regression, Covertype, NOAA), and the tree of the source files gave way to the architecture diagram.
+
 ### Removed
 - The check for a missing Matplotlib in `stride.plotting.stream` (`OptionalDependencyError` naming the extra `vis`): Matplotlib is a core dependency, so the branch could not be reached.
 - **`StatisticalTestType.Spearman` and the parameter `spearman_thr`** (breaking). The option correlated the samples of the two windows paired by their position, which has no meaning for two independent windows, and it truncated the longer window.
@@ -274,6 +282,7 @@ Version 1.0.0 moves every analyzer to one contract: the parameters go to the con
 - `BaseModel.get_settings_schema()` and `get_available_settings()`: deprecated in 0.4.0, and they imported the dashboard from the core package.
 
 ### Fixed
+- Dashboard on macOS: the Data Comparison tab stopped with `RuntimeError: Cannot create a GUI FigureManager outside the main thread`. Streamlit runs the application in a worker thread and, since it no longer selects a Matplotlib backend itself, the window backend of macOS was used. The application selects the `Agg` backend. Found while taking the screenshots; the test suite always ran with `MPLBACKEND=Agg` and could not see it.
 - Descriptive statistics detector (found in the INSECTS analysis):
     - only increases of a statistic were flagged; a decrease now counts like an increase (the absolute relative change is compared with `thr`);
     - a statistic signalled drift as soon as a single (class, feature) pair was flagged, so with many classes and features the detector always reported drift; it now needs more than `drift_thr` of the pairs;

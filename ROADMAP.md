@@ -14,7 +14,7 @@ Baseline: version 0.4.0, commit `77400da` (2026-12-08).
 | 3 | Unified public API | done on the branches `refactor/stage-3-*`; the points left for the owner are under [Open findings](#open-findings) |
 | 4 | Dashboard as a thin client | done on `refactor/stage-4-dashboard-package` and `refactor/stage-4-thin-tabs` (local branches, to be merged in this order after the stage 3 branches) |
 | 5 | Quality tooling | done on `refactor/stage-5-quality-tooling` (local branch, to be merged after the stage 4 branches) |
-| 6 | Documentation, README and images | not started |
+| 6 | Documentation, README and images | done on `refactor/stage-6-docs` (local branch, to be merged after the stage 5 branch); two decisions are left for the owner: the agent instructions and the notebooks |
 | 7 | Release 1.0.0 | not started |
 | 8 | Paper materials | not started |
 
@@ -395,17 +395,20 @@ Checked with a throwaway module: `ruff check` reports the missing docstring and 
 
 **Goal.** A new user installs the package and gets a result in five minutes, in code or in the dashboard.
 
-Branches: `refactor/stage-6-docs-<topic>`
+Branch: `refactor/stage-6-docs`
 
-- [ ] README rewritten around the first screen: what STRIDE is, one image or GIF of the dashboard, a 15-line example, installation, links. The journal requires a well-documented README and asks for supporting information to be placed there, so the material that does not fit the 4000 words of the paper goes below.
-- [ ] One tutorial per layer, written against the stage 3 API.
-- [ ] Gallery of the visualisations, generated from code so the images cannot go stale.
-- [ ] Code examples of the documentation executed in CI.
-- [ ] API reference complete: every public name documented.
-- [ ] Screenshots of the dashboard and an architecture diagram in `assets/`.
-- [ ] `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` in the repository root.
-- [ ] `docs/changelog.md` includes the root `CHANGELOG.md` instead of an outdated copy (found in stage 1).
-- [ ] Decide whether the agent instructions (`AGENTS.md`, `CLAUDE.md`, `.agents/`, `docs/developer/agent-standards.md`) stay in the published repository (moved from stage 1).
+- [x] README rewritten around the first screen: what STRIDE is, a picture of the dashboard, a 15-line example, installation, links; the supporting material (layers, extras, streams and models) is below it. The example and the links are checked by `tests/test_documentation.py`. The old README listed models and benchmarks that the package does not have; they are gone.
+- [x] One tutorial per layer, written against the stage 3 API: the seven pages of the user guide and the end-to-end quickstart. Every code block of them runs in the tests.
+- [x] Gallery of the visualisations, generated from code: `scripts/generate_gallery.py` writes `docs/gallery.md` and its 23 figures; the documentation workflows run it before `mkdocs build`, and a test compares the committed page with the one the script writes.
+- [x] Code examples of the documentation executed in CI (`TestExamples`: the README, the overview, the getting-started pages, the user guide and the API pages).
+- [x] API reference complete: every public name documented (`TestApiReference`).
+- [x] Screenshots of the dashboard and an architecture diagram. They are in `docs/assets/` and not in `assets/`, so that the site and the README use one copy (the README links to it with an absolute address, which PyPI needs). `assets/pipeline.png` stays, because the page of version 0.4.0 on PyPI links to it.
+- [x] `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` in the repository root. The code of conduct names the authors as the contact; the owner may want to add a dedicated address.
+- [x] `docs/changelog.md` includes the root `CHANGELOG.md` instead of an outdated copy (found in stage 1).
+- [ ] Decide whether the agent instructions (`AGENTS.md`, `CLAUDE.md`, `.agents/`, `docs/developer/agent-standards.md`) stay in the published repository (moved from stage 1). Owner's decision. They are not part of the wheel. A middle way is to keep the files in the repository and take the page `agent-standards.md` out of the published site.
+- [ ] Decide what happens to the notebooks: they are working material, not tutorials. Seven of the eight run; `notebooks/data_drift.ipynb` still stops at an import of 0.4.0 (see the open findings). Owner's decision: migrate, move out of the repository, or delete.
+
+Found on the way: the dashboard failed on macOS in the Data Comparison tab, because Streamlit no longer selects a Matplotlib backend and the application did not either. Fixed in this stage (`matplotlib.use("Agg")` in the application, with a test).
 
 **Done when** a person outside the team can follow the quickstart on a clean machine without asking a question.
 

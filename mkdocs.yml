@@ -93,6 +93,7 @@ nav:
       - Clustering Dynamics: user-guide/clustering-dynamics.md
       - Recurring Concepts & Prototypes: user-guide/recurring-concepts.md
       - Interactive Dashboard: user-guide/dashboard.md
+  - Gallery: gallery.md
   - Theory:
       - Drift Taxonomy: theory/drift-taxonomy.md
       - Mathematical Formulations: theory/mathematical-formulations.md

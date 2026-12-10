@@ -8,6 +8,7 @@ import inspect
 import io
 import os
 import re
+import sys
 import tempfile
 import unittest
 import warnings
@@ -41,6 +42,16 @@ PUBLIC = (
 EXAMPLE_PAGES = ("README.md", "docs/index.md", "docs/getting-started", "docs/user-guide", "docs/api")
 # The examples use every method, so they need the optional packages.
 OPTIONAL = ("pyclustering", "hdbscan", "shap", "plotly", "streamlit")
+
+
+def _script(name: str):
+    """Import a script of the directory `scripts` as a module."""
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module  # dataclasses look their module up while it is executed
+        spec.loader.exec_module(module)
+    return sys.modules[name]
 
 
 def _api_text() -> str:
@@ -110,6 +121,110 @@ class TestChangelogPage(unittest.TestCase):
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         relative = [target for target in re.findall(r"\]\(([^)]+)\)", text) if not target.startswith(("http", "#"))]
         self.assertEqual(relative, [], "relative links resolve in the repository but not on the documentation site")
+
+
+class TestContributingPage(unittest.TestCase):
+    def test_the_page_is_the_guide_of_the_repository(self):
+        self.assertEqual(
+            (DOCS / "developer" / "contributing.md").read_text(encoding="utf-8").strip(), '--8<-- "CONTRIBUTING.md"'
+        )
+
+    def test_the_guide_has_no_link_that_breaks_on_the_site(self):
+        text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        relative = [target for target in re.findall(r"\]\(([^)]+)\)", text) if not target.startswith(("http", "#"))]
+        self.assertEqual(relative, [], "relative links resolve in the repository but not on the documentation site")
+
+    def test_the_guide_names_scripts_that_exist(self):
+        text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        scripts = set(re.findall(r"scripts/(\w+\.py)", text))
+        self.assertEqual(scripts, {path.name for path in (ROOT / "scripts").glob("*.py")})
+
+
+class TestReadme(unittest.TestCase):
+    """The README is also the page of the package on PyPI, where only absolute addresses work."""
+
+    RAW = "https://raw.githubusercontent.com/KubaCzech/STRIDE/main/"
+    BLOB = "https://github.com/KubaCzech/STRIDE/blob/main/"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = (ROOT / "README.md").read_text(encoding="utf-8")
+        cls.targets = re.findall(r"\]\(([^)\s]+)\)", cls.text)
+
+    def test_every_link_is_absolute_or_points_to_a_section(self):
+        headings = re.findall(r"^## (.+)$", self.text, flags=re.MULTILINE)
+        sections = {"#" + re.sub(r"[^a-z0-9 -]", "", heading.lower()).replace(" ", "-") for heading in headings}
+        other = [target for target in self.targets if not target.startswith("http") and target not in sections]
+        self.assertEqual(other, [])
+
+    def test_the_files_of_the_repository_it_links_to_exist(self):
+        files = [
+            target.removeprefix(prefix)
+            for target in self.targets
+            for prefix in (self.RAW, self.BLOB)
+            if target.startswith(prefix)
+        ]
+        self.assertGreaterEqual(len(files), 5)
+        self.assertEqual([file for file in files if not (ROOT / file).is_file()], [])
+
+    def test_the_pages_of_the_documentation_it_links_to_exist(self):
+        site = "https://kubaczech.github.io/STRIDE/"
+        pages = [target.removeprefix(site).strip("/") for target in self.targets if target.startswith(site)]
+        self.assertGreaterEqual(len(pages), 3)
+        self.assertEqual([page for page in pages if page and not (DOCS / f"{page}.md").is_file()], [])
+
+    def test_it_names_only_models_and_extras_that_exist(self):
+        import tomllib
+
+        extras = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]
+        named = set(re.findall(r"stride-xai\[([\w-]+)\]", self.text))
+        self.assertEqual(named - set(extras), set())
+        self.assertNotIn("Support Vector", self.text)
+        self.assertNotIn("Logistic Regression", self.text)
+
+
+class TestGallery(unittest.TestCase):
+    """The gallery page and its images are what `scripts/generate_gallery.py` writes."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.gallery = _script("generate_gallery")
+        cls.images = DOCS / "assets" / "gallery"
+        cls.kinds = {path.stem: path.suffix[1:] for path in cls.images.iterdir() if path.suffix in (".png", ".html")}
+
+    def test_there_is_one_image_per_figure(self):
+        figures = [figure.name for section in self.gallery.SECTIONS for figure in section.figures]
+        self.assertEqual(len(figures), len(set(figures)), "no two figures share a file name")
+        self.assertEqual(sorted(self.kinds), sorted(figures))
+
+    def test_the_page_is_the_one_the_script_writes(self):
+        self.assertEqual((DOCS / "gallery.md").read_text(encoding="utf-8"), self.gallery.page_text(self.kinds))
+
+    @unittest.skipUnless(all(importlib.util.find_spec(name) for name in OPTIONAL), "the figures need the optional packages")
+    def test_every_figure_can_be_drawn(self):
+        with tempfile.TemporaryDirectory() as directory:
+            kinds = self.gallery.build(images=Path(directory), page=None)
+            self.assertEqual(kinds, self.kinds)
+            for name, kind in kinds.items():
+                self.assertGreater((Path(directory) / f"{name}.{kind}").stat().st_size, 2000, name)
+
+
+class TestArchitectureDiagram(unittest.TestCase):
+    def test_the_diagram_names_every_public_package(self):
+        source = (ROOT / "scripts" / "draw_architecture.py").read_text(encoding="utf-8")
+        shown = set(re.findall(r"stride\.[a-z]+", source))
+        packages = [name for name in PUBLIC + ("stride.dashboard",) if name not in shown]
+        self.assertEqual(packages, [], "packages the diagram does not show")
+
+    def test_the_diagram_can_be_drawn(self):
+        import matplotlib.pyplot as plt
+
+        figure = _script("draw_architecture").draw()
+        try:
+            self.assertEqual(len(figure.axes), 1)
+            self.assertTrue((DOCS / "assets" / "architecture.png").is_file())
+        finally:
+            plt.close(figure)
 
 
 def _example_pages() -> list[Path]:
