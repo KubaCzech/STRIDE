@@ -26,14 +26,34 @@ jobs:
         with:
           python-version: "3.12"
 
+      # The same version as in .pre-commit-config.yaml, so that both give the same verdict.
       - name: Install ruff
-        run: python -m pip install ruff
+        run: python -m pip install ruff==0.17.6
 
+      # Fails on a public name without a docstring, among the other rules of [tool.ruff.lint].
       - name: Lint
         run: ruff check .
 
       - name: Format check
         run: ruff format --check .
+
+  types:
+    name: Type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: python -m pip install uv
+
+      # The dependencies come from uv.lock: a release of a dependency with new type information
+      # cannot change the verdict. Fails on a function without complete annotations.
+      - name: Type check
+        run: uv run --isolated --frozen --python 3.12 --extra dashboard --extra dev --with mypy==2.4.1 mypy
 
   test:
     name: Tests (Python ${{ matrix.python-version }})
@@ -108,6 +128,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[all]"
 
+      - name: Redraw the gallery and the architecture diagram
+        run: |
+          python scripts/generate_gallery.py
+          python scripts/draw_architecture.py
+
       - name: Build the documentation (strict mode)
         run: mkdocs build --strict
 
@@ -128,3 +153,18 @@ jobs:
 
       - name: Validate the package metadata
         run: twine check --strict dist/*
+
+      - name: Check that the wheel holds the dashboard and its start command
+        run: |
+          python - <<'PY'
+          import glob
+          import zipfile
+
+          wheel = zipfile.ZipFile(glob.glob("dist/*.whl")[0])
+          names = wheel.namelist()
+          for required in ("stride/dashboard/app.py", "stride/dashboard/assets/styles.css", "stride/py.typed"):
+              assert required in names, f"{required} is missing from the wheel"
+          entry_points = next(name for name in names if name.endswith("entry_points.txt"))
+          commands = wheel.read(entry_points).decode().replace(" ", "")
+          assert "stride-dashboard=stride.dashboard.cli:main" in commands, commands
+          PY

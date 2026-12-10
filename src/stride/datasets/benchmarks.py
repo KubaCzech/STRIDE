@@ -3,6 +3,11 @@
 import numpy as np
 import pandas as pd
 
+__all__ = [
+    "get_sample_wine_quality_data",
+]
+
+
 WINE_FEATURES = [
     "fixed acidity",
     "volatile acidity",

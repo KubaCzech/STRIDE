@@ -34,6 +34,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .[all,docs]
 
+      # The published site shows what the current code draws, not the committed copies of the images.
+      - name: Redraw the gallery and the architecture diagram
+        run: |
+          python scripts/generate_gallery.py
+          python scripts/draw_architecture.py
+
       - name: Build documentation (strict mode)
         run: mkdocs build --strict
 

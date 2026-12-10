@@ -1,17 +1,15 @@
-from __future__ import annotations
-
 """Low-level matplotlib rendering primitives for stream visualisation.
 
-These are private helpers used internally by :mod:`.stream`.  They are not
-part of the public ``stride.plotting`` API.
+These are private helpers used internally by `stride.plotting.stream`. They are not
+part of the public `stride.plotting` API.
 """
 
-import numpy as np
+from __future__ import annotations
 
-try:
-    import matplotlib.pyplot as plt
-except ImportError:
-    plt = None
+from typing import Any
+
+import matplotlib.pyplot as plt
+import numpy as np
 
 
 def _plot_violin(ax: plt.Axes, values: list, positions: list, colors: list, alphas: list) -> None:
@@ -23,7 +21,9 @@ def _plot_violin(ax: plt.Axes, values: list, positions: list, colors: list, alph
     )
 
     if "bodies" in parts:
-        for pc, color, alpha in zip(parts["bodies"], colors, alphas):
+        # The type stubs of matplotlib declare one collection here; the entry holds one per violin.
+        bodies: Any = parts["bodies"]
+        for pc, color, alpha in zip(bodies, colors, alphas):
             pc.set_facecolor(color)
             pc.set_alpha(alpha)
             pc.set_edgecolor("black")
@@ -57,9 +57,11 @@ def _plot_box(ax: plt.Axes, values: list, positions: list, colors: list, alphas:
 
 def _plot_scatter(ax: plt.Axes, data_dict: list, valid_indices: list) -> None:
     """Draw jittered scatter plots on *ax*."""
+    # A generator of its own: the figure is the same on every call and the global generator is left alone.
+    rng = np.random.default_rng(0)
     for i in valid_indices:
         d = data_dict[i]
-        y_jitter = np.random.normal(d["position"], 0.08, size=len(d["values"]))
+        y_jitter = rng.normal(d["position"], 0.08, size=len(d["values"]))
 
         ax.scatter(
             d["values"],

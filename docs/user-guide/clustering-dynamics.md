@@ -81,7 +81,7 @@ and drift is reported when $p <$ `permutation_alpha` (default 0.05). This bounds
 
 ```python
 from stride.datasets import RBFDriftDataset
-from stride.xai.clustering import ClusterDriftDetector
+from stride.clustering import ClusterDriftDetector
 
 # 1. Generate an RBF stream whose class-to-cluster assignment is swapped at the drift point
 dataset = RBFDriftDataset()

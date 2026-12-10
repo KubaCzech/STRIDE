@@ -15,43 +15,39 @@ STRIDE introduces prototype-based concept memory that stores compact structural 
 
 ---
 
-## Architecture of Concept Memory
-
-The recurring concept tracking subsystem consists of three integrated components:
+## How the analysis works
 
 ```mermaid
 flowchart TD
-    Stream["Continuous Stream Windows\n(W_1, W_2, ..., W_T)"] --> Store["FullWindowStorage\n(Raw Data, Labels, Prototypes)"]
-    Store --> Dist["Pairwise Distance Matrix\n(Minimal, Mean, or Explainer Distance)"]
-    Dist --> Cluster["HDBSCAN Regime Clustering\n(Groups windows into Concept IDs)"]
-    Cluster --> Regimes["Identified Concept Regimes\n(C_0, C_1, C_2, Noise: -1)"]
-    Regimes --> Trans["Recurrence Analysis\n(Flags Re-emerging Concepts & Transitions)"]
+    Stream["Stream cut into windows\n(W_0, W_1, ..., W_T)"] --> Forest["Online random forest\nlearns window after window"]
+    Forest --> Protos["A-PETE prototypes\nof every window"]
+    Protos --> Dist["Distance between the prototypes\nof every pair of windows"]
+    Dist --> Cluster["HDBSCAN on the distance matrix"]
+    Cluster --> Concepts["Concept of every window\n(0, 1, 2, ...; -1: none)"]
+    Concepts --> Recurrence["Where the concept changes\nand where an earlier one returns"]
 ```
 
-### 1. Prototype Representations (`ProTree`)
-Comparing entire raw datasets across dozens of stream windows is computationally prohibitive ($O(N^2 \cdot T^2)$). STRIDE extracts compact prototype vectors per class using Prototype Trees (**`ProTree`**). Each prototype represents a centroid or exemplar summarizing the local manifold of that class within the window.
+### 1. Prototypes of a window
 
-### 2. Window Storage (`FullWindowStorage`)
-`FullWindowStorage` maintains window snapshots across the stream lifetime, indexing:
-* Feature matrix $X_t$ and labels $y_t$.
-* Class prototypes extracted by `ProTree`.
-* Fitted surrogate decision tree explainers.
-* Sequential detector drift flags.
+Comparing the raw samples of every pair of windows is expensive and noisy. Instead, every window is summarised by its **prototypes**: a few of its own samples per class that represent the class best. They are selected with A-PETE on an online random forest (`river.forest.ARFClassifier`) that has learned the stream up to and including that window, so "represents best" means: as the forest partitions the feature space at that moment. The selection stops when one more prototype improves the coverage by less than `alpha`.
 
-### 3. Pairwise Distance Matrices
-Given $T$ archived windows, `FullWindowStorage.compute_distance_matrix()` computes a symmetric distance matrix $D \in \mathbb{R}^{T \times T}$. Supported measures include:
+### 2. Distance between two windows
 
-* **`"minimal_distance"`**: Minimum Euclidean distance between prototype sets across corresponding classes:
-  $$d_{\min}(W_a, W_b) = \min_{p_a \in P_a, p_b \in P_b} \| p_a - p_b \|_2$$
-* **`"mean_distance"`**: Average pairwise Euclidean distance between prototype sets.
-* **`"explainer_distance"`**: Structural dissimilarity between the decision paths of fitted surrogate explainers.
+The prototypes of two windows are compared with one of three distances (`measure`):
 
-### 4. Regime Discovery via HDBSCAN
-STRIDE applies **HDBSCAN** (*Campello et al., 2013*) to the precomputed distance matrix:
+| `measure` | Meaning |
+| :--- | :--- |
+| `"centroid_displacement"` | Mean displacement of the class centroids of the prototypes. Fast; the default. |
+| `"minimal_distance"` | Mean distance from a prototype to the nearest prototype of the other window. |
+| `"prototype_reassignment_impact"` | How much the accuracy of predicting a sample by its nearest prototype changes when a prototype of one window is added to those of the other, in both directions. Slower. |
 
-* **Automatic Cluster Discovery**: Determines the number of active concept regimes without requiring a predefined $K$.
-* **Robust Noise Handling**: Transient transition windows or anomaly spikes are flagged as noise (`-1`) rather than corrupting established concept clusters.
-* **Outlier Correction (`fix_outliers=True`)**: Reassigns isolated noise windows to their nearest persistent regime if surrounded by stable concept assignments.
+With `strategy="class"` the first two are computed per class and averaged.
+
+### 3. Concepts as clusters of windows
+
+The matrix of the distances between all pairs of windows is clustered with **HDBSCAN** (*Campello et al., 2013*). The number of concepts is not given in advance; a window that fits no cluster, typically one in which the concept is changing, gets the label `-1`. With `fix_outliers=True` a window between two windows of the same concept joins that concept. `median_filter_width` smooths the matrix before clustering.
+
+A **drift** is a window whose concept differs from the concept before it. The concept that starts there is **recurring** when it was seen earlier in the stream.
 
 ---
 
@@ -59,55 +55,111 @@ STRIDE applies **HDBSCAN** (*Campello et al., 2013*) to the precomputed distance
 
 ```python
 import numpy as np
-from stride.datasets import SeaDriftDataset
-from stride.xai.recurrence import (
-    FullWindowStorage,
-    cluster_windows,
-    get_drift_from_clusters,
-)
+import pandas as pd
 
-# 1. Initialize concept storage
-storage = FullWindowStorage()
+from stride.recurrence import RecurringConceptAnalyzer
 
-# 2. Simulate multi-window stream with alternating concepts (0 -> 1 -> 0 -> 1)
-dataset = SeaDriftDataset()
-concepts = [0, 1, 0, 1]
+# A stream of 12 windows with two classes. The classes lie elsewhere in concept B
+# than in concept A, and the stream goes from A to B and back to A.
+WINDOW = 200
+rng = np.random.default_rng(0)
+centres = {"A": np.array([[0.0, 0.0], [3.0, 3.0]]), "B": np.array([[6.0, -3.0], [9.0, 0.0]])}
+features, labels = [], []
+for concept in "AAAABBBBAAAA":
+    window_labels = rng.integers(0, 2, WINDOW)
+    features.append(centres[concept][window_labels] + rng.normal(0, 0.5, (WINDOW, 2)))
+    labels.append(window_labels)
+X = pd.DataFrame(np.vstack(features), columns=["f0", "f1"])
+y = pd.Series(np.concatenate(labels))
 
-for iteration, concept_idx in enumerate(concepts):
-    # Generate window from specific SEA concept variant
-    X_batch, y_batch = dataset.generate(
-        n_samples_before=200,
-        n_samples_after=0,
-        random_seed=42 + iteration,
-    )
+analyzer = RecurringConceptAnalyzer(window_size=WINDOW, measure="centroid_displacement")
+explanation = analyzer.explain(X, y)
 
-    # In practice, prototypes are extracted via ProTree or class centroids
-    class_0_proto = X_batch[y_batch == 0].mean(axis=0).values
-    class_1_proto = X_batch[y_batch == 1].mean(axis=0).values
-    prototypes = {0: [class_0_proto], 1: [class_1_proto]}
-
-    storage.store_window(
-        iteration=iteration,
-        x=X_batch,
-        y=y_batch,
-        prototypes=prototypes,
-        explainer=None,
-        drift=(iteration > 0 and concepts[iteration] != concepts[iteration - 1]),
-    )
-
-# 3. Compute pairwise window distance matrix
-dist_matrix = storage.compute_distance_matrix(measure="minimal_distance")
-
-# 4. Cluster windows into recurring concept regimes
-cluster_labels = cluster_windows(dist_matrix, fix_outliers=True)
-drift_points = get_drift_from_clusters(cluster_labels)
-
-print("Pairwise Distance Matrix shape:", dist_matrix.shape)
-print("Assigned Concept Cluster IDs: ", cluster_labels)
-print("Detected Transition Steps:    ", drift_points)
+print(explanation.to_frame("windows"))
+print(explanation.to_frame("concepts"))
+print("Concept changes at the windows:", explanation.details["drift_windows"])
+print("that is at the samples:        ", explanation.details["drift_positions"])
 ```
 
-### Interpreting Recurrence Results
+`explain(X, y)` takes the whole stream in the order of arrival and cuts it into windows of `window_size` samples; samples at the end that do not fill a window are left out. The stream needs at least `min_cluster_size` windows.
 
-* **Matching Cluster IDs**: If windows $W_0$ and $W_2$ share cluster ID `0`, and windows $W_1$ and $W_3$ share cluster ID `1`, STRIDE has confirmed that concept 0 re-emerged at iteration 2.
-* **Transition Points**: `get_drift_from_clusters()` returns the timestamps where the assigned concept ID transitioned, providing empirical validation of concept recurrence cycles.
+### Results
+
+The explanation holds three tables:
+
+| Table | One row per | Columns |
+| :--- | :--- | :--- |
+| `windows` | window | `window`, `start` and `end` (positions of its samples in the stream, `end` not included), `concept`, `n_prototypes`, `drift`, `recurring` |
+| `concepts` | concept | `concept`, `n_windows`, `occurrences` (separate stretches of the stream), `first_window`, `last_window`, `recurring` |
+| `distances` | pair of windows | the distance matrix, with the window numbers as index and columns |
+
+and, under `explanation.details`, `labels` (the concept of every window), `drift_windows` and `drift_positions`, the trained `model`, and `storage`: a `FullWindowStorage` with the samples and the prototypes of every window.
+
+```python
+storage = explanation.details["storage"]
+
+# The prototypes of window 0: per class a list of samples (feature name -> value)
+for label, prototypes in storage.prototypes[0].items():
+    print(label, len(prototypes), "prototypes")
+```
+
+### Figures
+
+```python
+fig = explanation.plot("distance_matrix")  # heatmap of the distances, drifts marked
+fig = explanation.plot("prototypes", windows=[2, 6, 10])  # prototypes of the chosen windows
+fig = explanation.plot("timeline")  # concept of every window (Plotly)
+```
+
+### Interpreting the result
+
+* **Windows of one concept** have small distances to each other and form a dark block on the heatmap. A second block of the same concept later in the stream, off the diagonal, is a recurrence.
+* **`recurring` in the `windows` table** marks the window at which an earlier concept returns. A model saved when that concept was last active can be reused there instead of training a new one.
+* **Concept `-1`** is no concept: the window fits none of the clusters. A stream in which most windows are `-1` has too few windows per concept (`min_cluster_size`) or windows that are too short for stable prototypes.
+
+---
+
+## Configuration
+
+| Parameter | Default | Meaning |
+| :--- | :--- | :--- |
+| `window_size` | `1000` | Samples per window. |
+| `model` | `None` | Unfitted online random forest of river; a fresh copy is trained at every call. By default `ARFClassifier(seed=random_state)`. |
+| `measure` | `"centroid_displacement"` | Distance between the prototypes of two windows (see above). |
+| `strategy` | `"total"` | `"class"` computes the distance per class and averages. |
+| `alpha` | `0.01` | Stopping threshold of the prototype selection. |
+| `fallback_alpha` | `0.05` | Threshold of a second selection for a class that got fewer than three prototypes. |
+| `min_cluster_size` | `3` | Smallest number of windows that form a concept. |
+| `fix_outliers` | `True` | A window between two windows of one concept joins it. |
+| `median_filter_width` | `1` | Median filter on the distance matrix before clustering (odd; 1 is none). |
+| `random_state` | `42` | Seed of the default model. |
+
+---
+
+## The steps on their own
+
+The analyzer is a composition of public functions, which can be used separately, for example to cluster the same prototypes again with another distance without training the forest a second time:
+
+```python
+from stride.recurrence import cluster_windows, get_drift_from_clusters
+
+distances = storage.compute_distance_matrix(measure="minimal_distance")
+labels = cluster_windows(distances, fix_outliers=True)
+print("Concept of every window:", labels.tolist())
+print("Concept changes at:     ", get_drift_from_clusters(labels))
+
+# One window against another, and against all
+print(storage.compare_two_windows(0, 5, measure="centroid_displacement"))
+print(storage.compare_window_to_all(0).round(3).tolist())
+```
+
+`prepare_dataset_from_generator` cuts a stream into windows in the format of river and `create_prototypes_for_stream` fills a `FullWindowStorage` with the prototypes of every window; `threshold_test` and `clustered_labels_accuracy` evaluate distances and clusters against known concepts.
+
+Both long steps report their progress when called with `verbose=True`. The messages go through `logging`, at level `INFO`, to loggers below `stride.recurrence`; they appear once the application configures logging:
+
+```python
+import logging
+
+logging.basicConfig(level=logging.INFO)
+distances = storage.compute_distance_matrix(verbose=True)
+```

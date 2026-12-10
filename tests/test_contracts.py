@@ -138,7 +138,7 @@ class TestRiverDataset(unittest.TestCase):
         dataset = RiverDataset(RiverDatasetType.ELECTRICITY.value)
 
         self.assertEqual((dataset.name, dataset.display_name), ("electricity_drift", "Electricity Drift"))
-        self.assertEqual(dataset.get_params(), {"size_of_block": 2000, "starting_point": -1, "random_seed": 42})
+        self.assertEqual(dataset.get_params(), {"size_of_block": 2000, "starting_point": None, "random_seed": 42})
         self.assertIn("electricity_drift", DATASETS)
 
     def test_an_unknown_name_raises(self):

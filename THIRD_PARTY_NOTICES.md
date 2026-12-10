@@ -4,7 +4,7 @@ STRIDE is released under the MIT licence (see `LICENSE`). The files listed here 
 
 ## SSNP
 
-- **Files:** `src/stride/xai/boundary/ssnp.py`
+- **Files:** `src/stride/boundary/ssnp.py`
 - **Origin:** <https://github.com/mespadoto/ssnp>, file `code/ssnp.py`
 - **Reference:** M. Espadoto, N. S. T. Hirata, A. C. Telea, *Self-supervised Dimensionality Reduction with Neural Networks and Pseudo-labeling*, 2021.
 - **Licence:** MIT, reproduced below.
@@ -41,11 +41,11 @@ SOFTWARE.
 
 ## protree
 
-- **Files:** `src/stride/xai/recurrence/protree/` and `src/stride/datasets/protree_data/` (the `protree.data` subpackage)
+- **Files:** `src/stride/recurrence/protree/` and `src/stride/datasets/protree_data/` (the `protree.data` subpackage)
 - **Origin:** package `protree`, version 0.1.2, <https://github.com/jkarolczak/protree>
 - **Licence:** the package metadata declares the MIT licence; the upstream repository contains no licence file.
 - **Changes made for STRIDE:**
-    - imports point at `stride.xai.recurrence.protree` and `stride.datasets.protree_data`;
+    - imports point at `stride.recurrence.protree` and `stride.datasets.protree_data`;
     - `np.in1d` was replaced by `np.isin` (two calls in `explainers/tree_distance.py`);
     - a leftover `icecream` debugging call was removed from `metrics/compare.py`;
     - two bare `except` clauses in `utils.py` catch `ValueError`;

@@ -7,8 +7,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from stride.xai.clustering.statistics import calculate_shift_significance
-from stride.xai.clustering.xmeans import bic_score
+from stride.clustering.statistics import calculate_shift_significance
+from stride.clustering.xmeans import bic_score
 
 HAS_PYCLUSTERING = importlib.util.find_spec("pyclustering") is not None
 
@@ -85,7 +85,7 @@ class TestRunXMeansRepeat(unittest.TestCase):
         self.X = (X - X.mean(axis=0)) / X.std(axis=0)
 
     def test_repeat_keeps_best_bic(self):
-        from stride.xai.clustering.xmeans import run_xmeans
+        from stride.clustering.xmeans import run_xmeans
 
         single = bic_score(self.X, *run_xmeans(self.X, 2, 10, random_state=42, repeat=1))
         repeated = bic_score(self.X, *run_xmeans(self.X, 2, 10, random_state=42, repeat=5))
@@ -93,7 +93,7 @@ class TestRunXMeansRepeat(unittest.TestCase):
         self.assertGreaterEqual(repeated, single)
 
     def test_repeat_is_reproducible(self):
-        from stride.xai.clustering.xmeans import run_xmeans
+        from stride.clustering.xmeans import run_xmeans
 
         a = run_xmeans(self.X, 2, 10, random_state=42, repeat=3)
         b = run_xmeans(self.X, 2, 10, random_state=42, repeat=3)
@@ -101,7 +101,7 @@ class TestRunXMeansRepeat(unittest.TestCase):
         np.testing.assert_array_equal(a[0], b[0])
 
     def test_rejects_non_positive_repeat(self):
-        from stride.xai.clustering.xmeans import run_xmeans
+        from stride.clustering.xmeans import run_xmeans
 
         with self.assertRaises(ValueError):
             run_xmeans(self.X, 2, 10, repeat=0)
@@ -112,8 +112,8 @@ class TestAssignToReference(unittest.TestCase):
     CENTERS = [(0, 0), (4, 0), (0, 4)]
 
     def _assign(self, centers_new, n_new=100):
-        from stride.xai.clustering.matching import assign_to_reference
-        from stride.xai.clustering.xmeans import run_xmeans
+        from stride.clustering.matching import assign_to_reference
+        from stride.clustering.xmeans import run_xmeans
 
         X_old = _blobs(self.CENTERS, 100, seed=0)
         X_new = _blobs(centers_new, n_new, seed=1)
@@ -156,7 +156,7 @@ class TestDetectorCalibration(unittest.TestCase):
         return (*block(0, 0.0), *block(seed_new, shift_b))
 
     def _detect(self, *data, **kwargs):
-        from stride.xai.clustering import ClusterDriftDetector
+        from stride.clustering import ClusterDriftDetector
 
         return ClusterDriftDetector(**kwargs).detect(*data)
 

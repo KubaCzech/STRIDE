@@ -1,6 +1,7 @@
 # STRIDE: STReam Insight and Drift Explanation
 
-A Python Toolkit for Concept Drift Detection, Characterization, and Explanation
+A Python toolkit that detects concept drift in a data stream, describes it and explains it: **when** the model
+degrades, **how** the data changed, and **where** in the feature space the decision changed.
 
 [![ECML PKDD 2026](https://img.shields.io/badge/ECML--PKDD_2026-Demo_Track-1E88E5.svg)](https://michalredm.github.io/stride-website/assets/pdf/paper.pdf)
 [![DOI: 10.1007/978-3-032-37685-5_32](https://img.shields.io/badge/DOI-10.1007%2F978--3--032--37685--5__32-blue.svg)](https://link.springer.com/chapter/10.1007/978-3-032-37685-5_32)
@@ -12,258 +13,122 @@ A Python Toolkit for Concept Drift Detection, Characterization, and Explanation
 [![Code style: ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/KubaCzech/STRIDE/blob/main/LICENSE)
 
-[Website](https://michalredm.github.io/stride-website/) &bull; [Live Dashboard](https://stream-insight-and-drift-explanation.streamlit.app/) &bull; [Springer Chapter](https://link.springer.com/chapter/10.1007/978-3-032-37685-5_32) &bull; [Paper (PDF)](https://michalredm.github.io/stride-website/assets/pdf/paper.pdf) &bull; [Architecture](#three-layer-architecture) &bull; [Quickstart](#quickstart) &bull; [Citation](#citation)
+[Website](https://michalredm.github.io/stride-website/) &bull; [Live Dashboard](https://stream-insight-and-drift-explanation.streamlit.app/) &bull; [Springer Chapter](https://link.springer.com/chapter/10.1007/978-3-032-37685-5_32) &bull; [Paper (PDF)](https://michalredm.github.io/stride-website/assets/pdf/paper.pdf) &bull; [Architecture](#why-stride) &bull; [Installation](#installation) &bull; [Citation](#citation)
 
----
+![The decision boundary tab of the STRIDE dashboard: the boundary of the classifier before and after a drift](https://raw.githubusercontent.com/KubaCzech/STRIDE/main/docs/assets/dashboard/decision-boundary.png)
 
-## Overview
+STRIDE is a library and a dashboard over the same code. Every method takes its parameters in the constructor and the
+data in the call, and returns a result object with tables and Matplotlib figures:
 
-Concept drift in streaming environments degrades machine learning models when underlying data distributions evolve over time. Traditional drift detectors (e.g., DDM, EDDM, ADWIN) signal **when** classifier accuracy drops, but treat the model and data as black boxes—failing to explain **how** the distribution shifted or **where** in the feature space decision boundaries deteriorated.
+```python
+from stride.datasets import SeaDriftDataset
+from stride.importance import FeatureImportanceExplainer
+from stride.stats import StatisticalTestsDetector
 
-**STRIDE** (*STReam Insight and Drift Explanation*) bridges this diagnostic gap. Presented at **ECML PKDD 2026** (Demo Track), STRIDE is an open-source Python framework and interactive dashboard that orchestrates analytical signals across three concurrent layers:
+# A stream whose concept changes at sample 1000, cut into the window before and the window after
+X, y = SeaDriftDataset().generate(n_samples_before=1000, n_samples_after=1000, random_seed=42)
+X_before, y_before, X_after, y_after = X.iloc[:1000], y.iloc[:1000], X.iloc[1000:], y.iloc[1000:]
 
-1. **Data Layer** (*How*): Monitors raw input distributions and cluster geometry independently of the model.
-2. **Model Layer** (*When*): Tracks predictive performance metrics and fires sequential drift alerts.
-3. **Explanation Layer** (*Where*): Adapts Explainable AI (xAI) methods to locate local decision boundary shifts, identify drift-driving features, and detect recurring concepts.
+# Data layer: did the distribution of a feature change within a class?
+result = StatisticalTestsDetector(alpha=0.05).detect(X_before, y_before, X_after, y_after)
+print(result.drift, result.flagged(), sep="\n")
 
-Instead of triggering post-hoc explanations only after significant performance degradation, STRIDE executes a **synchronous pipeline** that processes incoming windows across all three layers in parallel. This design enables analysts to trace the emergence of drift and observe the evolution of model logic in real time.
-
----
-
-## Three-Layer Architecture
-
-![STRIDE Synchronous Processing Pipeline](https://raw.githubusercontent.com/KubaCzech/STRIDE/main/assets/pipeline.png)
-
-### 1. Data Layer (Statistical & Geometric Shifts)
-Evaluates covariate shifts independent of the predictive model:
-* **Descriptive Statistics & Divergences**: Computes class-conditional moments, variances, and 1D Wasserstein distances to evaluate distribution movement.
-* **Non-Parametric Hypothesis Tests**: Two-sample Kolmogorov-Smirnov (KS) and Anderson-Darling tests detect significant univariate distribution differences between sliding windows.
-* **Clustering Dynamics**: Discovers class-conditional sub-populations with X-means, tracks them across windows (centroid displacement, cluster birth and death), and decides on drift with a permutation test.
-
-### 2. Model Layer (Performance Triggers)
-Tracks streaming model health and online error rates:
-* **Streaming Detectors**: Integrates the [River](https://riverml.xyz/) stream learning ecosystem, supporting Drift Detection Method (DDM) and related sequential algorithms.
-* **Continuous Error Profiling**: Real-time evaluation of error rate trajectories, warning bands, and predictive confidence across sliding windows.
-
-### 3. Explanation Layer (Model-Agnostic Interpretability)
-Explains the mechanics of detected drift within the classifier's feature space:
-* **Supervised Decision Boundary Maps (SDBM)**: Projects high-dimensional feature spaces into 2D to visualize how class separation boundaries rotate, compress, or deform between pre-drift and post-drift states.
-* **Feature Importance Attribution**: Evaluates both model-centric (SHAP, Permutation Feature Importance) and data-centric importance shifts to differentiate features driving model degradation from those preserving predictive utility.
-* **Recurring Concept Analysis**: Extracts prototype representations per window and applies HDBSCAN clustering to distance matrices, distinguishing re-emerging historical concepts from novel anomalies.
-
----
-
-## Interactive Dashboard
-
-STRIDE includes a reactive [Streamlit](https://streamlit.io/) dashboard designed for interactive forensics and exploratory research.
-
-* **Replay Streams**: Step through continuous streams or jump directly to detected drift points.
-* **Comparative Window Analysis**: Compare pre-drift reference windows with post-drift detection windows across all three analytical layers side by side.
-* **Dynamic Configuration**: Adjust sliding window sizes, statistical test significance thresholds ($\alpha$), and classifier architectures on the fly.
-* **Hosted Demo**: An interactive demo is deployed at [stream-insight-and-drift-explanation.streamlit.app](https://stream-insight-and-drift-explanation.streamlit.app/).
-
----
-
-## Quickstart
-
-### Running the Interactive Dashboard
-
-Launch the dashboard locally:
+# Explanation layer: which features tell the two windows apart?
+explanation = FeatureImportanceExplainer(analyses="drift").explain(X_before, y_before, X_after, y_after)
+print(explanation.to_frame("drift_importance"))
+fig = explanation.plot("drift_importance")  # a Matplotlib figure: save it or show it yourself
+```
 
 ```bash
-streamlit run dashboard/app.py
+pip install stride-xai                 # the library
+pip install "stride-xai[dashboard]"    # the library, every method and the dashboard
+stride-dashboard                       # opens http://localhost:8501
 ```
 
-The application opens at `http://localhost:8501`.
+**[Documentation](https://kubaczech.github.io/STRIDE/)** &bull; [Quickstart](https://kubaczech.github.io/STRIDE/getting-started/quickstart/) &bull;
+[Gallery of figures](https://kubaczech.github.io/STRIDE/gallery/) &bull; [API reference](https://kubaczech.github.io/STRIDE/api/base/) &bull;
+[Changelog](https://github.com/KubaCzech/STRIDE/blob/main/CHANGELOG.md)
 
-### Python API Usage
+---
 
-STRIDE exposes a clean programmatic API under the `stride` namespace. After installation (see below), no `sys.path` manipulation is required:
+## Why STRIDE
 
-```python
-from stride.datasets import HyperplaneDriftDataset
-from stride.xai.stats import StatisticalTestsDetector, StatisticalTestType
-from stride.models import RandomForestModel
+A drift detector such as DDM or ADWIN signals that the accuracy of a classifier dropped. It does not say what changed
+in the data, which features are responsible, or whether the stream returned to a concept it has seen before. STRIDE
+answers these questions with three layers that work on the same windows of the stream:
 
-# 1. Generate a synthetic streaming dataset with rotating hyperplane drift
-dataset = HyperplaneDriftDataset()
-X, y = dataset.generate(
-    n_samples_before=1000,
-    n_samples_after=1000,
-    n_features=5,
-    n_drift_features=2,
-    drift_width=100,
-    random_seed=42,
-)
+![The architecture of STRIDE: datasets feed three layers, every method returns a result object, used from code or from the dashboard](https://raw.githubusercontent.com/KubaCzech/STRIDE/main/docs/assets/architecture.png)
 
-# 2. Partition into reference (pre-drift) and detection (post-drift) windows
-X_ref, y_ref = X.iloc[:1000], y.iloc[:1000]
-X_det, y_det = X.iloc[1000:], y.iloc[1000:]
+| Layer | Question | Methods | Package |
+| :--- | :--- | :--- | :--- |
+| **Data** | How did the data change? | Kolmogorov-Smirnov and Anderson-Darling tests, Wasserstein distance, Jensen-Shannon divergence, class-conditional descriptive statistics | `stride.stats` |
+| | | X-means clusters of every class tracked between windows (appeared, disappeared, moved), with a permutation test | `stride.clustering` |
+| **Model** | When does the model degrade? | DDM, EDDM, FHDDM, HDDM-A, HDDM-W and ADWIN from [River](https://riverml.xyz/) on the error stream; the onset, the detection and the end of every drift | `stride.drift` |
+| **Explanation** | Where and why? | Decision boundary maps with SSNP, and rules for the region where the two classifiers disagree | `stride.boundary` |
+| | | Features that drive the drift: permutation importance, SHAP and LIME | `stride.importance` |
+| | | Recurring concepts: prototypes of every window and the distances between the windows | `stride.recurrence` |
 
-# 3. Train a streaming classifier on the reference window
-model = RandomForestModel()
-model.fit(X_ref, y_ref)
+Every figure of every layer is in the [gallery](https://kubaczech.github.io/STRIDE/gallery/), next to the code that draws it.
 
-# 4. Detect and characterize distribution shifts via non-parametric statistical tests
-detector = StatisticalTestsDetector(tests=[StatisticalTestType.KolmogorovSmirnov, StatisticalTestType.Wasserstein])
-result = detector.detect(X_ref, y_ref, X_det, y_det)
+---
 
-print(f"Drift detected: {result.drift}")
-print(result.details["measures"])  # one row per test
-print(result.flagged())  # the class-feature pairs that changed
-```
+## The Dashboard
 
-Top-level convenience imports are also available directly from `stride`:
+The dashboard (`stride-dashboard`) is a client of the public API: a tab reads the settings, calls the library and
+shows the result, so everything on the screen can be reproduced in a script. A hosted copy runs at
+[stream-insight-and-drift-explanation.streamlit.app](https://stream-insight-and-drift-explanation.streamlit.app/).
 
-```python
-import stride
+| Feature importance | Clusters before and after |
+| :---: | :---: |
+| ![The feature importance tab](https://raw.githubusercontent.com/KubaCzech/STRIDE/main/docs/assets/dashboard/feature-importance.png) | ![The clustering tab](https://raw.githubusercontent.com/KubaCzech/STRIDE/main/docs/assets/dashboard/clustering.png) |
 
-model = stride.RandomForestModel()
-result = stride.DescriptiveStatisticsDetector().detect(X_ref, y_ref, X_det, y_det)
-```
+It also imports CSV files and stitches streams with a known drift out of them. Imported datasets are saved in the data
+directory of the user; `STRIDE_DATA_DIR` moves it.
 
 ---
 
 ## Installation
 
-### Prerequisites
+STRIDE needs Python 3.11 to 3.14. The base package holds the datasets, the statistical detectors, the error-rate
+detectors, the model wrappers and permutation importance; the other methods come with extras:
 
-* Python 3.11 to 3.14
-* Git
+| Extra | Adds |
+| :--- | :--- |
+| `stride-xai[xai]` | SHAP and LIME explainers |
+| `stride-xai[clustering]` | X-means, HDBSCAN and UMAP: cluster dynamics and recurring concepts |
+| `stride-xai[deeplearning]` | TensorFlow: decision boundary maps with SSNP |
+| `stride-xai[vis]` | Plotly: the interactive figures |
+| `stride-xai[xai-full]` | all of the above |
+| `stride-xai[dashboard]` | all of the above and Streamlit |
+| `stride-xai[all]` | the dashboard and the documentation tools |
 
-### From PyPI (Recommended for Users)
+A method whose extra is missing raises `OptionalDependencyError` with the command that installs it.
 
-Install the core package directly from PyPI:
+To work on STRIDE itself:
 
 ```bash
-pip install stride-xai
+git clone https://github.com/KubaCzech/STRIDE.git
+cd STRIDE
+python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\Activate.ps1
+pip install -e ".[dashboard,dev]"
+pytest
 ```
 
-The base installation includes all core components: streaming datasets and generators, statistical and hypothesis drift detectors, scikit-learn model wrappers, 2D decision boundary tracking, native Permutation Feature Importance (PFI), and stream visualization via Matplotlib and Seaborn.
-
-Optional capability extras can be installed depending on your deployment needs:
-
-```bash
-# Recommended for interactive exploration & research:
-pip install "stride-xai[all]"        # Full installation (dashboard, all XAI explainers, clustering, deep learning)
-pip install "stride-xai[dashboard]"  # Interactive Streamlit dashboard + core and explanation suites
-
-# Recommended for headless pipelines & scripts (no web dashboard):
-pip install "stride-xai[xai-full]"   # Complete XAI suite (SHAP, LIME, HDBSCAN, UMAP, X-Means, SSNP neural projection, Plotly)
-
-# Granular extras:
-pip install "stride-xai[xai]"          # Local explainers (SHAP and LIME)
-pip install "stride-xai[clustering]"   # Advanced clustering and manifold projection (HDBSCAN, X-Means, UMAP)
-pip install "stride-xai[deeplearning]" # Neural projection models (TensorFlow SSNP)
-pip install "stride-xai[vis]"          # Interactive charts (Plotly)
-```
-
-### From Source (Development)
-
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/KubaCzech/STRIDE.git
-   cd STRIDE
-   ```
-
-2. **Create and activate a virtual environment**:
-   ```bash
-   # Linux / macOS
-   python3 -m venv .venv
-   source .venv/bin/activate
-
-   # Windows (PowerShell)
-   python -m venv .venv
-   .venv\Scripts\Activate.ps1
-   ```
-
-3. **Install the package and its dependencies**:
-   ```bash
-   pip install --upgrade pip
-   pip install -e ".[all]"
-   ```
-
-   The editable install (`-e .`) registers the `stride` package in your environment so that `from stride.datasets import ...` works without any `sys.path` manipulation.
-
-   **Optional extras** can be appended in brackets to install additional capability groups:
-
-   | Extra | Installs |
-   |---|---|
-   | `pip install -e ".[vis]"` | `plotly` |
-   | `pip install -e ".[clustering]"` | `pyclustering`, `hdbscan`, `umap-learn` |
-   | `pip install -e ".[xai]"` | `shap`, `lime` |
-   | `pip install -e ".[deeplearning]"` | `tensorflow>=2.18` (for SSNP boundary projection) |
-   | `pip install -e ".[dashboard]"` | `streamlit` and everything above |
-   | `pip install -e ".[all]"` | All of the above and the documentation tools |
-   | `pip install -e ".[dev]"` | `ruff`, `pytest`, `pytest-cov`, `build`, `twine` |
-
-4. **Verify the installation** (needs the `dev` extra):
-   ```bash
-   pytest
-   ```
+[CONTRIBUTING.md](https://github.com/KubaCzech/STRIDE/blob/main/CONTRIBUTING.md) describes the checks a change has to
+pass, and the [code of conduct](https://github.com/KubaCzech/STRIDE/blob/main/CODE_OF_CONDUCT.md) applies to everyone
+who takes part.
 
 ---
 
-## Supported Drift Scenarios & Models
+## Streams and Models
 
-### Synthetic Drift Generators
-* **Hyperplane Drift**: Continuously rotating hyperplane in $d$-dimensional space simulating gradual concept drift.
-* **SEA Drift**: Abrupt decision threshold displacement with noise features.
-* **RBF Drift**: Non-linear cluster movement and centroid translation in continuous feature space.
-* **Linear Weight Inversion (LWI)**: Correlation inversion testing model sensitivity to feature attribution flips.
-* **Multi-Window Generators**: Mixed, Sine, STAGGER, and Random Tree streams for multi-concept scenarios.
-* **Real-World Benchmarks**: Pre-configured support for benchmark datasets (e.g., Electricity, Covertype, NOAA weather).
-
-### Model Implementations
-* Multi-Layer Perceptrons (MLP / Neural Networks)
-* Random Forests
-* Support Vector Machines (SVM)
-* Logistic Regression & incremental online models via River
-
----
-
-## Project Structure
-
-```text
-STRIDE/
-├── assets/                         # Architecture diagrams and visual documentation
-│   └── pipeline.png
-├── dashboard/                      # Streamlit interactive application
-│   ├── app.py                      # Application entry point
-│   ├── assets/                     # Dashboard styles and custom CSS
-│   ├── components/                 # UI tabs (Data, Model, Explanation layers)
-│   └── config/                     # Dashboard-only widget schemas & presets
-│       ├── dataset_schemas.py      # Dataset UI configuration (decoupled from core)
-│       └── model_schemas.py        # Model UI configuration (decoupled from core)
-├── src/                            # PyPA src-layout root
-│   ├── stride/                     # Canonical Python package (import as `stride`)
-│   │   ├── __init__.py             # Top-level public API & convenience re-exports
-│   │   ├── exceptions.py           # Domain exception hierarchy (StrideError, …)
-│   │   ├── py.typed                # PEP 561 marker for static type checkers
-│   │   ├── common/                 # Shared utilities and window helpers
-│   │   ├── datasets/               # Streaming data generators and real datasets
-│   │   │   ├── hyperplane_drift.py
-│   │   │   ├── sea_drift.py
-│   │   │   ├── rbf_drift.py
-│   │   │   ├── linear_weight_inversion_drift.py
-│   │   │   ├── *_multi_window.py   # Multi-concept stream generators
-│   │   │   └── river_dataset.py
-│   │   ├── drift/                  # Sequential drift detectors
-│   │   │   └── binary_descriptor.py  # BinaryErrorDriftDescriptor (DDM-based)
-│   │   ├── models/                 # Model wrappers with fit/predict API
-│   │   │   ├── mlp.py              # Multi-Layer Perceptron
-│   │   │   └── random_forest.py    # Random Forest
-│   │   ├── plotting/               # Stream-level matplotlib visualizations
-│   │   └── xai/                    # Explainable AI analyzers
-│   │       ├── boundary/           # Decision boundary maps (SDBM / SSNP)
-│   │       ├── clustering/         # X-means clustering dynamics
-│   │       ├── importance/         # SHAP & Permutation Feature Importance
-│   │       ├── recurrence/         # ProTree prototype & HDBSCAN concept detection
-│   │       └── stats/              # Statistical tests (KS, AD, Wasserstein)
-├── tests/                          # Automated test suite
-├── pyproject.toml                  # PEP 621 package metadata, dependencies, extras, and ruff config
-└── uv.lock                         # Locked dependency versions (`uv sync`)
-```
+* **Streams with one known drift**: SEA, rotating hyperplane, RBF and linear weight inversion.
+* **Streams with several concepts**: SEA, Sine, STAGGER, Mixed, Plane, RBF and Random Tree.
+* **Real streams**: Electricity, and the datasets of River (`RiverDataset`).
+* **Your own data**: a CSV file, also stitched into a stream with a known drift (`FeatureMatcher`, `DriftBlender`).
+* **Models**: a multi-layer perceptron and a random forest behind one `fit`/`predict` interface. The explainers
+  also take any classifier with the scikit-learn interface (`fit`, `predict`, `predict_proba`), and the error stream
+  any classifier with `partial_fit`.
 
 ---
 

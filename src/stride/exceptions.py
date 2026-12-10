@@ -1,5 +1,14 @@
 """Domain exceptions for the STRIDE framework."""
 
+__all__ = [
+    "ConfigurationError",
+    "DataValidationError",
+    "DimensionalityError",
+    "DriftDetectionError",
+    "OptionalDependencyError",
+    "StrideError",
+]
+
 
 class StrideError(Exception):
     """Base exception for all STRIDE errors."""

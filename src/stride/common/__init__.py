@@ -2,6 +2,7 @@
 
 from enum import Enum
 from typing import Any
+
 import numpy as np
 import pandas as pd
 from sklearn.base import TransformerMixin
@@ -10,15 +11,19 @@ from sklearn.discriminant_analysis import LinearDiscriminantAnalysis as LDA
 from sklearn.manifold import MDS, TSNE, LocallyLinearEmbedding
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
-from stride.exceptions import OptionalDependencyError
+from stride.exceptions import ConfigurationError, DataValidationError, OptionalDependencyError
 
 
 class ScalingType(Enum):
+    """Ways to scale features: to the range 0 to 1, or to mean 0 and standard deviation 1."""
+
     MinMax = "min_max"
     Standard = "standard"
 
 
 class ReducerType(Enum):
+    """Methods that reduce the number of features, linear and non-linear. UMAP needs the package `umap-learn`."""
+
     # Linear methods
     PCA = "PCA"
     ICA = "ICA"
@@ -33,6 +38,7 @@ class ReducerType(Enum):
 
 
 NON_TRANSFORMABLES = {ReducerType.TSNE, ReducerType.LLE, ReducerType.MDS}
+"""Reducers that cannot project new data after fitting: `DataDimensionsReducer.transform` raises for them."""
 
 
 class DataScaler:
@@ -47,7 +53,7 @@ class DataScaler:
         elif scaling_type == ScalingType.Standard:
             self.scaler = StandardScaler()
         else:
-            raise ValueError(f"Unsupported scaling type: {scaling_type}")
+            raise ConfigurationError(f"Unsupported scaling type: {scaling_type}")
 
         self._is_fitted = False
 
@@ -74,8 +80,7 @@ class DataScaler:
 
 
 class DataDimensionsReducer:
-    """
-    Unified interface for dimensionality reduction.
+    """Unified interface for dimensionality reduction.
 
     Provides a single interface to perform both linear and nonlinear
     dimensionality reduction using PCA, ICA, FA, LDA, t-SNE, UMAP, LLE, and MDS.
@@ -118,7 +123,7 @@ class DataDimensionsReducer:
         elif self.reducer_type == ReducerType.MDS:
             return MDS(n_components=self.n_components, n_init=4, init="classical_mds", random_state=42)
         else:
-            raise ValueError(f"Unsupported reducer type: {self.reducer_type}")
+            raise ConfigurationError(f"Unsupported reducer type: {self.reducer_type}")
 
     def fit_transform(
         self, X: pd.DataFrame | np.ndarray, y: pd.Series | np.ndarray | None = None, return_df: bool = False
@@ -126,9 +131,9 @@ class DataDimensionsReducer:
         """Fit the dimensionality reduction model and return transformed data."""
         if self.reducer_type == ReducerType.LDA:
             if y is None:
-                raise ValueError("LDA requires class labels 'y' for fitting.")
+                raise DataValidationError("LDA requires class labels 'y' for fitting.")
             if self.n_components > len(np.unique(y)) - 1:
-                raise ValueError("n_components must be less than number of classes - 1 for LDA.")
+                raise ConfigurationError("n_components must be less than number of classes - 1 for LDA.")
             reduced_data = self.reducer.fit_transform(X, y)
         else:
             reduced_data = self.reducer.fit_transform(X)

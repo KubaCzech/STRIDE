@@ -1,11 +1,12 @@
 import pickle
 import unittest
-import matplotlib
-from matplotlib.figure import Figure
-import numpy as np
 
-from stride.plotting import plot_class_share_over_time, plot_feature_over_time
-from stride.plotting.stream import visualize_data_stream
+import matplotlib
+import numpy as np
+from matplotlib.figure import Figure
+
+from stride.plotting import format_class_label, plot_class_share_over_time, plot_drift_schedule, plot_feature_over_time
+from stride.plotting.stream import plot_data_stream
 
 
 class TestStreamPlotting(unittest.TestCase):
@@ -16,10 +17,10 @@ class TestStreamPlotting(unittest.TestCase):
         self.feature_names = [f"f{i}" for i in range(self.n_features)]
         self.X = np.random.randn(self.n_samples, self.n_features)
 
-    def test_visualize_data_stream_binary(self):
-        """Test visualize_data_stream with binary targets (<= 2 classes)."""
+    def test_plot_data_stream_binary(self):
+        """Test plot_data_stream with binary targets (<= 2 classes)."""
         y = np.random.choice([0, 1], size=self.n_samples)
-        figs = visualize_data_stream(
+        figs = plot_data_stream(
             self.X,
             y,
             window_before_start=0,
@@ -36,7 +37,7 @@ class TestStreamPlotting(unittest.TestCase):
         """The dashboard caches the figures, and Streamlit pickles what it caches."""
         y = np.random.choice([0, 1], size=self.n_samples)
         for viz_type in ("violin", "box", "kde"):
-            figs = visualize_data_stream(self.X, y, 0, 100, 50, self.feature_names, viz_type=viz_type)
+            figs = plot_data_stream(self.X, y, 0, 100, 50, self.feature_names, viz_type=viz_type)
             for index, fig in enumerate(figs):
                 with self.subTest(viz_type=viz_type, figure=index):
                     self.assertIsInstance(pickle.loads(pickle.dumps(fig)), Figure)
@@ -44,17 +45,17 @@ class TestStreamPlotting(unittest.TestCase):
 
     def test_class_distribution_labels_the_bars_with_the_classes(self):
         y = np.random.choice([0, 1], size=self.n_samples)
-        class_distribution = visualize_data_stream(self.X, y, 0, 100, 50, self.feature_names)[1]
+        class_distribution = plot_data_stream(self.X, y, 0, 100, 50, self.feature_names)[1]
 
         for ax in class_distribution.axes:
             self.assertEqual([tick.get_text() for tick in ax.get_xticklabels()], ["Class 0", "Class 1"])
             self.assertEqual(len(ax.patches), 2)
         matplotlib.pyplot.close("all")
 
-    def test_visualize_data_stream_multiclass(self):
-        """Test visualize_data_stream with multiclass targets (> 2 classes, e.g. RBF multi-window)."""
+    def test_plot_data_stream_multiclass(self):
+        """Test plot_data_stream with multiclass targets (> 2 classes, e.g. RBF multi-window)."""
         y = np.random.choice([0, 1, 2], size=self.n_samples)
-        figs = visualize_data_stream(
+        figs = plot_data_stream(
             self.X,
             y,
             window_before_start=0,
@@ -106,6 +107,46 @@ class TestStreamOverTime(unittest.TestCase):
     def test_feature_over_time_rejects_inputs_of_different_length(self):
         with self.assertRaises(ValueError):
             plot_feature_over_time(self.values[:-1], self.y)
+
+
+class TestDriftSchedule(unittest.TestCase):
+    def tearDown(self):
+        matplotlib.pyplot.close("all")
+
+    def test_the_curve_the_change_points_and_the_transitions_are_drawn(self):
+        probabilities = np.linspace(0, 1, 101)
+
+        fig = plot_drift_schedule(probabilities, change_points=[50], transitions=[(40, 60), (70, 70)], title="Gradual")
+
+        self.assertIsInstance(fig, Figure)
+        ax = fig.axes[0]
+        np.testing.assert_array_equal(ax.lines[0].get_ydata(), probabilities)
+        self.assertEqual(list(ax.lines[1].get_xdata()), [50, 50])
+        # The transition without a width is left out.
+        self.assertEqual(len(ax.patches), 1)
+        self.assertEqual(ax.get_ylim(), (-0.05, 1.05))
+        self.assertEqual(ax.get_title(), "Gradual")
+
+    def test_it_draws_on_given_axes(self):
+        fig, ax = matplotlib.pyplot.subplots()
+
+        self.assertIs(plot_drift_schedule([0.0, 0.5, 1.0], ax=ax), fig)
+        self.assertEqual(len(ax.lines), 1)
+
+
+class TestClassLabels(unittest.TestCase):
+    def test_whole_numbers_lose_their_decimals(self):
+        for label, text in ((1, "1"), (1.0, "1"), (np.int64(2), "2"), (np.float64(3.0), "3"), (-1.0, "-1")):
+            with self.subTest(label=label):
+                self.assertEqual(format_class_label(label), text)
+
+    def test_everything_else_is_kept(self):
+        for label, text in ((0.5, "0.5"), ("cat", "cat"), (True, "True"), (np.bool_(False), "False"), (None, "None")):
+            with self.subTest(label=label):
+                self.assertEqual(format_class_label(label), text)
+
+    def test_a_missing_label_does_not_fail(self):
+        self.assertEqual(format_class_label(float("nan")), "nan")
 
 
 if __name__ == "__main__":

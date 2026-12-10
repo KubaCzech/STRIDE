@@ -1,14 +1,30 @@
+"""Multi-layer perceptron classifier."""
+
 import ast
+from typing import Any
+
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+
 from .base import BaseModel
+
+__all__ = [
+    "MLPModel",
+]
 
 
 class MLPModel(BaseModel):
     """Wrapper for MLPClassifier with optional feature standardization."""
 
-    def __init__(self, hidden_layer_sizes=(10, 10), max_iter=500, alpha=1e-5, random_state=42, scale_features=True):
+    def __init__(
+        self,
+        hidden_layer_sizes: tuple[int, ...] | str = (10, 10),
+        max_iter: int = 500,
+        alpha: float = 1e-5,
+        random_state: int | None = 42,
+        scale_features: bool = True,
+    ) -> None:
         """Initialize the MLP classifier wrapper.
 
         Args:
@@ -28,13 +44,15 @@ class MLPModel(BaseModel):
 
     @property
     def name(self) -> str:
+        """Key of the model in `MODELS`."""
         return "mlp"
 
     @property
     def display_name(self) -> str:
+        """Name of the model as shown to a user."""
         return "MLP Classifier"
 
-    def get_model(self):
+    def get_model(self) -> Any:
         """Return the configured MLP estimator, optionally wrapped with a StandardScaler."""
         # Parse hidden_layer_sizes if it's a string
         hidden_layers = self.hidden_layer_sizes

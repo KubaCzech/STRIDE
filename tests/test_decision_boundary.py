@@ -7,7 +7,7 @@ import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import MinMaxScaler
 
-from stride.xai.boundary.analysis import DecisionBoundaryDriftAnalyzer
+from stride.boundary import DecisionBoundaryExplainer
 
 
 class _RecordingSSNP:
@@ -31,6 +31,11 @@ class _RecordingSSNP:
         return np.hstack([X, np.zeros((len(X), self.n_features - 2))])
 
 
+class _FailingSSNP(_RecordingSSNP):
+    def fit(self, X, y):
+        raise RuntimeError("training diverged")
+
+
 class TestDecisionBoundaryProjection(unittest.TestCase):
     def setUp(self):
         rng = np.random.RandomState(0)
@@ -40,15 +45,17 @@ class TestDecisionBoundaryProjection(unittest.TestCase):
         self.y_after = (self.X_after[:, 1] > 1.0).astype(int)
         _RecordingSSNP.fit_calls = []
 
-    def _analyze(self):
-        fake_module = types.ModuleType("stride.xai.boundary.ssnp")
-        fake_module.SSNP = _RecordingSSNP
-        with mock.patch.dict(sys.modules, {"stride.xai.boundary.ssnp": fake_module}):
-            analyzer = DecisionBoundaryDriftAnalyzer(self.X_before, self.y_before, self.X_after, self.y_after)
-            return analyzer.analyze(model_class=LogisticRegression, grid_size=10)
+    def _explain(self, ssnp=_RecordingSSNP):
+        fake_module = types.ModuleType("stride.boundary.ssnp")
+        fake_module.SSNP = ssnp
+        fake_tensorflow = types.ModuleType("tensorflow")
+        fake_tensorflow.random = types.SimpleNamespace(set_seed=lambda seed: None)
+        with mock.patch.dict(sys.modules, {"stride.boundary.ssnp": fake_module, "tensorflow": fake_tensorflow}):
+            explainer = DecisionBoundaryExplainer(model=LogisticRegression(), grid_size=10)
+            return explainer.explain(self.X_before, self.y_before, self.X_after, self.y_after)
 
     def test_projection_is_trained_once_on_both_windows(self):
-        self._analyze()
+        self._explain()
 
         self.assertEqual(len(_RecordingSSNP.fit_calls), 1)
         X_fit, y_fit = _RecordingSSNP.fit_calls[0]
@@ -58,22 +65,17 @@ class TestDecisionBoundaryProjection(unittest.TestCase):
         np.testing.assert_array_equal(y_fit, np.concatenate([self.y_before, self.y_after]))
 
     def test_both_windows_share_the_projection(self):
-        res = self._analyze()
+        explanation = self._explain()
 
         scaler = MinMaxScaler().fit(self.X_before)
-        np.testing.assert_allclose(res["pre"]["X_2d"], scaler.transform(self.X_before)[:, :2])
-        np.testing.assert_allclose(res["post"]["X_2d"], scaler.transform(self.X_after)[:, :2])
+        np.testing.assert_allclose(explanation.details["map_before"].X_2d, scaler.transform(self.X_before)[:, :2])
+        np.testing.assert_allclose(explanation.details["map_after"].X_2d, scaler.transform(self.X_after)[:, :2])
+        self.assertTrue(explanation.details["projected"])
+        self.assertEqual(explanation.details["axis_labels"], ("SSNP component 1", "SSNP component 2"))
 
-    def test_disagreement_rules_learn_from_both_windows(self):
-        with mock.patch("stride.xai.boundary.analysis.compute_disagreement_analysis", return_value={}) as compute:
-            self._analyze()
-
-        kwargs = compute.call_args.kwargs
-        scaler = MinMaxScaler().fit(self.X_before)
-        np.testing.assert_allclose(kwargs["X_eval_raw"], np.vstack([self.X_before, self.X_after]))
-        np.testing.assert_allclose(
-            kwargs["X_eval_scaled"], np.vstack([scaler.transform(self.X_before), scaler.transform(self.X_after)])
-        )
+    def test_an_error_of_the_projection_is_not_reported_as_a_missing_package(self):
+        with self.assertRaisesRegex(RuntimeError, "training diverged"):
+            self._explain(ssnp=_FailingSSNP)
 
 
 if __name__ == "__main__":

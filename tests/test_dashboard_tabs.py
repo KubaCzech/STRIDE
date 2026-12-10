@@ -1,21 +1,23 @@
 import unittest
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 
 try:
     import streamlit  # noqa: F401
 except ImportError as error:
     raise unittest.SkipTest("the dashboard tests need the 'dashboard' extra") from error
 
-from dashboard.components.tabs import (
-    render_dataset_overview_tab,
+from stride.dashboard.cli import app_path
+from stride.dashboard.components.tabs import (
+    render_clustering_analysis_tab,
     render_data_visualization_tab,
+    render_dataset_overview_tab,
+    render_decision_boundary_tab,
     render_drift_detection_tab,
+    render_feature_importance_analysis_tab,
     render_prototype_analysis_tab,
     render_statistical_tests_tab,
-    render_clustering_analysis_tab,
-    render_feature_importance_analysis_tab,
-    render_decision_boundary_tab,
 )
 
 
@@ -54,9 +56,8 @@ class TestDashboardTabs(unittest.TestCase):
             self.assertTrue(callable(fn), f"{fn} is not callable")
 
     def test_tab_order_and_count(self):
-        """Verify the exact count and sequence of tabs in dashboard/app.py."""
-        # Read tabs defined in dashboard/app.py
-        with open("dashboard/app.py", "r", encoding="utf-8") as f:
+        """Verify the exact count and sequence of tabs in the app script."""
+        with open(app_path(), encoding="utf-8") as f:
             content = f.read()
         self.assertIn('"Dataset Overview"', content)
         self.assertIn('"Drift Detection"', content)

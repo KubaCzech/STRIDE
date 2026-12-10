@@ -5,6 +5,10 @@ from river.drift import ADWIN
 from stride.base import ModelLayerMixin, StreamAnalyzer
 from stride.results import DriftDescription
 
+__all__ = [
+    "DualADWIN",
+]
+
 
 class DualADWIN(ModelLayerMixin, StreamAnalyzer):
     r"""Dual-threshold ADWIN wrapper providing explicit warning and drift signals.
@@ -105,7 +109,7 @@ class DualADWIN(ModelLayerMixin, StreamAnalyzer):
 
         The detector sees only the observations, so the description holds the position of the
         detection and the window means at the last warning and at the detection. The onset and the
-        end of a drift are estimated by `BinaryErrorDriftDescriptor`.
+        end of a drift are estimated by `ErrorRateDriftDescriptor`.
 
         Returns:
             The description, or None when no drift has been detected since the last reset.
