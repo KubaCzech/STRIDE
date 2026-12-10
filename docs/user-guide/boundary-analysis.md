@@ -69,14 +69,14 @@ Extracting the decision paths from this tree yields explicit bounding-box rules 
 
 ## Python API Usage
 
-The entire boundary analysis pipeline is encapsulated in `DecisionBoundaryDriftAnalyzer`:
+The whole analysis is one call of `DecisionBoundaryExplainer.explain`. The parameters go into the constructor and the two windows into the method, as for every analyzer of STRIDE:
 
 ```python
 from stride.datasets import HyperplaneDriftDataset
 from stride.models import MLPModel
-from stride.xai.boundary import DecisionBoundaryDriftAnalyzer
+from stride.boundary import DecisionBoundaryExplainer
 
-# 1. Generate rotating hyperplane dataset
+# 1. A rotating hyperplane with six features
 dataset = HyperplaneDriftDataset()
 X, y = dataset.generate(
     n_samples_before=1000,
@@ -90,46 +90,62 @@ X, y = dataset.generate(
 X_ref, y_ref = X.iloc[:1000], y.iloc[:1000]
 X_det, y_det = X.iloc[1000:], y.iloc[1000:]
 
-# 2. Initialize analyzer
-analyzer = DecisionBoundaryDriftAnalyzer(
-    X_before=X_ref,
-    y_before=y_ref,
-    X_after=X_det,
-    y_after=y_det,
-    random_state=42,
-)
+# 2. Configure the explainer: the classifier, the resolution of the maps, the projection
+explainer = DecisionBoundaryExplainer(model=MLPModel(), grid_size=200, ssnp_epochs=15, random_state=42)
 
-# 3. Execute analysis
-# grid_size defines visualization resolution (e.g., 200x200 grid points)
-report = analyzer.analyze(
-    model_class=MLPModel,
-    grid_size=200,
-    ssnp_epochs=15,
-    feature_names=list(X.columns),
-)
+# 3. Compare the two windows
+explanation = explainer.explain(X_ref, y_ref, X_det, y_det)
 
-disagreement = report["disagreement"]
-print(f"Share of samples where the two boundaries disagree: {disagreement['drift_rate']:.2%}")
+rate = explanation.details["disagreement_rate"]
+print(f"Share of samples where the two boundaries disagree: {rate:.2%}")
 
-# Decision rules of the disagreement tree: the regions where the boundary moved
-rules = disagreement["disagreement_table"]
-if rules is not None:
-    print("\nDisagreement Region Explanations:")
-    print(rules.head(3).to_string())
+# The rules of the disagreement tree: the regions where the boundary moved
+rules = explanation.to_frame("rules")
+print(rules[["rule", "region", "confidence", "coverage"]].head(3).to_string())
 ```
+
+The classifier is given as an unfitted instance. The explainer copies it for each window, so the object you pass stays unfitted and one explainer can be reused for any number of window pairs. Data with exactly two features are not projected: the maps are drawn on the two features themselves and TensorFlow is not needed.
+
+### Results
+
+`explain` returns an [`Explanation`](../api/base.md). Its table `rules` has one row per region of disagreement:
+
+| Column | Meaning |
+| :--- | :--- |
+| `rule` | Label of the rule; `Rule 1` covers the most samples. |
+| `region` | The box in the feature space, in the original units of the features. |
+| `confidence` | Share of disagreement inside the box, with agreement and disagreement weighted equally. |
+| `samples` | Number of samples of the detection window inside the box. |
+| `coverage` | Those samples as a share of the detection window. |
+| `area` | Share of the decision map that the box covers. |
+| `leaf` | Identifier of the leaf of the disagreement tree. |
+
+The table is empty when the classifiers agree on every sample of the detection window. `explanation.details` holds the rest:
+
+| Key | Content |
+| :--- | :--- |
+| `disagreement_rate` | Share of the detection window on which the two classifiers give different labels. |
+| `map_before`, `map_after` | A `DecisionMap` per window: the fitted `model`, the samples in the plane (`X_2d`, `y`), the predicted `labels` and the `confidence` on the grid, and the `bounds` of the grid. |
+| `rule_map` | Number of the rule of every grid point of the detection window, 0 where the classifiers agree. |
+| `tree` | The fitted disagreement tree, or `None` without disagreement. |
+| `scaler`, `projector` | The fitted `MinMaxScaler` and the projection (`SSNP`, or `IdentityProjector` for two features). |
+| `projected`, `axis_labels` | Whether the plane is a projection, and the names of its two axes. |
+| `feature_names`, `classes` | Names of the features and the labels found in the windows. |
 
 ### Visualization
 
-To render the pre-drift and post-drift boundary maps alongside the disagreement region, use `stride.plotting`:
+The explanation draws its two figures on request:
 
 ```python
-from stride.xai.boundary import visualize_decision_boundary
-
-# Pre- and post-drift decision boundaries in the shared 2D projection
-fig = visualize_decision_boundary(report)
-# fig is a standard matplotlib.figure.Figure instance
+# The decision maps of both windows in the shared plane
+fig = explanation.plot("boundaries", title="Hyperplane: decision boundary before and after")
 fig.savefig("boundary_shift.png", dpi=300, bbox_inches="tight")
+
+# The regions of the rules, one colour per rule
+fig_map = explanation.plot("drift_map")
 ```
+
+The same figures are available as the functions `plot_decision_boundary(explanation)` and `plot_categorical_drift_map(explanation)` of `stride.boundary`.
 
 ---
 
@@ -137,8 +153,10 @@ fig.savefig("boundary_shift.png", dpi=300, bbox_inches="tight")
 
 | Parameter | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `model_class` | `type[BaseModel]` | `MLPModel` | Classifier wrapper class used to fit pre- and post-drift models. |
-| `grid_size` | `int` | `200` | Resolution of the uniform 2D latent grid ($M \times M$ points). |
-| `ssnp_epochs` | `int` | `10` | Number of training epochs for the SSNP autoencoder. |
-| `passthrough_2d` | `bool` | `True` | If input data is strictly 2-dimensional ($D = 2$), bypasses neural projection and directly uses native feature coordinates. |
-| `random_state` | `int` | `42` | Pseudo-random seed ensuring reproducible projections. |
+| `model` | classifier instance | `MLPModel()` | Unfitted classifier with `fit`, `predict` and `predict_proba`; copied for each window. |
+| `grid_size` | `int` | `300` | Number of grid points along each axis of the plane. |
+| `ssnp_epochs` | `int` | `10` | Largest number of training epochs of the SSNP projection. Unused for two features. |
+| `ssnp_patience` | `int` | `5` | Epochs without improvement after which the training of the projection stops. |
+| `random_state` | `int \| None` | `42` | Seed of the projection and of the disagreement tree. The classifier keeps its own seed. |
+
+For more than two features the seed is also given to the global random generators of Python, NumPy and TensorFlow, because the projection is reproducible only then.

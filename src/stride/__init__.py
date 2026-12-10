@@ -1,11 +1,32 @@
-"""
-STRIDE: Explainable AI and Drift Detection Framework.
+"""STRIDE: Explainable AI and Drift Detection Framework.
 
 A comprehensive research framework for detecting, characterizing, and explaining
 concept drift in machine learning pipelines.
 """
 
-from . import base, common, datasets, drift, models, plotting, results, validation, xai
+import logging
+
+from . import (
+    base,
+    boundary,
+    clustering,
+    common,
+    datasets,
+    drift,
+    importance,
+    models,
+    plotting,
+    recurrence,
+    results,
+    stats,
+    validation,
+)
+from .boundary import DecisionBoundaryExplainer
+from .clustering import ClusterDriftDetector
+
+# Top-level convenient access to core estimators and analyzers
+from .datasets import DriftBlender, FeatureMatcher, SemiSyntheticDriftDataset
+from .drift import ErrorRateDriftDescriptor
 from .exceptions import (
     ConfigurationError,
     DataValidationError,
@@ -14,45 +35,45 @@ from .exceptions import (
     OptionalDependencyError,
     StrideError,
 )
-
-# Top-level convenient access to core estimators and analyzers
-from .datasets import DriftBlender, FeatureMatcher, SemiSyntheticDriftDataset
-from .drift import BinaryErrorDriftDescriptor
+from .importance import FeatureImportanceExplainer
 from .models import MODELS, BaseModel, MLPModel, RandomForestModel
+from .recurrence import RecurringConceptAnalyzer
 from .results import DetectionResult, DriftDescription, Explanation
-from .xai import (
-    ClusterDriftDetector,
-    DecisionBoundaryDriftAnalyzer,
-    DescriptiveStatisticsDetector,
-    FeatureImportanceDriftAnalyzer,
-    StatisticalTestsDetector,
-)
+from .stats import DescriptiveStatisticsDetector, StatisticalTestsDetector
 
 __version__ = "0.4.0"
+
+# The library reports through `logging` and stays silent until the application configures it.
+logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 __all__ = [
     "__version__",
     # Subpackages
     "base",
+    "boundary",
+    "clustering",
     "common",
     "datasets",
     "drift",
+    "importance",
     "models",
     "plotting",
+    "recurrence",
     "results",
+    "stats",
     "validation",
-    "xai",
     # Datasets & Semi-Synthetic Drift
     "DriftBlender",
     "FeatureMatcher",
     "SemiSyntheticDriftDataset",
     # Core Analyzers
-    "BinaryErrorDriftDescriptor",
+    "ErrorRateDriftDescriptor",
     "ClusterDriftDetector",
-    "DecisionBoundaryDriftAnalyzer",
+    "DecisionBoundaryExplainer",
     "DescriptiveStatisticsDetector",
     "StatisticalTestsDetector",
-    "FeatureImportanceDriftAnalyzer",
+    "FeatureImportanceExplainer",
+    "RecurringConceptAnalyzer",
     # Results
     "DetectionResult",
     "DriftDescription",

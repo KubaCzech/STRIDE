@@ -76,11 +76,11 @@ The `[optional scope]` provides context on what module or architectural layer th
    - `package`: PyPA/PEP 621 packaging, `pyproject.toml`, build metadata
    - `api`: Public package exports in `stride` or top-level APIs
    - `drift`: Drift generators and statistical detectors (`stride.datasets`, `stride.drift`)
-   - `xai`: Decision boundary and feature importance analysis (`stride.xai.boundary`, `stride.xai.importance`)
-   - `clustering`: Micro-cluster and clustering dynamics (`stride.xai.clustering`)
-   - `recurrence`: Recurring concept and prototype analysis (`stride.xai.recurrence`)
+   - `xai`: Decision boundary and feature importance analysis (`stride.boundary`, `stride.importance`)
+   - `clustering`: Micro-cluster and clustering dynamics (`stride.clustering`)
+   - `recurrence`: Recurring concept and prototype analysis (`stride.recurrence`)
    - `models`: Underlying classifiers and model adapters (`stride.models`)
-   - `dashboard`: Streamlit UI, tabs, widgets, and config schemas (`dashboard/`)
+   - `dashboard`: Streamlit UI, tabs, widgets, and config schemas (`src/stride/dashboard/`)
    - `ci`: GitHub Actions workflows, linting, and CI config
    - `agents`: AI context files, rules, skills, and configuration in `.agents/`
 2. **Short & Lowercase**: Keep it brief (one word) and strictly lowercase (e.g., `fix(drift): ...`).
@@ -215,7 +215,7 @@ When creating GitHub Issues for new features, bug reports, or technical debt, al
 <Clear, concise description of the defect, incorrect drift metric, or UI malfunction.>
 
 ## Steps to Reproduce
-1. Launch dashboard via `streamlit run dashboard/app.py`
+1. Launch dashboard via `stride-dashboard`
 2. Select dataset '...' and model '...'
 3. Adjust parameter '...'
 4. Observe unexpected behavior '...'
@@ -236,8 +236,8 @@ When creating GitHub Issues for new features, bug reports, or technical debt, al
 
 ## Proposed Solution & Implementation Details
 - <Key algorithmic additions under src/stride/>
-- <Decoupled config additions under dashboard/config/>
-- <Dashboard UI view/tab integration under dashboard/views/>
+- <Decoupled config additions under src/stride/dashboard/config/>
+- <Dashboard UI view/tab integration under src/stride/dashboard/components/>
 
 ## Acceptance Criteria
 - [ ] <Algorithmic implementation requirement fulfilled>

@@ -4,28 +4,28 @@ import subprocess
 import sys
 import unittest
 from unittest.mock import patch
+
 import numpy as np
 import pandas as pd
 
+from stride.boundary.analysis import DecisionBoundaryExplainer
+from stride.boundary.ssnp import SSNP
+from stride.clustering.xmeans import run_xmeans
 from stride.common import DataDimensionsReducer, ReducerType
 from stride.datasets.sea_drift import SeaDriftDataset
-from stride.drift import BinaryErrorDriftDescriptor
+from stride.drift import ErrorRateDriftDescriptor
 from stride.exceptions import OptionalDependencyError
+from stride.importance.analysis import FeatureImportanceExplainer
+from stride.importance.methods import calculate_feature_importance
 from stride.models import MLPModel, RandomForestModel
-from stride.plotting.stream import plot_feature_space, visualize_data_stream
-from stride.xai.boundary.analysis import DecisionBoundaryDriftAnalyzer
-from stride.xai.boundary.ssnp import SSNP
-from stride.xai.clustering.xmeans import run_xmeans
-from stride.xai.importance.analysis import FeatureImportanceDriftAnalyzer
-from stride.xai.importance.methods import calculate_feature_importance
-from stride.xai.recurrence.methods import cluster_windows
-from stride.xai.stats import (
+from stride.plotting.stream import plot_data_stream, plot_feature_space
+from stride.recurrence.methods import cluster_windows
+from stride.stats import (
     DescriptiveStatisticsDetector,
-    StatisticalTestType,
     StatisticalTestsDetector,
+    StatisticalTestType,
     StatisticsType,
 )
-
 
 # Mapping of optional third-party modules to mock as absent
 MOCKED_ABSENT_OPTIONAL_MODULES = {
@@ -50,13 +50,13 @@ class TestMinimalInstallImport(unittest.TestCase):
             import stride
 
             self.assertIsNotNone(stride.__version__)
-            self.assertTrue(hasattr(stride, "BinaryErrorDriftDescriptor"))
+            self.assertTrue(hasattr(stride, "ErrorRateDriftDescriptor"))
             self.assertTrue(hasattr(stride, "RandomForestModel"))
             self.assertTrue(hasattr(stride, "MLPModel"))
             self.assertTrue(hasattr(stride, "DescriptiveStatisticsDetector"))
             self.assertTrue(hasattr(stride, "StatisticalTestsDetector"))
-            self.assertTrue(hasattr(stride, "DecisionBoundaryDriftAnalyzer"))
-            self.assertTrue(hasattr(stride, "FeatureImportanceDriftAnalyzer"))
+            self.assertTrue(hasattr(stride, "DecisionBoundaryExplainer"))
+            self.assertTrue(hasattr(stride, "FeatureImportanceExplainer"))
 
     def test_core_algorithms_execute_without_optional_dependencies(self):
         """Verify that core models, datasets, statistics, and descriptors execute cleanly."""
@@ -80,7 +80,7 @@ class TestMinimalInstallImport(unittest.TestCase):
         self.assertEqual(len(y_s), 100)
 
         # 3. Core drift descriptor
-        descriptor = BinaryErrorDriftDescriptor()
+        descriptor = ErrorRateDriftDescriptor()
         self.assertIsNotNone(descriptor)
 
         # 4. Core statistical tests
@@ -102,19 +102,17 @@ class TestMinimalInstallImport(unittest.TestCase):
 
         # 6. Core feature importance (Permutation / PFI)
         pfi_res = calculate_feature_importance(rf, X, y, method="permutation", n_repeats=2, random_state=42)
-        self.assertEqual(pfi_res["method"], "PFI")
-        self.assertEqual(len(pfi_res["importances_mean"]), 4)
+        self.assertEqual(pfi_res.method, "PFI")
+        self.assertEqual(len(pfi_res.mean), 4)
 
-        # 7. Core 2D decision boundary drift analyzer (uses DummyProjector, no TF required)
-        analyzer_2d = DecisionBoundaryDriftAnalyzer(X[:30, :2], y[:30], X[30:, :2], y[30:], random_state=42)
-        res_boundary = analyzer_2d.analyze()
-        self.assertIn("pre", res_boundary)
-        self.assertIn("post", res_boundary)
-        self.assertTrue(res_boundary["is_2d"])
+        # 7. Core 2D decision boundary explainer (no projection, no TF required)
+        boundary = DecisionBoundaryExplainer(grid_size=50).explain(X[:30, :2], y[:30], X[30:, :2], y[30:])
+        self.assertIn("map_before", boundary.details)
+        self.assertIn("map_after", boundary.details)
+        self.assertFalse(boundary.details["projected"])
 
         # 8. Core stream visualization (powered by matplotlib/seaborn in core dependencies)
         fig_feat = plot_feature_space(
-            n_features=2,
             feature_names=["f0", "f1"],
             X_before=X[:30, :2],
             X_after=X[30:, :2],
@@ -124,7 +122,7 @@ class TestMinimalInstallImport(unittest.TestCase):
         )
         self.assertIsNotNone(fig_feat)
 
-        fig_stream = visualize_data_stream(
+        fig_stream = plot_data_stream(
             X=X,
             y=y,
             window_before_start=0,
@@ -136,6 +134,8 @@ class TestMinimalInstallImport(unittest.TestCase):
 
 
 # Imports every module of `stride` in a fresh interpreter in which the optional packages cannot be imported.
+# The modules of the dashboard need Streamlit by design and are left out; the package itself and its start
+# command are not, because the command has to report the missing extra.
 _IMPORT_ALL_WITHOUT_OPTIONAL = """
 import importlib, pkgutil, sys
 
@@ -146,6 +146,8 @@ import stride
 
 failed = []
 for module in pkgutil.walk_packages(stride.__path__, "stride."):
+    if module.name.startswith("stride.dashboard.") and module.name != "stride.dashboard.cli":
+        continue
     try:
         importlib.import_module(module.name)
     except Exception as error:
@@ -171,12 +173,12 @@ class TestFreshImportWithoutOptionalDependencies(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "")
 
     def test_plotly_figures_raise_optional_dependency_error(self):
-        from stride.drift import visualization_and_correction
-        from stride.xai.recurrence import visualization
+        from stride.drift import plot_drift_detection
+        from stride.recurrence import visualization
 
-        with patch("stride.drift.binary_descriptor.go", None):
+        with patch.dict("sys.modules", {"plotly": None, "plotly.graph_objects": None}):
             with self.assertRaises(OptionalDependencyError) as ctx:
-                visualization_and_correction([], [0.0] * 10, rate_calculation_sample_size=5)
+                plot_drift_detection([], [0.0] * 10, rate_calculation_sample_size=5)
             self.assertEqual(ctx.exception.package_name, "plotly")
             self.assertEqual(ctx.exception.extra_name, "vis")
 
@@ -214,9 +216,9 @@ class TestOptionalDependencyGuardrails(unittest.TestCase):
 
     def test_feature_importance_analyzer_shap_raises_optional_dependency_error(self):
         with patch.dict("sys.modules", {"shap": None}):
-            analyzer = FeatureImportanceDriftAnalyzer(self.X[:20], self.y[:20], self.X[20:], self.y[20:])
+            explainer = FeatureImportanceExplainer(method="shap")
             with self.assertRaises(OptionalDependencyError) as ctx:
-                analyzer.compute_drift_importance(importance_method="shap")
+                explainer.explain(self.X[:20], self.y[:20], self.X[20:], self.y[20:])
             self.assertEqual(ctx.exception.package_name, "shap")
             self.assertIn("pip install stride-xai[xai]", str(ctx.exception))
 
@@ -248,49 +250,19 @@ class TestOptionalDependencyGuardrails(unittest.TestCase):
     def test_tensorflow_ssnp_missing_raises_optional_dependency_error(self):
         with patch.dict("sys.modules", {"tensorflow": None}):
             # 1. Direct SSNP class instantiation
-            with patch("stride.xai.boundary.ssnp._HAS_TF", False):
+            with patch("stride.boundary.ssnp._HAS_TF", False):
                 with self.assertRaises(OptionalDependencyError) as ctx:
                     SSNP()
                 self.assertEqual(ctx.exception.package_name, "tensorflow")
                 self.assertEqual(ctx.exception.extra_name, "deeplearning")
                 self.assertIn("pip install stride-xai[deeplearning]", str(ctx.exception))
 
-            # 2. DecisionBoundaryDriftAnalyzer on high-dimensional (>2D) data
-            analyzer_hd = DecisionBoundaryDriftAnalyzer(self.X[:20], self.y[:20], self.X[20:], self.y[20:], random_state=42)
+            # 2. DecisionBoundaryExplainer on data with more than two features
             with self.assertRaises(OptionalDependencyError) as ctx:
-                analyzer_hd.analyze()
+                DecisionBoundaryExplainer().explain(self.X[:20], self.y[:20], self.X[20:], self.y[20:])
             self.assertEqual(ctx.exception.package_name, "tensorflow")
             self.assertEqual(ctx.exception.extra_name, "deeplearning")
             self.assertIn("pip install stride-xai[deeplearning]", str(ctx.exception))
-
-    def test_matplotlib_stream_plotting_missing_raises_optional_dependency_error(self):
-        with patch("stride.plotting.stream._HAS_MATPLOTLIB", False):
-            with self.assertRaises(OptionalDependencyError) as ctx:
-                plot_feature_space(
-                    n_features=2,
-                    feature_names=["f1", "f2"],
-                    X_before=self.X[:20, :2],
-                    X_after=self.X[20:, :2],
-                    y_before=self.y[:20],
-                    y_after=self.y[20:],
-                    class_colors={0: "red", 1: "blue"},
-                )
-            self.assertEqual(ctx.exception.package_name, "matplotlib")
-            self.assertEqual(ctx.exception.extra_name, "vis")
-            self.assertIn("pip install stride-xai[vis]", str(ctx.exception))
-
-            with self.assertRaises(OptionalDependencyError) as ctx:
-                visualize_data_stream(
-                    X=self.X,
-                    y=self.y,
-                    window_before_start=0,
-                    window_after_start=20,
-                    window_length=20,
-                    feature_names=["f1", "f2", "f3", "f4"],
-                )
-            self.assertEqual(ctx.exception.package_name, "matplotlib")
-            self.assertEqual(ctx.exception.extra_name, "vis")
-            self.assertIn("pip install stride-xai[vis]", str(ctx.exception))
 
 
 if __name__ == "__main__":

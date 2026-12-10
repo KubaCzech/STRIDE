@@ -11,8 +11,8 @@ assignees: ''
 
 ## Proposed Solution & Implementation Details
 - Key algorithmic additions under `src/stride/`
-- Decoupled config additions under `dashboard/config/`
-- Dashboard UI view/tab integration under `dashboard/`
+- Decoupled config additions under `src/stride/dashboard/config/`
+- Dashboard UI view/tab integration under `src/stride/dashboard/`
 
 ## Acceptance Criteria
 - [ ] Algorithmic implementation requirement fulfilled

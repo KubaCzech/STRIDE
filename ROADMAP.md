@@ -11,10 +11,10 @@ Baseline: version 0.4.0, commit `77400da` (2026-12-08).
 | 0 | Decisions and API inventory | done |
 | 1 | Repository cleanup | done |
 | 2 | Test and CI safety net | done |
-| 3 | Unified public API | in progress: core contracts, the data-layer detectors and the cluster detector done |
-| 4 | Dashboard as a thin client | not started |
-| 5 | Quality tooling | not started |
-| 6 | Documentation, README and images | not started |
+| 3 | Unified public API | done on the branches `refactor/stage-3-*`; the points left for the owner are under [Open findings](#open-findings) |
+| 4 | Dashboard as a thin client | done on `refactor/stage-4-dashboard-package` and `refactor/stage-4-thin-tabs` (local branches, to be merged in this order after the stage 3 branches) |
+| 5 | Quality tooling | done on `refactor/stage-5-quality-tooling` (local branch, to be merged after the stage 4 branches) |
+| 6 | Documentation, README and images | done on `refactor/stage-6-docs` (local branch, to be merged after the stage 5 branch); two decisions are left for the owner: the agent instructions and the notebooks |
 | 7 | Release 1.0.0 | not started |
 | 8 | Paper materials | not started |
 
@@ -36,7 +36,7 @@ The order matters: tests come before the refactoring they protect, the API is se
 
 **Goal.** Decide what the refactoring may break and what the paper will describe, before any code changes.
 
-- [x] Inventory of the public API: [API_INVENTORY.md](API_INVENTORY.md).
+- [x] Inventory of the public API: `API_INVENTORY.md`. It was the working list of stage 3 and was deleted when the stage ended (it is in the git history up to the branch `refactor/stage-3-layout`); what it left open is listed under [Open findings](#open-findings) in stage 3.
 - [x] Decision on backward compatibility.
 - [x] Decision on the place of the dashboard.
 - [x] Requirements of the journal, from the official article template.
@@ -233,36 +233,37 @@ Branches: `refactor/stage-2-ci-matrix`, `refactor/stage-2-tests`
     - The `minimal_distance` measure replaced the stored prototypes with data frames, after which two prototype plots failed.
     - `stride.xai.recurrence` exported no plotting function, and `stride.ConfigurationError` was missing from the top-level package.
 - `tests/conftest.py` sets the `Agg` backend of Matplotlib for every test. On macOS the smoke test failed or passed depending on which test module imported Matplotlib first.
-- Behaviour that looks wrong but belongs to the redesign of stage 3 was recorded and not changed; the list is finding 12 of `API_INVENTORY.md`.
+- Behaviour that looks wrong but belongs to the redesign of stage 3 was recorded and not changed; the list was finding 12 of the inventory; what is still open is listed under [Open findings](#open-findings) in stage 3.
 
 ## Stage 3 — Unified public API
 
 **Goal.** A user learns one contract and can use every method. Classes where there is state, functions where there is none.
 
-Branches: `refactor/stage-3-<topic>`, one per bullet group. Done so far: `refactor/stage-3-core`, `refactor/stage-3-data-layer`, `refactor/stage-3-clustering`.
+Branches: `refactor/stage-3-<topic>`, one per bullet group. Done so far: `refactor/stage-3-core`, `refactor/stage-3-data-layer`, `refactor/stage-3-clustering`, `refactor/stage-3-explainers`, `refactor/stage-3-error-rate`, `refactor/stage-3-recurrence`, `refactor/stage-3-plotting`, `refactor/stage-3-datasets`, `refactor/stage-3-layout`.
 
-- [ ] Implement the class hierarchy described under "Class hierarchy" below. Today the entry methods are `detect(stat_type, thr)`, `detect(test_type)`, `detect()`, `analyze(...)` and two `compute_*` methods, returning `tuple[bool, dict]`, `bool` or `dict[str, Any]`.
+- [x] Implement the class hierarchy described under "Class hierarchy" below. Today the entry methods are `detect(stat_type, thr)`, `detect(test_type)`, `detect()`, `analyze(...)` and two `compute_*` methods, returning `tuple[bool, dict]`, `bool` or `dict[str, Any]`.
     - [x] The contracts: `stride.base` (`DriftAnalyzer`, the three input shapes, the three layer mixins), `stride.results` (`DetectionResult`, `DriftDescription`, `Explanation`) and `stride.validation`.
     - [x] `DualADWIN` (model layer, stream). It was moved first because nothing in its behaviour had to change.
     - [x] `DescriptiveStatisticsDetector` and `StatisticalTestsDetector` (data layer, window pair; formerly `DescriptiveStatisticsDriftDetector` and `StatisticalTestsDriftDetector`), together with the detector issues listed below. Their plots, the two dashboard tabs, the documentation and the four notebooks use the new API.
     - [x] `ClusterDriftDetector` (data and explanation layers; formerly `ClusterBasedDriftDetector`). `detect` returns a `DetectionResult`, `explain` an `Explanation` without the permutation test. The method did not change: 85 recorded comparisons give the same decisions, strengths, p-values, cluster IDs and flags. The dashboard tab, the documentation and three notebooks use the new API.
-    - [ ] `DecisionBoundaryDriftAnalyzer` and `FeatureImportanceDriftAnalyzer` (explanation layer).
-    - [ ] `BinaryErrorDriftDescriptor` (model layer) and the recurring concept analysis (explanation layer, window sequence).
-- [ ] Decide whether the package layout follows the layers (for example `stride.data`, `stride.model`, `stride.explain` instead of `xai.stats`, `drift`, `xai.boundary`, ...). Version 1.0.0 is the one moment to rename.
+    - [x] `DecisionBoundaryExplainer` and `FeatureImportanceExplainer` (explanation layer; formerly `DecisionBoundaryDriftAnalyzer` and `FeatureImportanceDriftAnalyzer`). `explain` returns an `Explanation`; the classifier is an unfitted instance that is copied for every fit. The methods did not change: 56 recorded analyses give the same grids, rules, drift loci and importance scores. The localization of the drift locus became two functions (`confidence_locus`, `conformal_locus`). The two dashboard tabs, the documentation and the notebook use the new API.
+    - [x] `ErrorRateDriftDescriptor` (model layer, stream; formerly `BinaryErrorDriftDescriptor`). The detector is a template that is copied at every reset; `describe` and `describe_all` replace the loop with `post_process_drift_ends`; the onset and end estimates are functions; the table and the figure of the drifts are separate and change nothing. The method did not change: 1057 recorded comparisons give the same descriptions and flags. The dashboard tab, the documentation and two notebooks use the new API.
+    - [x] `RecurringConceptAnalyzer` (explanation layer, window sequence): one call for the steps that the dashboard and the notebook repeated by hand (windows, prototypes, distances, clusters). The steps stay public functions. The method did not change: 248 recorded comparisons give the same prototypes, distances, concepts and drift windows.
+- [x] Decide whether the package layout follows the layers (for example `stride.data`, `stride.model`, `stride.explain` instead of `xai.stats`, `drift`, `xai.boundary`, ...). Version 1.0.0 is the one moment to rename. Decided by the owner: by method, without `xai`. Done: `stride.stats`, `stride.clustering`, `stride.boundary`, `stride.importance` and `stride.recurrence` next to `stride.drift`; `stride.xai` is removed without an alias.
 - [x] Try the published `protree` as a dependency in place of the copy (decision 3). Result: the copy stays. `protree` 0.1.2 (the newest release, November 2025) installs next to NumPy 2.4 and 2.5 because it declares no version limits, but its prototype selection calls `np.in1d`, which NumPy 2.4 removed, and it has the defect in `_l2_distance_matrix` that stage 2 fixed in the copy. `THIRD_PARTY_NOTICES.md` lists the seven changes of the copy; if the author releases a fixed version, the copy can be replaced by the dependency without touching the public API.
-- [ ] Result objects (dataclasses) instead of nested dictionaries under different names (`stat_shifts`, `drift_details`, `drift_flag`, `drift_flags`), with a conversion to a data frame. `ClusterBasedDriftDetector` alone exposed 44 public attributes. Done for the two statistics detectors and the cluster detector; open for the decision boundary, feature importance, error rate and recurrence analyzers.
-- [ ] Stateless code as functions: statistics, metrics, matching, plotting.
-- [ ] One signature convention for the plotting functions: the same argument order, an optional `ax`, no unused `show` parameter, always returning a `Figure`.
-- [ ] One `generate` contract for the 16 dataset classes, and the dashboard-only methods (`display_name`, `get_settings_schema`) separated from the generators.
-- [ ] Input validation in one place, raising the exceptions of `stride.exceptions`. The place exists (`stride.validation`, used through `WindowPairAnalyzer._validate_windows` and `WindowSequenceAnalyzer._split_windows`); every analyzer uses it once it is moved to the contracts.
-- [ ] Split the long modules (`clustering/clustering.py` 607 lines, `drift/binary_descriptor.py` 670 lines) along their responsibilities. Done for clustering: the class (`clustering.py`, of which two thirds are documentation) holds validation, the permutation test and the result objects; the four criteria and the drift strength are stateless functions in `_comparison.py`.
+- [x] Result objects (dataclasses) instead of nested dictionaries under different names (`stat_shifts`, `drift_details`, `drift_flag`, `drift_flags`), with a conversion to a data frame. `ClusterBasedDriftDetector` alone exposed 44 public attributes. Done for the two statistics detectors, the cluster detector and the decision boundary and feature importance explainers (`DecisionMap`, `DisagreementAnalysis`, `ImportanceScores`); open for the error rate and recurrence analyzers. Done for the last two as well: the error-rate descriptor returns `DriftDescription` objects and `summarize_drifts` gives their table; the recurring concept analyzer returns an `Explanation` with the tables `windows`, `concepts` and `distances`.
+- [x] Stateless code as functions: statistics, metrics, matching, plotting. Done: `class_statistics`, `relative_change` and `binned_divergences` (statistics), the criteria of the cluster detector in `clustering/_comparison.py`, `clustering/matching.py`, the onset and end estimates in `drift/_changepoints.py`, the window clustering in `recurrence/methods.py`, and every plot are module-level functions; the analyzer classes hold parameters and results only.
+- [x] One signature convention for the plotting functions: the same argument order, an optional `ax`, no unused `show` parameter, always returning a `Figure`. Done: the convention is written down in `docs/api/plotting.md` and checked on every public plotting function by `tests/test_plotting_conventions.py`.
+- [x] One `generate` contract for the dataset classes (14 since stage 1), and the dashboard-only methods separated from the generators. Done: parameters in the constructor, `generate(**overrides)` returning a frame and a series, unknown parameters rejected, `default_params`/`get_params`/`set_params`; `get_settings_schema` and `get_available_settings` are removed and the dashboard defaults live in `dashboard/config/dataset_schemas.py`. `display_name` stays as a plain label, as on the analyzers and the models. The contract is documented in `docs/api/datasets.md` and checked for every built-in dataset by `tests/test_dataset_contract.py`.
+- [x] Input validation in one place, raising the exceptions of `stride.exceptions`. The place exists (`stride.validation`, used through `WindowPairAnalyzer._validate_windows` and `WindowSequenceAnalyzer._split_windows`); every analyzer uses it once it is moved to the contracts. Done: every analyzer and every dataset validates through `stride.validation`, and no module of STRIDE raises a plain `ValueError` or `Exception` any more (the copies of third-party code are left as they are).
+- [x] Split the long modules (`clustering/clustering.py` 607 lines, `drift/binary_descriptor.py` 670 lines) along their responsibilities. Done for clustering: the class (`clustering.py`, of which two thirds are documentation) holds validation, the permutation test and the result objects; the four criteria and the drift strength are stateless functions in `_comparison.py`. Done for the descriptor: `descriptor.py` (the class), `_changepoints.py` (onset and end estimates), `detection.py` (detectors by name, error stream, one call for a whole stream) and `visualization.py` (table and figure).
 - [x] Fix the detector issues found in the INSECTS analysis:
     - `DescriptiveStatisticsDriftDetector` flags only increases of a statistic: the absolute relative change is compared with `thr`;
     - its decision rule fires when a single (class, feature) pair exceeds the threshold: a statistic signals drift when more than `drift_thr` of the pairs are flagged, the rule the statistical tests already used;
     - binned KL and JS divergences react to the sample size: `binned_divergences` limits the bins by the sample size and subtracts the value expected without a change;
     - the Spearman option pairs samples by position: removed.
-- [ ] `__all__` in every subpackage is the definition of the public API, including the plotting functions; the names used only inside their own module become private (finding 5 of the inventory).
-- [ ] Migration table from 0.4.0 in the changelog (decision 1). Started with the data-layer detectors; every moved analyzer adds its rows.
+- [x] `__all__` in every subpackage is the definition of the public API, including the plotting functions; the names used only inside their own module become private (finding 5 of the inventory). Done: every package and every module with public names has `__all__`, four helpers became private, the result and enum types stay public, and `tests/test_public_api.py` checks the lists. The copies of `protree` are declared not to be public API instead of being edited.
+- [x] Migration table from 0.4.0 in the changelog (decision 1). Started with the data-layer detectors; every moved analyzer adds its rows. Complete: 81 rows cover every analyzer, the plots, the datasets and the package layout.
 
 ### Class hierarchy
 
@@ -308,19 +309,68 @@ Rules:
 
 **Done when** the quickstart for every layer has the same shape, the stage 2 tests pass with changes only where the API changed deliberately, and `API_INVENTORY.md` is deleted.
 
+### Open findings
+
+Stage 3 recorded behaviour that looks wrong or undecided and did not change it, because the change is a decision about the method and not about the interface. The owner decides each point; the stage that would carry the change is named where there is one.
+
+*Model layer (`stride.drift`)*
+
+- `summarize_drifts` places a drift on the error-rate curve at its position in the stream plus `rate_calculation_sample_size`, while the dashboard draws the ground-truth change points without that shift. The "Ground Truth Latency" of the drift detection tab therefore contains the sample size. Decide whether the shift is intended.
+- The lookback methods answer differently for one detection: on a step from no errors to only errors at sample 300 (detected at 400) the onset is 301 with `cusum`, 280 with `gradient` and 250 with `threshold`. Without a change they return the start of the lookback window, not "no onset".
+- On a degrading stream (error rate 5 % to 50 %) `FHDDM` with confidence 1e-6 reports nothing, and `EDDM` reports several drifts and raises a false alarm on a stable stream.
+
+*Data layer (`stride.stats`)*
+
+- The default `decision_thr` of `StatisticalTestsDetector` is 0.4, taken over from 0.4.0 without a justification.
+
+*Explanation layer*
+
+- `FullWindowStorage.compute_distance_matrix` writes 0 on the diagonal and mirrors the upper triangle also for `mutual_information`, `rand_index`, `completeness` and `fowlkes_mallows`, which are similarities and are not all symmetric. `RecurringConceptAnalyzer` accepts only the three distances for that reason.
+- `threshold_test` loops over `range(i - 1)` and never compares neighbouring windows.
+- `create_prototypes_for_stream` stores `explainer=None` and `drift=False` for every window, so the analyzer offers neither the tree distance nor the four similarity measures.
+- `DecisionBoundaryExplainer` gives each window its own grid around its samples, so the two panels of the boundary plot cover different areas of the projection.
+- `SSNP.fit` returns the Keras training history, not the estimator, and `SSNP.save_model` needs a path ending in `.keras` although its argument is called `saved_model_folder`.
+
+*Models*
+
+- `MLPModel` falls back to `(10, 10)` without a warning when `hidden_layer_sizes` is text that cannot be read.
+- `MLPModel` with the default `scale_features=True` returns a pipeline without `partial_fit`, so it cannot be used for test-then-train as it is (the dashboard builds it without the scaling step).
+
+*Datasets*
+
+- `HyperplaneDriftDataset` and `SeaDriftDataset` build both concepts with the same seed, so the stream after the drift replays the feature values of the stream before it (with 1000 + 1000 samples, 996 values of `X1` occur twice). The marginal distribution of the features cannot change; only the labelling does. The docstrings say so; decide whether it should stay.
+- The column names differ between the families: `X1, X2, ...` and `Y` for the streams with one drift (`RBFDriftDataset`: `x1, ...` and `target`), `x0, x1, ...` and `target` for the streams with several drifts. Unifying them changes the labels in every stored figure.
+- The seed of a dataset is `random_seed`, that of an analyzer `random_state`.
+- A multi-window dataset without `drift_positions` has one drift at sample 500 (the default of the `protree` generators), while the dashboard form says that an empty field means no drift.
+- `SeaDriftDataset` yields boolean labels, the other datasets integers.
+- `RiverDatasetType` lists `Airlines` and `Bikes`, whose streams `RiverDataset` cannot read, and the dashboard schemas name `airlines_drift` and `forest_drift`, which are not registered. `RiverDataset.generate` downloads Elec2 and is the only registered dataset without a test of `generate`.
+- `DATASETS = load_datasets()` runs at import and reads `data/imported_datasets` in the working directory (stage 4 moves the directory).
+
+*Dashboard (stage 4)*
+
+- The plots of `stride.stats.visualization` carried two notes that were never done: legends in the histogram, KDE and ECDF plots, and names of the axes. They were removed from the code in stage 5 and are kept here.
+- The dataset and model settings dialogs and the import of a CSV file are not reached by a test; the stitching dialog is (`tests/test_dashboard_dialogs.py`).
+- `compare_with_ground_truth` compares the start of a drift on the axis of the error-rate curve (moved by the sample size of the rate) with change points that are not moved; this is the first finding of this list seen from the dashboard, and both should be decided together.
+
+*Notebooks and reproducibility (stage 6)*
+
+- `notebooks/data_drift.ipynb` still uses the cluster detector of 0.4.0 (`ClusterBasedDriftDetector` and its attributes) and stops at its import; its 65 cells need a migration of their own. The other notebooks run.
+- `notebooks/xai_api_usage.ipynb`, executed in a fresh environment built from `uv.lock`, gave other results than the stored ones for cells stage 3 did not touch (the window clustering of the recurrence section, the prototype counts per class, the bounds of the decision boundary rules). The stored outputs were kept; whether the cause is a library version or a missing seed is open.
+- `uv.lock` pins `h5py` 3.14.0, which has no wheel for Python 3.14, so `uv sync` on 3.14 builds it from source and fails without the HDF5 library. CI installs with `pip` and is not affected.
+
 ## Stage 4 — Dashboard as a thin client
 
 **Goal.** The dashboard contains presentation only and proves that the public API is sufficient.
 
 Branches: `refactor/stage-4-dashboard-<tab>`
 
-- [ ] Move `dashboard/` to `src/stride/dashboard/` (decision 2), ship `styles.css` as package data, remove the `sys.path` manipulation in `app.py`.
-- [ ] One console command to start it after `pip install stride-xai[dashboard]`.
-- [ ] User data directory for uploaded datasets instead of `data/imported_datasets` relative to the working directory.
-- [ ] Move the computation out of the tab modules into `stride`: `prototype_analysis.py` (884 lines), `clustering_analysis.py` (631), `drift_detection.py` (608).
-- [ ] Replace the eight imports that reach below the subpackage level and the two copies of `_class_name`.
-- [ ] Rule enforced by a test: the dashboard imports only public names of `stride`.
-- [ ] Every figure of the dashboard comes from a library plotting function.
+- [x] Move `dashboard/` to `src/stride/dashboard/` (decision 2), ship `styles.css` as package data, remove the `sys.path` manipulation in `app.py`. Done on `refactor/stage-4-dashboard-package`: the wheel holds `stride/dashboard/` with `assets/styles.css`, and the app script runs from an installed wheel outside the repository.
+- [x] One console command to start it after `pip install stride-xai[dashboard]`. Done: `stride-dashboard` (also `python -m stride.dashboard`).
+- [x] User data directory for uploaded datasets instead of `data/imported_datasets` relative to the working directory. Done: `default_data_dir()`, configurable with `STRIDE_DATA_DIR`; reading the registry creates nothing.
+- [x] Move the computation out of the tab modules into `stride`: `prototype_analysis.py` (884 lines), `clustering_analysis.py` (631), `drift_detection.py` (608). Done on `refactor/stage-4-thin-tabs`: the three tabs are 358, 362 and 521 lines; the tables went to `stride.clustering.summary`, `stride.recurrence.summary` and `stride.drift`, the dashboard's own `generate_error_stream` and `build_online_estimator` are gone, and Prototype Analysis keeps one `Explanation` in the session state.
+- [x] Replace the eight imports that reach below the subpackage level and the two copies of `_class_name`. Done: no import reaches below a subpackage, and the four copies of `_class_name` (two in the library, two in the tabs) are one public function, `stride.plotting.format_class_label`.
+- [x] Rule enforced by a test: the dashboard imports only public names of `stride`. Done: `tests/test_dashboard_package.py`, which also checks that nothing outside the dashboard imports Streamlit.
+- [x] Every figure of the dashboard comes from a library plotting function. Done: the last three were the error-rate figure, the figures of Prototype Analysis and the schedule preview of the stitcher; `tests/test_dashboard_package.py` fails when a dashboard module imports Plotly or seaborn or draws on axes.
 
 **Done when** each tab module only reads the state, calls the library and renders, the dashboard starts from an installed wheel, and the smoke test from stage 2 passes.
 
@@ -330,30 +380,35 @@ Branches: `refactor/stage-4-dashboard-<tab>`
 
 Branch: `refactor/stage-5-quality-tooling`, then one branch per rule family if the fixes are large
 
-- [ ] Wider `ruff` rule set (imports, bugbear, pyupgrade, simplify, full pydocstyle with the Google convention); today only `E`, `F`, `W` and seven `D` rules are active.
-- [ ] Static type checking of `stride` in CI. The package ships `py.typed`, but 89 of about 430 functions have no return annotation.
-- [ ] Docstrings for the 102 public names that have none (97 of them in `datasets` and `xai.recurrence`).
-- [ ] Replace the 28 `print` calls in the library with `logging`.
-- [ ] `pre-commit` configuration with the same checks as CI.
-- [ ] Remove debugging helpers (`icecream`) and resolve the remaining `TODO` comments.
+- [x] Wider `ruff` rule set: `E`, `W`, `F`, `I` (imports), `B` (bugbear), `UP` (pyupgrade), `SIM` (simplify), `D` (complete pydocstyle, Google convention) and `T20` (no `print`). Four rules are switched off globally, each with its reason in `pyproject.toml`; the two vendored directories are exempt.
+- [x] Static type checking of `stride` in CI: `mypy` with `disallow_untyped_defs`, in its own job, against the versions of `uv.lock`. 103 type errors were fixed and 109 functions annotated (the dashboard included).
+- [x] Docstrings for the public names that had none (66 after stage 3 and 4).
+- [x] The `print` calls of the library (6 were left, in `stride.recurrence`) replaced with `logging`; `T20` keeps them out.
+- [x] `.pre-commit-config.yaml` with the same checks as CI (`ruff check`, `ruff format --check`, `mypy`), with the same pinned versions.
+- [x] Debugging helpers removed (`icecream` went in stage 1) and the two remaining `TODO` comments moved to [Open findings](#open-findings).
 
 **Done when** CI fails on a missing type annotation, a missing docstring or an unformatted file.
+
+Checked with a throwaway module: `ruff check` reports the missing docstring and the `print`, `ruff format --check` the unformatted file, `mypy` the missing annotation. The type check does not use type information for pandas and scikit-learn (neither ships it), so calls into them are not checked.
 
 ## Stage 6 — Documentation, README and images
 
 **Goal.** A new user installs the package and gets a result in five minutes, in code or in the dashboard.
 
-Branches: `refactor/stage-6-docs-<topic>`
+Branch: `refactor/stage-6-docs`
 
-- [ ] README rewritten around the first screen: what STRIDE is, one image or GIF of the dashboard, a 15-line example, installation, links. The journal requires a well-documented README and asks for supporting information to be placed there, so the material that does not fit the 4000 words of the paper goes below.
-- [ ] One tutorial per layer, written against the stage 3 API.
-- [ ] Gallery of the visualisations, generated from code so the images cannot go stale.
-- [ ] Code examples of the documentation executed in CI.
-- [ ] API reference complete: every public name documented.
-- [ ] Screenshots of the dashboard and an architecture diagram in `assets/`.
-- [ ] `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` in the repository root.
-- [ ] `docs/changelog.md` includes the root `CHANGELOG.md` instead of an outdated copy (found in stage 1).
-- [ ] Decide whether the agent instructions (`AGENTS.md`, `CLAUDE.md`, `.agents/`, `docs/developer/agent-standards.md`) stay in the published repository (moved from stage 1).
+- [x] README rewritten around the first screen: what STRIDE is, a picture of the dashboard, a 15-line example, installation, links; the supporting material (layers, extras, streams and models) is below it. The example and the links are checked by `tests/test_documentation.py`. The old README listed models and benchmarks that the package does not have; they are gone.
+- [x] One tutorial per layer, written against the stage 3 API: the seven pages of the user guide and the end-to-end quickstart. Every code block of them runs in the tests.
+- [x] Gallery of the visualisations, generated from code: `scripts/generate_gallery.py` writes `docs/gallery.md` and its 23 figures; the documentation workflows run it before `mkdocs build`, and a test compares the committed page with the one the script writes.
+- [x] Code examples of the documentation executed in CI (`TestExamples`: the README, the overview, the getting-started pages, the user guide and the API pages).
+- [x] API reference complete: every public name documented (`TestApiReference`).
+- [x] Screenshots of the dashboard and an architecture diagram. They are in `docs/assets/` and not in `assets/`, so that the site and the README use one copy (the README links to it with an absolute address, which PyPI needs). `assets/pipeline.png` stays, because the page of version 0.4.0 on PyPI links to it.
+- [x] `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` in the repository root. The code of conduct names the authors as the contact; the owner may want to add a dedicated address.
+- [x] `docs/changelog.md` includes the root `CHANGELOG.md` instead of an outdated copy (found in stage 1).
+- [ ] Decide whether the agent instructions (`AGENTS.md`, `CLAUDE.md`, `.agents/`, `docs/developer/agent-standards.md`) stay in the published repository (moved from stage 1). Owner's decision. They are not part of the wheel. A middle way is to keep the files in the repository and take the page `agent-standards.md` out of the published site.
+- [ ] Decide what happens to the notebooks: they are working material, not tutorials. Seven of the eight run; `notebooks/data_drift.ipynb` still stops at an import of 0.4.0 (see the open findings). Owner's decision: migrate, move out of the repository, or delete.
+
+Found on the way: the dashboard failed on macOS in the Data Comparison tab, because Streamlit no longer selects a Matplotlib backend and the application did not either. Fixed in this stage (`matplotlib.use("Agg")` in the application, with a test).
 
 **Done when** a person outside the team can follow the quickstart on a clean machine without asking a question.
 

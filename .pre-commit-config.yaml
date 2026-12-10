@@ -1,0 +1,19 @@
+# The checks of the CI workflow (.github/workflows/ci.yml), run before every commit.
+# Set up once with: pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+        args: [--check]
+
+  - repo: local
+    hooks:
+      # Runs against the locked dependencies, like the CI job; needs uv.
+      - id: mypy
+        name: mypy
+        entry: uv run --isolated --frozen --python 3.12 --extra dashboard --extra dev --with mypy==2.4.1 mypy
+        language: system
+        types: [python]
+        pass_filenames: false

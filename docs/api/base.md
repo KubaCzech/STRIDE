@@ -4,6 +4,25 @@ The modules `stride.base`, `stride.results` and `stride.validation` define what 
 
 ---
 
+## Package layout and public API
+
+Every method has a subpackage of its own, directly under `stride`; the layer of an analyzer is given by its base class and by `layers()`.
+
+| Subpackage | Method | Analyzer | Layer |
+| :--- | :--- | :--- | :--- |
+| `stride.stats` | Descriptive statistics and statistical tests per class and feature | `DescriptiveStatisticsDetector`, `StatisticalTestsDetector` | Data |
+| `stride.clustering` | Cluster dynamics | `ClusterDriftDetector` | Data, Explanation |
+| `stride.drift` | Error rate of a model on a stream | `ErrorRateDriftDescriptor` | Model |
+| `stride.boundary` | Decision boundary maps | `DecisionBoundaryExplainer` | Explanation |
+| `stride.importance` | Feature importance | `FeatureImportanceExplainer` | Explanation |
+| `stride.recurrence` | Recurring concepts | `RecurringConceptAnalyzer` | Explanation |
+
+Next to them are `stride.datasets`, `stride.models`, `stride.plotting`, `stride.common`, and the contracts described on this page. The analyzers, the result classes and the exceptions can also be imported from `stride` itself.
+
+The public API is what `stride` and these subpackages list in `__all__`: import from the subpackage (`from stride.clustering import ClusterDriftDetector`), not from a module inside it. Names that start with an underscore are private. `stride.recurrence.protree` and `stride.datasets.protree_data` are copies of third-party code (see `THIRD_PARTY_NOTICES.md`) that STRIDE uses internally; they are not part of the public API.
+
+---
+
 ## Overview
 
 STRIDE analyses concept drift on three layers, and an analyzer says which of them it belongs to:
@@ -69,9 +88,13 @@ The analyzers move to these contracts one by one; this table lists the ones that
 | Class | Input | Layers |
 | :--- | :--- | :--- |
 | `stride.drift.DualADWIN` | stream | model |
-| `stride.xai.stats.DescriptiveStatisticsDetector` | window pair | data |
-| `stride.xai.stats.StatisticalTestsDetector` | window pair | data |
-| `stride.xai.clustering.ClusterDriftDetector` | window pair | data, explanation |
+| `stride.drift.ErrorRateDriftDescriptor` | stream | model |
+| `stride.stats.DescriptiveStatisticsDetector` | window pair | data |
+| `stride.stats.StatisticalTestsDetector` | window pair | data |
+| `stride.clustering.ClusterDriftDetector` | window pair | data, explanation |
+| `stride.boundary.DecisionBoundaryExplainer` | window pair | explanation |
+| `stride.importance.FeatureImportanceExplainer` | window pair | explanation |
+| `stride.recurrence.RecurringConceptAnalyzer` | window sequence | explanation |
 
 ### Validation
 

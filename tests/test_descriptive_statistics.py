@@ -9,7 +9,7 @@ from sklearn.base import clone
 from stride.base import Layer
 from stride.exceptions import ConfigurationError, DimensionalityError, DriftDetectionError
 from stride.results import DetectionResult
-from stride.xai.stats import DescriptiveStatisticsDetector, StatisticsType, class_statistics, relative_change
+from stride.stats import DescriptiveStatisticsDetector, StatisticsType, class_statistics, relative_change
 
 FEATURES = ["a", "b", "c", "d", "e"]
 

@@ -1,88 +1,59 @@
+"""The dataset `rbf_multi_window`."""
+
+from collections.abc import Sequence
+
+from ._multi_window import MultiWindowDataset
 from .protree_data.river_generators import Rbf
-from .base import BaseDataset
-from .utils import feature_frame
-import pandas as pd
+
+__all__ = ["RbfMultiWindowDataset"]
 
 
-class RbfMultiWindowDataset(BaseDataset):
+class RbfMultiWindowDataset(MultiWindowDataset):
+    """Stream of the random RBF generator: samples around centroids, each centroid with a class.
+
+    The stream has `num_windows * window_length` samples and comes from the `Rbf` generator of
+    `protree`; the labels are named `target`.
+
+    Args:
+        num_windows: Number of windows to generate.
+        window_length: Number of samples per window.
+        drift_positions: Sample positions at which the concept changes. Without any, the generator
+            places one drift at sample 500.
+        drift_duration: Number of samples over which one concept replaces the other.
+        n_informative: Number of features.
+        n_centroids: Number of centroids.
+        random_seed: Seed of the generator.
+    """
+
+    def __init__(
+        self,
+        num_windows: int = 100,
+        window_length: int = 1000,
+        drift_positions: Sequence[int] | None = None,
+        drift_duration: int = 1,
+        n_informative: int = 5,
+        n_centroids: int = 11,
+        random_seed: int = 42,
+    ) -> None:
+        super().__init__(num_windows, window_length, drift_positions, drift_duration, random_seed)
+        self.n_informative = n_informative
+        self.n_centroids = n_centroids
+
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "rbf_multi_window"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "RBF Multi-Window"
 
-    def get_params(self) -> dict:
-        params = super().get_params()
-        params.update(
-            {
-                "num_windows": 100,
-                "drift_positions": [28000, 52000, 70000],
-                "drift_duration": 1,
-                "n_informative": 5,
-                "n_centroids": 11,
-            }
+    def _make_generator(self, drift_position: list[int] | int) -> Rbf:
+        return Rbf(
+            drift_position=drift_position,
+            drift_duration=self.drift_duration,
+            seed=self.random_seed,
+            n_informative=self.n_informative,
+            n_centroids=self.n_centroids,
         )
-        return params
-
-    def generate(
-        self,
-        num_windows=100,
-        window_length=1000,
-        drift_positions=None,
-        drift_duration=1,
-        n_informative=5,
-        n_centroids=11,
-        random_seed=42,
-        **kwargs,
-    ):
-        """Generate synthetic data stream using protree's Rbf generator.
-
-        Args:
-            num_windows: Number of windows to generate.
-            window_length: Number of samples per window.
-            drift_positions: List of sample positions where drifts occur, or comma-separated string.
-            drift_duration: Duration of drift transition in samples.
-            n_informative: Number of informative features.
-            n_centroids: Number of centroids.
-            random_seed: Random seed for reproducibility.
-            **kwargs: Additional keyword arguments.
-
-        Returns:
-            Tuple of `(X, y)` data stream.
-        """
-
-        # Parse drift positions if string
-        if isinstance(drift_positions, str):
-            if drift_positions.strip():
-                drift_positions = [int(x.strip()) for x in drift_positions.split(",")]
-            else:
-                drift_positions = []
-        elif drift_positions is None:
-            drift_positions = []
-
-        # Create Rbf generator
-        ds = Rbf(
-            drift_position=drift_positions if drift_positions else 500,
-            drift_duration=drift_duration,
-            seed=random_seed,
-            n_informative=n_informative,
-            n_centroids=n_centroids,
-        )
-
-        # Generate all windows
-        all_x = []
-        all_y = []
-
-        for i in range(num_windows):
-            x_block, y_block = zip(*ds.take(window_length))
-            all_x.extend(x_block)
-            all_y.extend(y_block)
-
-        # Convert to DataFrame and Series
-        # The x_block items are dictionaries with feature names as keys
-        X = feature_frame(all_x)
-        y = pd.Series(all_y, name="target")
-
-        return X, y

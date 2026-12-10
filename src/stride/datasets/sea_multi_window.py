@@ -1,62 +1,35 @@
+"""The dataset `sea_multi_window`."""
+
+from ._multi_window import MultiWindowDataset
 from .protree_data.river_generators import Sea
-from .base import BaseDataset
-from .utils import feature_frame
-import pandas as pd
+
+__all__ = ["SeaMultiWindowDataset"]
 
 
-class SeaMultiWindowDataset(BaseDataset):
+class SeaMultiWindowDataset(MultiWindowDataset):
+    """Stream of the SEA generator: three features, the label is a threshold on the sum of two.
+
+    The stream has `num_windows * window_length` samples and comes from the `Sea` generator of
+    `protree`; the labels are named `target`.
+
+    Args:
+        num_windows: Number of windows to generate.
+        window_length: Number of samples per window.
+        drift_positions: Sample positions at which the concept changes. Without any, the generator
+            places one drift at sample 500.
+        drift_duration: Number of samples over which one concept replaces the other.
+        random_seed: Seed of the generator.
+    """
+
     @property
     def name(self) -> str:
+        """Key of the dataset in `DATASETS`."""
         return "sea_multi_window"
 
     @property
     def display_name(self) -> str:
+        """Name of the dataset as shown to a user."""
         return "SEA Multi-Window"
 
-    def get_params(self) -> dict:
-        params = super().get_params()
-        params.update({"num_windows": 100, "drift_positions": [28000, 52000, 70000], "drift_duration": 1})
-        return params
-
-    def generate(self, num_windows=100, window_length=1000, drift_positions=None, drift_duration=1, random_seed=42, **kwargs):
-        """Generate synthetic data stream using protree's SEA generator.
-
-        Args:
-            num_windows: Number of windows to generate.
-            window_length: Number of samples per window.
-            drift_positions: List of sample positions where drifts occur, or comma-separated string.
-            drift_duration: Duration of drift transition in samples.
-            random_seed: Random seed for reproducibility.
-            **kwargs: Additional keyword arguments.
-
-        Returns:
-            Tuple of `(X, y)` data stream.
-        """
-
-        # Parse drift positions if string
-        if isinstance(drift_positions, str):
-            if drift_positions.strip():
-                drift_positions = [int(x.strip()) for x in drift_positions.split(",")]
-            else:
-                drift_positions = []
-        elif drift_positions is None:
-            drift_positions = []
-
-        # Create SEA generator
-        ds = Sea(drift_position=drift_positions if drift_positions else 500, drift_duration=drift_duration, seed=random_seed)
-
-        # Generate all windows
-        all_x = []
-        all_y = []
-
-        for i in range(num_windows):
-            x_block, y_block = zip(*ds.take(window_length))
-            all_x.extend(x_block)
-            all_y.extend(y_block)
-
-        # Convert to DataFrame and Series
-        # The x_block items are dictionaries with feature names as keys
-        X = feature_frame(all_x)
-        y = pd.Series(all_y, name="target")
-
-        return X, y
+    def _make_generator(self, drift_position: list[int] | int) -> Sea:
+        return Sea(drift_position=drift_position, drift_duration=self.drift_duration, seed=self.random_seed)

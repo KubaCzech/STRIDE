@@ -5,8 +5,7 @@ from river.drift import ADWIN as RiverADWIN
 from sklearn.base import clone
 
 from stride.base import Layer, ModelLayerMixin, StreamAnalyzer
-from stride.drift import ADWIN, DualADWIN, BinaryErrorDriftDescriptor
-from stride.drift.binary_descriptor import DriftDescription
+from stride.drift import ADWIN, DriftDescription, DualADWIN, ErrorRateDriftDescriptor
 
 
 class TestADWINUnit(unittest.TestCase):
@@ -130,15 +129,15 @@ class TestDualADWINContract(unittest.TestCase):
         self.assertIsNone(dual.describe())
 
 
-class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):
-    """Unit tests for BinaryErrorDriftDescriptor handling ADWIN and DualADWIN."""
+class TestErrorRateDriftDescriptorADWIN(unittest.TestCase):
+    """Unit tests for ErrorRateDriftDescriptor handling ADWIN and DualADWIN."""
 
     def test_directional_filtering_ignores_error_drop(self):
         """Test that degradation_only=True suppresses drift detection when error rate improves."""
         # 1. With degradation_only=True: dropping error should NOT trigger drift
         adwin_suppressed = RiverADWIN(delta=0.002, clock=8)
-        desc_suppressed = BinaryErrorDriftDescriptor(
-            ddm=adwin_suppressed,
+        desc_suppressed = ErrorRateDriftDescriptor(
+            detector=adwin_suppressed,
             degradation_only=True,
             rate_calculation_sample_size=20,
         )
@@ -155,8 +154,8 @@ class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):
 
         # 2. With degradation_only=False: dropping error triggers raw ADWIN two-sided shift
         adwin_raw = RiverADWIN(delta=0.002, clock=8)
-        desc_raw = BinaryErrorDriftDescriptor(
-            ddm=adwin_raw,
+        desc_raw = ErrorRateDriftDescriptor(
+            detector=adwin_raw,
             degradation_only=False,
             rate_calculation_sample_size=20,
         )
@@ -171,10 +170,10 @@ class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):
         self.assertGreaterEqual(raw_drifts, 1, "Raw ADWIN without directional filter triggers on error drops")
 
     def test_safe_handling_of_detector_without_warning(self):
-        """Verify that BinaryErrorDriftDescriptor does not raise AttributeError for detectors without warning_detected."""
+        """Verify that ErrorRateDriftDescriptor does not raise AttributeError for detectors without warning_detected."""
         detector = RiverADWIN()
-        descriptor = BinaryErrorDriftDescriptor(
-            ddm=detector,
+        descriptor = ErrorRateDriftDescriptor(
+            detector=detector,
             lookback_method="none",
             lookforward_method="none",
             rate_calculation_sample_size=10,
@@ -187,13 +186,13 @@ class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):
         except AttributeError as e:
             self.fail(f"Updating descriptor with ADWIN raised AttributeError: {e}")
 
-        self.assertEqual(len(descriptor.complete_error_history), 5)
+        self.assertEqual(len(descriptor.errors_), 5)
 
     def test_adaptive_lookback_using_detector_width(self):
         """Verify that descriptor dynamically extracts lookback_window from detector.width."""
         detector = RiverADWIN(delta=0.002, clock=8)
-        descriptor = BinaryErrorDriftDescriptor(
-            ddm=detector,
+        descriptor = ErrorRateDriftDescriptor(
+            detector=detector,
             lookback_method="none",
             lookforward_method="none",
             rate_calculation_sample_size=20,
@@ -203,7 +202,7 @@ class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):
         for _ in range(150):
             descriptor.update(0)
 
-        initial_width = detector.width
+        initial_width = descriptor.detector_.width
         self.assertGreater(initial_width, 50)
 
         # Induce drift
@@ -212,11 +211,11 @@ class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):
             descriptor.update(1)
             if descriptor.drift_detected:
                 drift_found = True
-                drift = descriptor.last_detected_drift
-                drift.detected_at = descriptor.current_index
+                drift = descriptor.describe()
+                drift.detected_at = descriptor.n_seen_
                 self.assertIsInstance(drift, DriftDescription)
                 self.assertIsNotNone(drift.drift_start_index)
-                self.assertLessEqual(drift.drift_start_index, descriptor.current_index)
+                self.assertLessEqual(drift.drift_start_index, descriptor.n_seen_)
                 break
 
         self.assertTrue(drift_found, "ADWIN should have detected the abrupt transition from 0 to 1")
@@ -226,8 +225,8 @@ class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):
         for method in ["cusum", "gradient", "threshold", "none"]:
             with self.subTest(lookback_method=method):
                 detector = RiverADWIN(delta=0.01, clock=8)
-                descriptor = BinaryErrorDriftDescriptor(
-                    ddm=detector,
+                descriptor = ErrorRateDriftDescriptor(
+                    detector=detector,
                     lookback_method=method,
                     lookforward_method="peak",
                     rate_calculation_sample_size=15,
@@ -238,11 +237,11 @@ class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):
                 for x in [0] * 120 + [1] * 60:
                     descriptor.update(x)
                     if descriptor.drift_detected:
-                        drift = descriptor.last_detected_drift
-                        drift.detected_at = descriptor.current_index
+                        drift = descriptor.describe()
+                        drift.detected_at = descriptor.n_seen_
                         drifts.append(drift)
 
-                processed = descriptor.post_process_drift_ends(drifts)
+                processed = descriptor.describe_all()
                 self.assertGreaterEqual(len(processed), 1)
                 for d in processed:
                     self.assertGreaterEqual(d.drift_start_index, 0)
@@ -251,8 +250,8 @@ class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):
     def test_lookback_cusum_inflection_point_localization(self):
         """Test that CUSUM accurately localizes the inflection point within the lookback window."""
         detector = RiverADWIN(delta=0.01, clock=8)
-        descriptor = BinaryErrorDriftDescriptor(
-            ddm=detector,
+        descriptor = ErrorRateDriftDescriptor(
+            detector=detector,
             lookback_method="cusum",
             lookforward_method="none",
             rate_calculation_sample_size=15,
@@ -264,8 +263,8 @@ class TestBinaryErrorDriftDescriptorADWIN(unittest.TestCase):
             x = 0 if i < 100 else 1
             descriptor.update(x)
             if descriptor.drift_detected:
-                drift = descriptor.last_detected_drift
-                drift.detected_at = descriptor.current_index
+                drift = descriptor.describe()
+                drift.detected_at = descriptor.n_seen_
                 break
 
         self.assertIsNotNone(drift)

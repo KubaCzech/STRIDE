@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 
-from stride.xai.stats import DescriptiveStatisticsDetector, StatisticalTestsDetector, StatisticalTestType, StatisticsType
-from stride.xai.stats.visualization import (
+from stride.stats import DescriptiveStatisticsDetector, StatisticalTestsDetector, StatisticalTestType, StatisticsType
+from stride.stats.visualization import (
     PlotOptions,
     plot_boxplot,
     plot_ecdf,

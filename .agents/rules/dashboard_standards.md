@@ -1,7 +1,7 @@
 # Streamlit Dashboard Standards & Guidelines
 
 > [!IMPORTANT]
-> **Trigger Paths**: `dashboard/**`, `streamlit_app.py`
+> **Trigger Paths**: `src/stride/dashboard/**`
 > **When to Read**: MUST be read before creating, editing, or refactoring dashboard UI components, widgets, or state logic.
 > **Associated Skill**: Read [`.agents/skills/developing-with-streamlit/SKILL.md`](../skills/developing-with-streamlit/SKILL.md) for deep reference documentation.
 
