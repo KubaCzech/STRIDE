@@ -14,7 +14,10 @@ from stride.dashboard import cli
 from stride.datasets import DATA_DIR_VARIABLE, DatasetRegistry, default_data_dir
 from stride.exceptions import OptionalDependencyError
 
+# The package is read where it is installed, which is `site-packages` after a regular `pip install .`;
+# the files of the repository are found from this file.
 PACKAGE = Path(stride.__file__).parent
+ROOT = Path(__file__).resolve().parents[1]
 DASHBOARD = PACKAGE / "dashboard"
 
 
@@ -167,7 +170,7 @@ class TestCommand(unittest.TestCase):
             from streamlit.testing.v1 import AppTest
         except ImportError:
             self.skipTest("streamlit is not installed")
-        script = PACKAGE.parents[1] / "dashboard" / "app.py"
+        script = ROOT / "dashboard" / "app.py"
         if not script.is_file():
             self.skipTest("not running from a clone of the repository")
 
@@ -177,7 +180,7 @@ class TestCommand(unittest.TestCase):
         self.assertEqual(len(app.radio(key="active_tab").options), 8)
 
     def test_the_command_is_registered(self):
-        text = (PACKAGE.parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+        text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn('stride-dashboard = "stride.dashboard.cli:main"', text)
 
 
