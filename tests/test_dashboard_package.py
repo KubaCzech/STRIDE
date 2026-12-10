@@ -74,11 +74,27 @@ class TestThinClient(unittest.TestCase):
                 # `Figure` is the type of what the library returns; it is imported for annotations only.
                 if module == "matplotlib.figure" and names == ["Figure"]:
                     continue
+                # The application selects the backend of Matplotlib, see the test below.
+                if module == "matplotlib" and path.name == "app.py":
+                    continue
                 if module.split(".")[0] in ("plotly", "seaborn") or (
                     module.split(".")[0] == "matplotlib" and module != "matplotlib.pyplot"
                 ):
                     offenders.append(f"{path.relative_to(DASHBOARD)}: {module}")
         self.assertEqual(offenders, [])
+
+    def test_the_application_selects_a_backend_without_windows(self):
+        # Streamlit runs the script in a worker thread; a window backend fails there (macOS).
+        tree = ast.parse((DASHBOARD / "app.py").read_text(encoding="utf-8"))
+        uses = [
+            (node.func.attr, [argument.value for argument in node.args if isinstance(argument, ast.Constant)])
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "matplotlib"
+        ]
+        self.assertEqual(uses, [("use", ["Agg"])])
 
     def test_pyplot_is_used_only_to_release_figures(self):
         offenders = []

@@ -5,9 +5,14 @@ import os
 import warnings
 from typing import Any
 
+import matplotlib
 import streamlit as st
 
 from stride.dashboard.components.sidebar import render_sidebar_datasource_config, render_sidebar_window_selection
+
+# Streamlit runs this script in a worker thread, where the window backends of Matplotlib (the default
+# on macOS) cannot create a figure. The dashboard only renders figures to images, so it needs none.
+matplotlib.use("Agg")
 
 # Suppress TensorFlow oneDNN custom operations logs
 os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
