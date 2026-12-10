@@ -325,6 +325,12 @@ Stage 3 recorded behaviour that looks wrong or undecided and did not change it, 
 
 *Explanation layer*
 
+- **To do next: apply PR #44 again on the new layout** (disagreement rules as in DeltaXplainer, fidelity metrics, the drift map removed). It was merged to `main` against the layout of 0.4.0 while the stage 3 to 6 branches were local, and it was reverted on `refactor/stage-6-sync-main` so that they merge without conflicts. The original commit `cbc336b` stays in the history as the reference (`git show cbc336b`). It cannot be merged again as it is; the change has to be written into the new files, on a new branch from `main`:
+    - `src/stride/xai/boundary/disagreement.py`, `analysis.py`, `__init__.py` → `src/stride/boundary/` (the result is an `Explanation` now: the rules are `explanation.to_frame("rules")`, the fidelity belongs in its `details`);
+    - the removal of the drift map: `plot("drift_map")` of `DecisionBoundaryExplainer`, `src/stride/boundary/visualization.py`, the figure `boundary_drift_map` in `scripts/generate_gallery.py` (run the script again), `docs/api/boundary.md`, `docs/user-guide/boundary-analysis.md`, `docs/user-guide/dashboard.md`, and the screenshot `docs/assets/dashboard/decision-boundary.png`, which shows the heading of the map;
+    - `dashboard/components/tabs/decision_boundary.py` → `src/stride/dashboard/components/tabs/decision_boundary.py`, which may only read settings, call the library and render (`tests/test_dashboard_package.py`);
+    - `tests/test_disagreement.py` (new in the PR), `tests/test_decision_boundary.py` and `tests/test_decision_boundary_outputs.py`, with the imports of the new layout;
+    - its entries of `CHANGELOG.md`, in the terms of the new API, and `notebooks/xai_api_usage.ipynb`.
 - `FullWindowStorage.compute_distance_matrix` writes 0 on the diagonal and mirrors the upper triangle also for `mutual_information`, `rand_index`, `completeness` and `fowlkes_mallows`, which are similarities and are not all symmetric. `RecurringConceptAnalyzer` accepts only the three distances for that reason.
 - `threshold_test` loops over `range(i - 1)` and never compares neighbouring windows.
 - `create_prototypes_for_stream` stores `explainer=None` and `drift=False` for every window, so the analyzer offers neither the tree distance nor the four similarity measures.
