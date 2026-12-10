@@ -9,7 +9,7 @@ except ImportError:
     pass
 
 try:
-    from .visualization import visualize_decision_boundary
+    from .visualization import plot_categorical_drift_map, visualize_decision_boundary
 except ImportError:
     pass
 

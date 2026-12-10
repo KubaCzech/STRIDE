@@ -55,15 +55,15 @@ Once trained, STRIDE generates a regular $M \times M$ grid in $[-1, 1]^2$, decod
 
 ## Disagreement Analysis & Decision Rules
 
-To translate boundary differences into human-readable explanations, STRIDE follows DeltaXplainer ([Rida et al., 2023](https://arxiv.org/abs/2309.17095)). It evaluates both classifiers on the real points of both windows and labels the **disagreement region**:
+To translate visual boundary differences into human-readable explanations, STRIDE evaluates predictions across the decoded grid points and identifies the **disagreement region**:
 
-$$\mathcal{D} = \left\{ x \in \mathbb{R}^D : f_{\text{pre}}(x) \neq f_{\text{post}}(x) \right\}, \qquad y_{\text{disagree}} = \mathbb{I}\left( f_{\text{pre}}(x) \neq f_{\text{post}}(x) \right)$$
+$$\mathcal{D} = \left\{ x \in \mathbb{R}^D : f_{\text{pre}}(x) \neq f_{\text{post}}(x) \right\}$$
 
-An unweighted decision tree is trained on 70% of these points. Its only constraint is the minimum leaf size (`min_samples_leaf`, default 2.5% of the training points), so every rule covers at least that share. A leaf where most points disagree is a drift region; a subtree whose leaves are all drift regions is one rule, so one region is not cut into several rules. The conditions on each feature are merged into one interval (for example: `X1 ∈ [0.00, 2.52],  X2 ∈ [6.91, 8.63]`). Rules use only the original features. When the classifiers disagree everywhere the tree has no split and the single rule reads **All points**; when no leaf holds a majority of disagreeing points there are no rules, which means the disagreement is too scattered to describe with intervals.
+STRIDE fits a shallow, interpretable **Disagreement Decision Tree** to classify whether points fall into $\mathcal{D}$:
 
-The tree learns from real points, not from the decoded map grid: a decoder can tie a feature to the position on the map, so on the grid a pure-noise feature can look informative. For the same reason the rules are a table and are not drawn on the maps: the decoder reaches only a 2D sheet of the feature space, so a rule on several features can hold many real points and still have no pixel on the map. Interval rules describe a drift that tilts the boundary across many features only roughly; the fidelity below says how well they do.
+$$y_{\text{disagree}} = \mathbb{I}\left( f_{\text{pre}}(x) \neq f_{\text{post}}(x) \right)$$
 
-The rule table reports per rule **Length** (number of features), **Drift Conf.** (share of the rule's points that disagree), **Samples** and **Coverage** (share of both windows' points in the rule). `fidelity` reports, on the 30% held-out points, the **precision** and **recall** of the rule set for the disagreement class and its **accuracy**, plus the number of rules, mean length and mean coverage.
+Extracting the decision paths from this tree yields explicit bounding-box rules describing where the classifiers diverge (for example: `Feature 1 > 0.45 AND Feature 3 <= -0.12`).
 
 ---
 
@@ -110,8 +110,6 @@ report = analyzer.analyze(
 
 disagreement = report["disagreement"]
 print(f"Share of samples where the two boundaries disagree: {disagreement['drift_rate']:.2%}")
-if disagreement["fidelity"]:
-    print(f"Rule precision {disagreement['fidelity']['precision']:.1%}, recall {disagreement['fidelity']['recall']:.1%}")
 
 # Decision rules of the disagreement tree: the regions where the boundary moved
 rules = disagreement["disagreement_table"]

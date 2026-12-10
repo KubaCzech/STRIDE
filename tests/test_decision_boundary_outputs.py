@@ -22,6 +22,7 @@ from sklearn.tree import DecisionTreeClassifier
 from stride.xai.boundary import (
     DecisionBoundaryDriftAnalyzer,
     compute_disagreement_analysis,
+    plot_categorical_drift_map,
     visualize_decision_boundary,
 )
 from stride.xai.boundary.analysis import DummyProjector
@@ -36,7 +37,7 @@ except ImportError:
     HAS_TF = False
 
 GRID = 30
-TABLE_COLUMNS = ["Rule Label", "Rule", "Length", "Drift Conf.", "Samples", "Coverage", "Node_ID"]
+TABLE_COLUMNS = ["Rule Label", "Rule", "Drift Conf.", "Samples", "Coverage", "Visual Area", "Leaf_ID"]
 
 
 def _windows(n_features: int, seed: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -100,13 +101,13 @@ class _BoundaryResultChecks:
         self.assertLess(disagreement["drift_rate"], 0.7)
         self.assertIsInstance(disagreement["viz_tree"], DecisionTreeClassifier)
 
-    def test_the_disagreement_table_lists_one_rule_per_drift_region(self):
+    def test_the_disagreement_table_lists_one_rule_per_drift_leaf(self):
         disagreement = self.result["disagreement"]
         table = disagreement["disagreement_table"]
 
         self.assertEqual(list(table.columns), TABLE_COLUMNS)
         self.assertGreater(len(table), 0)
-        self.assertEqual(table["Node_ID"].tolist(), disagreement["rule_node_ids"])
+        self.assertEqual(table["Leaf_ID"].tolist(), disagreement["drift_leaf_ids"])
         self.assertEqual(table["Rule Label"].tolist(), [f"Rule {i + 1}" for i in range(len(table))])
         self.assertTrue(table["Rule"].str.contains("f0|f1").all())
         self.assertTrue(table["Drift Conf."].str.endswith("%").all())
@@ -117,6 +118,22 @@ class _BoundaryResultChecks:
         self.assertIsInstance(fig, Figure)
         self.assertEqual(fig.get_suptitle(), "Boundary")
         self.assertEqual([ax.get_title() for ax in fig.axes], ["Pre Drift", "Post Drift"])
+        self.assertEqual(fig.axes[0].get_xlabel(), self.x_label)
+
+    def test_drift_map(self):
+        disagreement = self.result["disagreement"]
+
+        fig = plot_categorical_drift_map(
+            self.result["ssnp_model"],
+            disagreement["viz_tree"],
+            disagreement["drift_leaf_ids"],
+            self.result["post"]["grid_bounds"],
+            grid_size=GRID,
+            is_2d=self.result["is_2d"],
+        )
+
+        self.assertIsInstance(fig, Figure)
+        self.assertEqual(fig.axes[0].get_title(), "Categorical Drift Map (Disagreement)")
         self.assertEqual(fig.axes[0].get_xlabel(), self.x_label)
 
 
@@ -163,12 +180,9 @@ class TestDisagreementAnalysis(unittest.TestCase):
     def test_identical_classifiers_give_no_rules(self):
         result = compute_disagreement_analysis(self.clf_pre, self.clf_pre, self.X_after, self.X_after)
 
-        self.assertEqual(
-            result,
-            {"drift_rate": 0.0, "disagreement_table": None, "rule_node_ids": [], "viz_tree": None, "fidelity": None},
-        )
+        self.assertEqual(result, {"drift_rate": 0.0, "disagreement_table": None, "drift_leaf_ids": [], "viz_tree": None})
 
-    def test_the_tree_is_trained_on_the_samples(self):
+    def test_without_a_grid_the_tree_is_trained_on_the_samples(self):
         result = compute_disagreement_analysis(self.clf_pre, self.clf_post, self.X_after, self.X_after)
 
         self.assertGreater(result["drift_rate"], 0.3)
