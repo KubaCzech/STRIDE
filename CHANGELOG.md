@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-17
+
 ### Migration from 0.4.0
 
 Version 1.0.0 moves every analyzer to one contract: the parameters go to the constructor, the data go to the method, and the method returns a result object. The old names have no aliases. This table lists every change of a name or a signature.
