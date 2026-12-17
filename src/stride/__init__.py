@@ -41,7 +41,7 @@ from .recurrence import RecurringConceptAnalyzer
 from .results import DetectionResult, DriftDescription, Explanation
 from .stats import DescriptiveStatisticsDetector, StatisticalTestsDetector
 
-__version__ = "0.4.0"
+__version__ = "1.0.0"
 
 # The library reports through `logging` and stays silent until the application configures it.
 logging.getLogger(__name__).addHandler(logging.NullHandler())
